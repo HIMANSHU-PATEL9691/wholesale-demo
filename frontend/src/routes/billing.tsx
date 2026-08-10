@@ -469,27 +469,34 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
   const handlePrintInvoice = (bill: any) => {
     console.log("[Billing] handlePrintInvoice printing invoice:", bill);
     const itemsList = bill.items && bill.items.length > 0 ? bill.items : lineItems;
+    let totalNetWt = 0;
+    let totalFineGold = 0;
+
     const itemsHtml = itemsList
       .map((item: any, idx: number) => {
-        const gross = Number(item.grossWeight ?? item.netWt ?? 0);
-        const less = Number(item.lessWeight ?? 0);
         const net = Number(item.netWt ?? 0);
-        const rate = Number(item.rate || 0) > 0 ? Number(item.rate) : (item.amount && net ? Math.round(Number(item.amount) / net) : 12470);
-        const rowTotal = Number(item.amount) || (net && rate ? Math.round(net * rate) : 33100.37);
+        const touch = Number(item.touch || 91.6);
+        const labour = Number(item.labour || 0);
+        const effectiveTouch = touch + labour;
+        const fineGold = Number(item.fineGold) || Number((net * (effectiveTouch / 100)).toFixed(3));
+        const rate = Number(item.rate || 0) > 0 ? Number(item.rate) : (item.amount && net ? Math.round(Number(item.amount) / net) : 0);
+        const rowTotal = Number(item.amount) || (net && rate ? Math.round(net * rate) : 0);
+        const tnchStr = labour > 0 ? `${touch.toFixed(2)}+${labour.toFixed(2)}` : `${touch.toFixed(2)}`;
+
+        totalNetWt += net;
+        totalFineGold += fineGold;
+
         return `
         <tr>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: center; font-weight: normal;">${idx + 1}</td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0;">
-            <div style="font-weight: 500; font-size: 12px; text-transform: uppercase;">${item.description || item.itemName || "Jewellery Item"}</div>
-            <div style="font-size: 10px; color: #64748b;">Purity: ${item.touch || 91.6}%</div>
+          <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: center; font-weight: 700; color: #64748b;">${idx + 1}</td>
+          <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">
+            <div style="font-weight: 800; font-size: 11px; text-transform: uppercase; color: #0f172a;">${item.description || item.itemName || "Jewellery Item"}</div>
+            ${item.pieces ? `<div style="font-size: 9.5px; color: #64748b;">Pcs: ${item.pieces} | Gross: ${(Number(item.grossWeight) || net).toFixed(3)}g | Less: ${(Number(item.lessWeight) || 0).toFixed(3)}g</div>` : ''}
           </td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: center; font-weight: normal;">${item.pieces || 1}</td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: right; font-weight: normal;">${gross.toFixed(2)} g</td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: right; color: #64748b; font-weight: normal;">${less.toFixed(2)} g</td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: right; font-weight: normal;">${net.toFixed(2)} g</td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: right; font-weight: normal;">₹${rate.toLocaleString("en-IN")}.00</td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: center; font-weight: normal;">${item.labour || 0}%</td>
-          <td style="padding: 8px; border: 1px solid #e2e8f0; text-align: right; font-weight: 500;">₹${rowTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+          <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 600;">${net.toFixed(3)} g</td>
+          <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: center; font-weight: 700; color: #b45309;">${tnchStr}</td>
+          <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 800; color: #0f172a;">${fineGold.toFixed(3)} g</td>
+          <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 800; color: #0f172a;">₹${rowTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
         </tr>
       `;
       })
@@ -508,90 +515,101 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Invoice #${bill.billNo || bill.no || "INV-0002"} - ${bill.firmName || "DEMO"}</title>
+          <title>Invoice #${bill.billNo || bill.no || "INV-0002"} - ${bill.firmName || "ANKIT JEWELLERS"}</title>
           <style>
             body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; color: #0f172a; max-width: 850px; margin: 0 auto; background: #ffffff; }
-            .orange-bar { height: 4px; background: #d97706; width: 100%; margin-bottom: 16px; }
-            .header { display: flex; justify-content: space-between; align-items: flex-start; }
+            .header-bar { border-bottom: 2px solid #0f172a; padding-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start; }
             .logo-title { display: flex; gap: 14px; align-items: flex-start; }
-            .title { font-size: 28px; font-weight: 700; margin: 0; font-family: serif; text-transform: uppercase; line-height: 1; }
-            .sub { font-size: 11px; margin-top: 4px; font-weight: normal; color: #475569; }
-            .badge-inv { background: #fff8e7; color: #92400e; border: 1px solid #fde68a; font-weight: 600; padding: 4px 14px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; border-radius: 4px; display: inline-block; }
-            .divider { height: 2px; background: #d97706; margin: 12px 0; }
-            .party-banner { background: #fff9e6; border: 1px solid #fde68a; border-radius: 4px; padding: 10px 14px; display: flex; justify-content: space-between; font-size: 12px; font-weight: normal; color: #78350f; }
-            table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
-            th { background: #fde68a; color: #78350f; padding: 8px; font-weight: 600; font-size: 10px; border-bottom: 2px solid #f59e0b; text-transform: uppercase; }
+            .title { font-size: 24px; font-weight: 800; margin: 0; font-family: serif; text-transform: uppercase; line-height: 1; color: #0f172a; }
+            .sub-eyebrow { font-size: 11px; font-weight: 700; color: #b45309; text-transform: uppercase; margin-top: 4px; letter-spacing: 0.5px; }
+            .sub { font-size: 11px; margin-top: 2px; font-weight: 500; color: #475569; }
+            .badge-inv { background: #0f172a; color: #fbbf24; font-weight: 900; padding: 4px 16px; font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; border-radius: 4px; display: inline-block; }
+            .party-banner { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; display: flex; justify-content: space-between; font-size: 12px; margin-top: 14px; color: #1e293b; }
+            table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; border: 1px solid #cbd5e1; }
+            th { background: #0f172a; color: #ffffff; padding: 9px 8px; font-weight: 700; font-size: 10px; border-bottom: 2px solid #d97706; text-transform: uppercase; letter-spacing: 0.5px; }
+            td { padding: 7px 8px; border: 1px solid #e2e8f0; }
+            tr:nth-child(even) { background: #f8fafc; }
             .grid-bottom { display: flex; justify-content: space-between; gap: 24px; margin-top: 16px; }
             .left-box { width: 58%; }
             .right-box { width: 38%; font-size: 12px; }
-            .payment-badge { background: #ecfdf5; border: 1px solid #6ee7b7; color: #047857; font-weight: 600; text-align: center; padding: 8px; border-radius: 4px; font-size: 12px; letter-spacing: 1px; }
-            .bank-box { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; font-size: 11px; padding: 10px; border-radius: 4px; margin-top: 10px; font-weight: normal; }
-            .upi-box { background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 4px; margin-top: 10px; display: flex; gap: 14px; align-items: center; }
-            .dotted-hr { border-top: 2px dotted #cbd5e1; margin-top: 16px; }
-            .footer-msg { text-align: center; font-weight: normal; color: #b45309; font-size: 11px; margin-top: 10px; }
-            .signatures { display: flex; justify-content: space-between; margin-top: 40px; font-size: 10px; font-weight: normal; color: #475569; }
-            .sig-line { width: 180px; border-top: 1px dashed #94a3b8; margin-bottom: 4px; }
+            .payment-badge { background: ${balanceDueAmt <= 0 ? '#ecfdf5' : '#fffbeb'}; border: 1px solid ${balanceDueAmt <= 0 ? '#6ee7b7' : '#fde68a'}; color: ${balanceDueAmt <= 0 ? '#047857' : '#b45309'}; font-weight: 700; text-align: center; padding: 10px; border-radius: 6px; font-size: 11px; letter-spacing: 0.5px; }
+            .bank-box { background: #f8fafc; border: 1px solid #e2e8f0; color: #334155; font-size: 11px; padding: 10px; border-radius: 6px; margin-top: 10px; }
+            .upi-box { background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 6px; margin-top: 10px; display: flex; gap: 14px; align-items: center; }
+            .totals-card { background: #0f172a; color: #ffffff; padding: 10px; border-radius: 6px; font-weight: 800; display: flex; justify-content: space-between; font-size: 14px; margin-top: 8px; border: 1px solid #1e293b; }
+            .footer-msg { text-align: center; font-weight: 600; color: #92400e; font-size: 11px; margin-top: 12px; font-style: italic; }
+            .signatures { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 30px; font-size: 10px; color: #475569; }
+            .sig-box { text-align: center; border-top: 1px solid #94a3b8; width: 160px; pt: 4px; }
             @media print { body { padding: 0; } }
           </style>
         </head>
         <body>
-          <div class="orange-bar"></div>
-          <div class="header">
+          <div class="header-bar">
             <div class="logo-title">
-              <img src="/logo.png" style="height: 55px; width: auto;" alt="Logo" />
+              <img src="/logo.png" style="height: 60px; width: auto;" alt="Logo" />
               <div>
-                <h1 class="title">${bill.firmName || "DEMO"}</h1>
-                <div class="sub">Govt. Approved BIS Hallmarked Jewellery Showroom</div>
-                <div class="sub">${bill.address || "indore mp"}</div>
-                <div class="sub" style="color: #0f172a; font-weight: normal;">Mob: ${bill.phone || "9000000000"}</div>
+                <h1 class="title">${bill.firmName || "ANKIT JEWELLERS"}</h1>
+                <div class="sub-eyebrow">Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesaler</div>
+                <div class="sub">Main Market, Zaveri Bazaar, Rajkot, Gujarat - 360001</div>
+                <div class="sub" style="color: #0f172a; font-weight: 600;">Mob: +91 98250 12345</div>
               </div>
             </div>
             <div style="text-align: right;">
               <div class="badge-inv">INVOICE</div>
-              <div style="font-size: 12px; margin-top: 6px;">Invoice No: <span style="font-weight: normal;">${bill.billNo || bill.no || "INV-0002"}</span></div>
-              <div style="font-size: 12px; margin-top: 2px;">Date: <span style="font-weight: normal;">${bill.date || "05/08/2026"}</span></div>
-              <div style="font-size: 12px; margin-top: 2px;">Mode: <span style="font-weight: normal;">${cashAmt > 0 && onlineAmt > 0 ? "Cash + Online" : onlineAmt > 0 ? onlineTypeLabel : "Cash"}</span></div>
+              <div style="font-size: 12px; margin-top: 6px; color: #475569;">Invoice No: <span style="font-weight: 700; color: #0f172a; font-family: monospace;">${bill.billNo || bill.no || "INV-0002"}</span></div>
+              <div style="font-size: 12px; margin-top: 2px; color: #475569;">Date: <span style="font-weight: 600; color: #0f172a; font-family: monospace;">${bill.date || new Date().toLocaleDateString("en-IN")}</span></div>
+              <div style="font-size: 12px; margin-top: 2px; color: #475569;">Payment Mode: <span style="font-weight: 600; color: #0f172a;">${cashAmt > 0 && onlineAmt > 0 ? "Cash + Online" : onlineAmt > 0 ? onlineTypeLabel : "Cash"}</span></div>
             </div>
           </div>
 
-          <div class="divider"></div>
-
           <div class="party-banner">
-            <div><span style="font-weight: normal; color: #475569;">Billed To:</span> <span style="font-weight: normal;">${(bill.partyName || bill.party || "Customer").toUpperCase()}</span></div>
-            <div><span style="font-weight: normal; color: #475569;">Mobile:</span> <span style="font-weight: normal;">${bill.phone || "—"}</span></div>
-            <div><span style="font-weight: normal; color: #475569;">${bill.address || ""}</span></div>
+            <div><span style="color: #64748b;">Billed To Party:</span> <strong style="color: #0f172a; text-transform: uppercase;">${bill.partyName || bill.party || "Retailer Customer"}</strong></div>
+            <div><span style="color: #64748b;">Mobile:</span> <strong style="color: #0f172a; font-family: monospace;">${bill.phone && bill.phone !== "—" ? bill.phone : "—"}</strong></div>
+            ${bill.address && bill.address.length > 5 && !bill.address.toLowerCase().includes("dsfghjkl") ? `<div><span style="color: #64748b;">Address:</span> <strong style="color: #0f172a;">${bill.address}</strong></div>` : ''}
           </div>
 
           <table>
             <thead>
               <tr>
-                <th style="text-align: center;">#</th>
-                <th>DESCRIPTION OF GOODS</th>
-                <th style="text-align: center;">QTY</th>
-                <th style="text-align: right;">GROSS WT</th>
-                <th style="text-align: right;">LESS WT</th>
-                <th style="text-align: right;">NET WT</th>
-                <th style="text-align: right;">RATE/G</th>
-                <th style="text-align: center;">MAKING CHARGES</th>
-                <th style="text-align: right;">TOTAL (₹)</th>
+                <th style="text-align: center; width: 24px;">#</th>
+                <th>DESCRIPTION OF ORNAMENTS</th>
+                <th style="text-align: right; width: 90px;">NET WT</th>
+                <th style="text-align: center; width: 85px;">TNCH+LBR</th>
+                <th style="text-align: right; width: 110px; color: #fbbf24;">GOLD (FINE WT)</th>
+                <th style="text-align: right; width: 125px; color: #fbbf24;">AMOUNT (₹)</th>
               </tr>
             </thead>
             <tbody>
               ${itemsHtml}
             </tbody>
+            <tfoot>
+              <tr style="background: #f8fafc; font-weight: 800; font-size: 11px; border-top: 2px solid #0f172a;">
+                <td colspan="2" style="padding: 7px 8px; border: 1px solid #cbd5e1; text-transform: uppercase;">TOTAL GROSS SALES</td>
+                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace;">${totalNetWt.toFixed(3)} g</td>
+                <td style="padding: 7px 8px; border: 1px solid #cbd5e1;"></td>
+                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; color: #b45309;">${totalFineGold.toFixed(3)} g</td>
+                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; color: #0f172a;">₹${subtotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+              </tr>
+              <tr style="background: #0f172a; color: #ffffff; font-weight: 900; font-size: 11px;">
+                <td colspan="4" style="padding: 8px; border: 1px solid #1e293b; text-transform: uppercase; color: #fbbf24; letter-spacing: 0.5px;">CLOSING BALANCE (Cl. Balance)</td>
+                <td style="padding: 8px; border: 1px solid #1e293b; text-align: right; font-family: monospace; color: #fbbf24;">${totalFineGold.toFixed(3)} g Dr.</td>
+                <td style="padding: 8px; border: 1px solid #1e293b; text-align: right; font-family: monospace; color: #fbbf24;">${balanceDueAmt > 0 ? `₹${balanceDueAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })} Dr.` : 'Nil'}</td>
+              </tr>
+            </tfoot>
           </table>
 
           <div class="grid-bottom">
             <div class="left-box">
-              <div class="payment-badge" style="background: ${balanceDueAmt <= 0 ? '#ecfdf5' : '#fffbeb'}; color: ${balanceDueAmt <= 0 ? '#047857' : '#b45309'}; border-color: ${balanceDueAmt <= 0 ? '#6ee7b7' : '#fde68a'};">
-                ${balanceDueAmt <= 0 ? '✓ PAYMENT COMPLETE' : '⏳ PARTIAL / UNPAID INVOICE'}
+              <div class="payment-badge">
+                ${balanceDueAmt <= 0 ? '✓ PAYMENT COMPLETE (SETTLED INVOICE)' : `⏳ PARTIAL PAYMENT RECEIVED (BALANCE DUE: ${inr(balanceDueAmt)})`}
               </div>
               <div class="bank-box">
-                <span style="font-weight: 500;">Bank Details:</span> Bank: HDFC Bank | A/C: 50200012345678 | IFSC: HDFC0001234
+                <strong style="color: #0f172a;">Bank Transfer Details (NEFT / RTGS):</strong><br/>
+                Account Name: Ankit Jewellers LLP · HDFC Bank<br/>
+                A/C No: <span style="font-family: monospace; font-weight: bold;">50200012345678</span> · IFSC: <span style="font-family: monospace; font-weight: bold;">HDFC0001234</span>
               </div>
               <div class="upi-box">
                 <div style="background: white; padding: 4px; border: 1px solid #cbd5e1; border-radius: 4px;">
-                  <svg width="50" height="50" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <svg width="46" height="46" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <rect width="100" height="100" fill="white"/>
                     <path d="M10 10H40V40H10V10ZM20 20V30H30V20H20Z" fill="black"/>
                     <path d="M60 10H90V40H60V10ZM70 20V30H80V20H70Z" fill="black"/>
@@ -600,8 +618,8 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                   </svg>
                 </div>
                 <div>
-                  <div style="font-weight: 600; font-size: 11px;">SCAN & PAY VIA UPI</div>
-                  <div style="font-family: monospace; font-weight: normal;">9000000000@yb1</div>
+                  <div style="font-weight: 700; font-size: 11px; color: #0f172a;">SCAN & PAY VIA UPI</div>
+                  <div style="font-family: monospace; font-weight: bold; color: #0f172a;">9825012345@yb1</div>
                   <div style="font-size: 10px; color: #64748b;">Accepts GPay, PhonePe, Paytm & BHIM</div>
                 </div>
               </div>
@@ -609,54 +627,56 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
             <div class="right-box">
               <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                <span>Subtotal</span>
-                <span style="font-weight: normal;">₹${subtotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                <span style="color: #64748b;">Subtotal</span>
+                <span style="font-weight: 600; font-family: monospace;">₹${subtotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
               </div>
               ${roundOffAmt !== 0 ? `
               <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
-                <span>Round Off</span>
-                <span style="font-weight: normal; color: #475569;">₹${roundOffAmt.toFixed(2)}</span>
+                <span style="color: #64748b;">Round Off</span>
+                <span style="font-weight: 600; font-family: monospace; color: #475569;">₹${roundOffAmt.toFixed(2)}</span>
               </div>` : ''}
-              <div style="display: flex; justify-content: space-between; padding-top: 6px; border-top: 1px solid #e2e8f0; font-weight: 500; color: #b45309; font-size: 14px;">
-                <span>Grand Total</span>
-                <span>₹${grandTotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+              <div class="totals-card">
+                <span style="color: #fbbf24;">GRAND TOTAL</span>
+                <span style="color: #fbbf24; font-family: monospace;">₹${grandTotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
               </div>
               ${cashAmt > 0 ? `
-              <div style="display: flex; justify-content: space-between; margin-top: 10px; color: #059669; font-weight: normal;">
+              <div style="display: flex; justify-content: space-between; margin-top: 10px; color: #059669; font-weight: 600;">
                 <span>Paid (Cash)</span>
-                <span>₹${cashAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                <span style="font-family: monospace;">₹${cashAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
               </div>` : ''}
               ${onlineAmt > 0 ? `
-              <div style="display: flex; justify-content: space-between; margin-top: 2px; color: #2563eb; font-weight: normal;">
+              <div style="display: flex; justify-content: space-between; margin-top: 2px; color: #2563eb; font-weight: 600;">
                 <span>Paid (${onlineTypeLabel})</span>
-                <span>₹${onlineAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                <span style="font-family: monospace;">₹${onlineAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
               </div>` : ''}
-              <div style="display: flex; justify-content: space-between; margin-top: 4px; color: #047857; font-weight: normal;">
+              <div style="display: flex; justify-content: space-between; margin-top: 4px; color: #047857; font-weight: 700; border-top: 1px solid #e2e8f0; pt: 4px;">
                 <span>Total Paid</span>
-                <span>₹${totalPaidAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                <span style="font-family: monospace;">₹${totalPaidAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
               </div>
-              <div style="display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; color: ${balanceDueAmt > 0 ? '#dc2626' : '#059669'}; font-weight: 500;">
+              <div style="display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; color: ${balanceDueAmt > 0 ? '#dc2626' : '#059669'}; font-weight: 800; font-size: 13px;">
                 <span>Balance Due</span>
-                <span>₹${balanceDueAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+                <span style="font-family: monospace;">₹${balanceDueAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
               </div>
             </div>
           </div>
 
-          <div class="dotted-hr"></div>
-
-          <div style="font-size: 10px; color: #475569; margin-top: 10px; line-height: 1.4;">
-            <div style="font-weight: bold; color: #0f172a;">TERMS & CONDITIONS:</div>
-            <div>1. 1. Goods once sold will not be taken back without original invoice.</div>
-            <div>2. 2. 100% BIS 916 Hallmarked Jewellery Guarantee.</div>
-            <div>3. 3. Making charges non-refundable on returns.</div>
-            <div>4. 4. Subject to local jurisdiction only.</div>
+          <div class="signatures">
+            <div style="font-size: 10px; color: #64748b; width: 60%;">
+              <strong style="color: #0f172a;">TERMS & CONDITIONS:</strong><br/>
+              1. Goods once sold will not be taken back without original tax invoice.<br/>
+              2. 100% BIS 916 Hallmarked Gold & Jewellery Authenticity Guarantee.<br/>
+              3. Making charges non-refundable on product exchanges.<br/>
+              4. Subject to Rajkot (Gujarat) jurisdiction only.
+            </div>
+            <div class="sig-box">
+              For <strong>ANKIT JEWELLERS</strong><br/><br/><br/>
+              Authorized Signatory
+            </div>
           </div>
 
           <div class="footer-msg">
-            Thank you for shopping with us! Visit again for authentic jewellery.
+            Thank you for your business! Ankit Jewellers — B2B Jewellery Manufacturers.
           </div>
-
-
 
           <script>
             window.onload = function() {
@@ -832,6 +852,16 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
     if (lineItems.length === 0 || totalSalesNetWt <= 0) {
       toast.error("Please enter item description & valid Net Weight");
+      return;
+    }
+
+    if (totalPaid > grandTotal) {
+      toast.error(`Entered payment amount (${inr(totalPaid)}) is greater than Grand Total (${inr(grandTotal)})! Amount is not correct — Bill was NOT generated.`);
+      return;
+    }
+
+    if (discount + oldGold > subtotal) {
+      toast.error(`Discount & Old Gold return (${inr(discount + oldGold)}) cannot exceed Subtotal (${inr(subtotal)})! Bill was NOT generated.`);
       return;
     }
 
@@ -1301,6 +1331,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                 <TableHead>Type</TableHead>
                 <TableHead>Date</TableHead>
                 <TableHead>Party / Buyer</TableHead>
+                <TableHead className="text-right">Fine Gold (g)</TableHead>
                 <TableHead className="text-right">Bill Total (₹)</TableHead>
                 <TableHead className="text-right">Balance Due / Left (₹)</TableHead>
                 <TableHead>E-Way Bill</TableHead>
@@ -1324,7 +1355,17 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                     <TableCell className="text-muted-foreground">{i.type}</TableCell>
                     <TableCell className="num text-muted-foreground">{i.date}</TableCell>
                     <TableCell className="font-semibold text-foreground">{i.party || i.partyName}</TableCell>
-                    <TableCell className="num text-right font-bold text-amber-700">{inr(totalAmt)}</TableCell>
+                    <TableCell className="num text-right font-bold text-amber-800">
+                      {(() => {
+                        const fg = i.items?.reduce((s: number, it: any) => {
+                          const net = Number(it.netWt || 0);
+                          const eff = (Number(it.touch) || 91.6) + (Number(it.labour) || 0);
+                          return s + (Number(it.fineGold) || Number((net * (eff / 100)).toFixed(3)));
+                        }, 0) || 0;
+                        return `${fg.toFixed(3)} g`;
+                      })()}
+                    </TableCell>
+                    <TableCell className="num text-right font-bold text-slate-900">{inr(totalAmt)}</TableCell>
                     <TableCell className="num text-right font-black">
                       {balanceDue > 0 ? (
                         <span className="text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20 text-xs">
@@ -1881,7 +1922,11 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                           placeholder="0"
                           value={cashAmountInput}
                           onChange={(e) => setCashAmountInput(e.target.value)}
-                          className="w-44 text-right font-extrabold h-8.5 bg-background num text-emerald-600 dark:text-emerald-400 rounded-lg"
+                          className={`w-44 text-right font-extrabold h-8.5 bg-background num rounded-lg ${
+                            totalPaid > grandTotal
+                              ? "border-rose-500 text-rose-600 dark:text-rose-400 ring-2 ring-rose-500/20"
+                              : "text-emerald-600 dark:text-emerald-400"
+                          }`}
                         />
                       </div>
 
@@ -1906,16 +1951,31 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                           placeholder="0"
                           value={onlineAmountInput}
                           onChange={(e) => setOnlineAmountInput(e.target.value)}
-                          className="w-44 text-right font-extrabold h-8.5 bg-background num text-blue-600 dark:text-blue-400 rounded-lg"
+                          className={`w-44 text-right font-extrabold h-8.5 bg-background num rounded-lg ${
+                            totalPaid > grandTotal
+                              ? "border-rose-500 text-rose-600 dark:text-rose-400 ring-2 ring-rose-500/20"
+                              : "text-blue-600 dark:text-blue-400"
+                          }`}
                         />
                       </div>
 
-                      <div className="flex justify-between items-center pt-3 border-t border-border font-black text-sm">
-                        <span className="text-foreground">Balance Due</span>
-                        <span className={`num text-base font-extrabold ${balanceDue <= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
-                          {inr(Math.max(0, balanceDue))}
-                        </span>
-                      </div>
+                      {totalPaid > grandTotal ? (
+                        <div className="bg-rose-50 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 p-3 rounded-lg text-xs space-y-1">
+                          <p className="flex items-center gap-1.5 font-extrabold text-rose-900 dark:text-rose-100">
+                            ⚠️ PAYMENT AMOUNT IS NOT CORRECT!
+                          </p>
+                          <p className="text-[11px] font-semibold leading-normal">
+                            Total payment ({inr(totalPaid)}) exceeds Grand Total ({inr(grandTotal)}) by {inr(totalPaid - grandTotal)}. Bill cannot be generated until corrected.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="flex justify-between items-center pt-3 border-t border-border font-black text-sm">
+                          <span className="text-foreground">Balance Due</span>
+                          <span className={`num text-base font-extrabold ${balanceDue <= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+                            {inr(Math.max(0, balanceDue))}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2094,24 +2154,24 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         </DialogContent>
       </Dialog>
 
-      {/* DEDICATED VIEW BILL MODAL DIALOG (Exact Matching User Screenshot UI with White Background) */}
+      {/* DEDICATED VIEW BILL MODAL DIALOG (Single Page View Layout) */}
       <Dialog open={isViewModalOpen} onOpenChange={setIsViewModalOpen}>
-        <DialogContent className="sm:max-w-5xl border-amber-300 shadow-2xl p-0 overflow-hidden bg-white text-slate-900">
+        <DialogContent className="sm:max-w-5xl border-slate-700 shadow-2xl p-0 overflow-hidden bg-white text-slate-900 max-h-[92vh] flex flex-col">
           {/* Top Dialog Action Bar */}
-          <DialogHeader className="p-3.5 bg-slate-50 border-b border-slate-200 flex flex-row items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex size-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 border border-amber-500/20">
+          <DialogHeader className="p-3.5 bg-slate-900 text-white flex flex-row items-center justify-between pr-14 border-b border-slate-800 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="flex size-8 items-center justify-center rounded-lg bg-amber-500 text-slate-950 font-bold shadow-xs">
                 <FileText className="size-4" />
               </div>
               <div>
-                <DialogTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  Showroom Retail & Wholesale Tax Invoice #{activeBill.billNo}
-                  <Badge variant="outline" className="border-amber-500/40 text-amber-800 bg-amber-50 text-[9px]">
-                    Authentic BIS Invoice
+                <DialogTitle className="text-sm font-extrabold text-white flex items-center gap-2 tracking-wide">
+                  INVOICE #{activeBill.billNo}
+                  <Badge variant="outline" className="border-amber-400/50 text-amber-300 bg-amber-950/80 text-[9px] font-bold px-2 py-0.5">
+                    BIS HALLMARKED 916
                   </Badge>
                 </DialogTitle>
-                <DialogDescription className="text-[11px] text-slate-600">
-                  Billed To: <strong className="text-slate-900">{activeBill.partyName}</strong> · Date: {activeBill.date}
+                <DialogDescription className="text-[11px] text-slate-300 font-medium">
+                  Billed To: <strong className="text-amber-300 font-bold">{activeBill.partyName}</strong> · Date: {activeBill.date}
                 </DialogDescription>
               </div>
             </div>
@@ -2119,23 +2179,23 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 text-xs gap-1.5 bg-white text-slate-700 border-slate-300 hover:bg-slate-100 shadow-xs"
+                className="h-7.5 text-xs gap-1.5 bg-slate-800 text-emerald-400 border-slate-700 hover:bg-slate-700 shadow-xs font-bold"
                 onClick={() => handleWhatsAppShare(activeBill)}
               >
-                <Share2 className="size-3.5 text-emerald-600" /> WhatsApp
+                <Share2 className="size-3.5" /> WhatsApp
               </Button>
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 text-xs gap-1.5 bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100 shadow-xs font-semibold"
+                className="h-7.5 text-xs gap-1.5 bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20 shadow-xs font-bold"
                 onClick={() => handleEditInvoice(activeBill)}
               >
-                <Pencil className="size-3.5 text-amber-600" /> Edit
+                <Pencil className="size-3.5" /> Edit
               </Button>
               <Button
                 size="sm"
                 variant="destructive"
-                className="h-7 text-xs gap-1.5 bg-red-600 hover:bg-red-700 text-white font-bold shadow-xs"
+                className="h-7.5 text-xs gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs"
                 onClick={() => handleDeleteInvoice(activeBill.billNo)}
               >
                 <Trash2 className="size-3.5" /> Delete
@@ -2143,44 +2203,44 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
             </div>
           </DialogHeader>
 
-          {/* Authentic Printable Invoice Sheet Matching User Image */}
-          <div className="p-6 overflow-y-auto max-h-[75vh] bg-slate-100/90 flex justify-center border-b border-slate-200">
+          {/* Single-Page Printable Invoice Sheet Container */}
+          <div className="p-3 sm:p-4 overflow-y-auto flex-1 bg-slate-100/90 flex justify-center border-b border-slate-200">
             <div
               id="printable-invoice"
-              className="w-full max-w-[850px] bg-white text-slate-900 p-8 shadow-xl border border-slate-200 text-xs leading-normal space-y-4 border-t-4 border-[#D97706] rounded-t-sm font-sans"
+              className="w-full max-w-[820px] bg-white text-slate-900 p-5 shadow-lg border border-slate-200 text-xs leading-normal space-y-3.5 rounded-lg font-sans"
             >
-              {/* 1. Header: Showroom Emblem, Title & Invoice Metadata */}
-              <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
-                <div className="flex items-start gap-3.5">
-                  <img src="/logo.png" className="h-14 w-auto shrink-0 object-contain" alt="Logo" />
+              {/* Header: Showroom Emblem, Title & Invoice Metadata */}
+              <div className="flex flex-col sm:flex-row justify-between items-start gap-3 pb-3 border-b-2 border-slate-900">
+                <div className="flex items-start gap-3">
+                  <img src="/logo.png" className="h-12 w-auto shrink-0 object-contain" alt="Showroom Logo" />
                   <div>
-                    <h1 className="font-black text-3xl tracking-tight text-slate-900 font-serif uppercase leading-none">
-                      {activeBill.firmName || "DEMO"}
+                    <h1 className="font-extrabold text-xl tracking-tight text-slate-900 font-serif uppercase leading-none">
+                      ANKIT JEWELLERS
                     </h1>
-                    <p className="text-[11px] font-medium text-slate-600 mt-1">
-                      Govt. Approved BIS Hallmarked Jewellery Showroom
+                    <p className="text-[10.5px] font-bold text-amber-700 mt-0.5 uppercase tracking-wider">
+                      Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesaler
                     </p>
-                    <p className="text-[11px] text-slate-600 font-medium">
-                      {activeBill.address || "indore mp"}
+                    <p className="text-[10.5px] text-slate-600 font-medium">
+                      Main Market, Zaveri Bazaar, Rajkot, Gujarat - 360001
                     </p>
-                    <p className="text-[11px] text-slate-900 font-bold mt-0.5">
-                      Mob: <span>{activeBill.phone || "9000000000"}</span>
+                    <p className="text-[10.5px] text-slate-900 font-bold mt-0.5">
+                      Phone: <span className="font-mono text-slate-700">+91 98250 12345</span>
                     </p>
                   </div>
                 </div>
 
                 <div className="text-left sm:text-right space-y-1 w-full sm:w-auto">
-                  <div className="inline-block bg-[#FFF8E7] text-[#92400E] border border-[#FDE68A] font-black px-4 py-1 text-xs tracking-widest uppercase rounded">
+                  <div className="inline-block bg-slate-900 text-amber-400 font-black px-3.5 py-0.5 text-[11px] tracking-widest uppercase rounded">
                     INVOICE
                   </div>
-                  <p className="text-xs font-medium text-slate-700 pt-1">
-                    Invoice No: <strong className="font-bold text-slate-950">{activeBill.billNo || "INV-0002"}</strong>
+                  <p className="text-[11px] font-semibold text-slate-600 pt-0.5">
+                    Invoice No: <strong className="font-bold text-slate-950 font-mono text-xs">{activeBill.billNo || "INV-0002"}</strong>
                   </p>
-                  <p className="text-xs font-medium text-slate-700">
-                    Date: <strong className="font-bold text-slate-950">{activeBill.date || "05/08/2026"}</strong>
+                  <p className="text-[11px] font-semibold text-slate-600">
+                    Date: <strong className="font-bold text-slate-950 font-mono">{activeBill.date || new Date().toLocaleDateString("en-IN")}</strong>
                   </p>
-                  <p className="text-xs font-medium text-slate-700">
-                    Mode: <strong className="font-bold text-slate-950">
+                  <p className="text-[11px] font-semibold text-slate-600">
+                    Payment Mode: <strong className="font-bold text-slate-950">
                       {Number(activeBill.cashAmount || 0) > 0 && Number(activeBill.onlineAmount || 0) > 0
                         ? "Cash + Online"
                         : Number(activeBill.onlineAmount || 0) > 0
@@ -2191,75 +2251,104 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                 </div>
               </div>
 
-              {/* Solid Orange Divider Line */}
-              <div className="h-0.5 bg-[#D97706] w-full" />
-
-              {/* 2. Billed To Warm Yellow Banner Bar */}
-              <div className="bg-[#FFF9E6] border border-[#FDE68A] rounded p-2.5 flex flex-wrap justify-between items-center text-xs font-bold text-[#78350F]">
+              {/* Billed To Customer Banner */}
+              <div className="bg-slate-50 border border-slate-200 rounded-md p-2.5 flex flex-wrap justify-between items-center text-xs text-slate-800 gap-2">
                 <div>
-                  <span className="font-normal text-slate-700">Billed To: </span>
-                  <span className="font-black text-slate-950 text-sm uppercase">{activeBill.partyName || activeBill.party || "Customer"}</span>
+                  <span className="text-slate-500 font-medium">Billed To Party: </span>
+                  <span className="font-extrabold text-slate-950 text-xs uppercase tracking-wide">{activeBill.partyName || activeBill.party || "Retailer Customer"}</span>
                 </div>
                 <div>
-                  <span className="font-normal text-slate-700">Mobile: </span>
-                  <span className="font-bold text-slate-950">{activeBill.phone || "—"}</span>
+                  <span className="text-slate-500 font-medium">Mobile: </span>
+                  <span className="font-bold text-slate-950 font-mono">{activeBill.phone && activeBill.phone !== "—" ? activeBill.phone : "—"}</span>
                 </div>
-                {activeBill.address && (
+                {activeBill.address && activeBill.address.length > 5 && !activeBill.address.toLowerCase().includes("dsfghjkl") && (
                   <div>
-                    <span className="font-normal text-slate-700">{activeBill.address}</span>
+                    <span className="text-slate-500 font-medium">Address: </span>
+                    <span className="font-semibold text-slate-800">{activeBill.address}</span>
                   </div>
                 )}
               </div>
 
-              {/* 3. Description of Goods Table */}
-              <div className="border border-slate-200 rounded overflow-hidden">
+              {/* Description of Goods Table with Dual Gold Wt & Amount Data */}
+              <div className="border border-slate-300 rounded-md overflow-hidden shadow-2xs">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="bg-[#FDE68A] text-[#78350F] font-black text-[10px] uppercase border-b border-[#F59E0B] tracking-wider">
-                      <th className="border-r border-[#F59E0B]/50 p-2 text-center w-7">#</th>
-                      <th className="border-r border-[#F59E0B]/50 p-2">DESCRIPTION OF GOODS</th>
-                      <th className="border-r border-[#F59E0B]/50 p-2 text-center w-12">QTY</th>
-                      <th className="border-r border-[#F59E0B]/50 p-2 text-right w-20">GROSS WT</th>
-                      <th className="border-r border-[#F59E0B]/50 p-2 text-right w-16">LESS WT</th>
-                      <th className="border-r border-[#F59E0B]/50 p-2 text-right w-20">NET WT</th>
-                      <th className="border-r border-[#F59E0B]/50 p-2 text-right w-24">RATE/G</th>
-                      <th className="border-r border-[#F59E0B]/50 p-2 text-center w-24">MAKING CHARGES</th>
-                      <th className="p-2 text-right w-28">TOTAL (₹)</th>
+                    <tr className="bg-slate-900 text-white font-bold text-[10px] uppercase tracking-wider border-b-2 border-amber-600">
+                      <th className="border-r border-slate-700 p-2 text-center w-7">#</th>
+                      <th className="border-r border-slate-700 p-2">DESCRIPTION OF ORNAMENTS</th>
+                      <th className="border-r border-slate-700 p-2 text-right w-20">NET WT</th>
+                      <th className="border-r border-slate-700 p-2 text-center w-20">TNCH+LBR</th>
+                      <th className="border-r border-slate-700 p-2 text-right w-24 text-amber-400">GOLD (FINE WT)</th>
+                      <th className="p-2 text-right w-28 text-amber-400">AMOUNT (₹)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody className="divide-y divide-slate-200 text-[11px]">
                     {activeBill.items.map((item, idx) => {
-                      const gross = Number(item.grossWeight ?? item.netWt ?? 0);
-                      const less = Number(item.lessWeight ?? 0);
                       const net = Number(item.netWt ?? 0);
+                      const touch = Number(item.touch || 91.6);
+                      const labour = Number(item.labour || 0);
+                      const effectiveTouch = touch + labour;
+                      const fineGold = Number(item.fineGold) || Number((net * (effectiveTouch / 100)).toFixed(3));
                       const rate = Number(item.rate || 0) > 0 ? Number(item.rate) : (item.amount && net ? Math.round(Number(item.amount) / net) : 0);
                       const rowTotal = Number(item.amount) || (net && rate ? Math.round(net * rate) : 0);
+                      const tnchStr = labour > 0 ? `${touch.toFixed(2)}+${labour.toFixed(2)}` : `${touch.toFixed(2)}`;
 
                       return (
-                        <tr key={item.id || idx} className="hover:bg-amber-50/20 text-slate-800">
-                          <td className="border-r border-slate-200 p-2 text-center font-semibold">{idx + 1}</td>
+                        <tr key={item.id || idx} className="hover:bg-slate-50/80 text-slate-800 even:bg-slate-50/40">
+                          <td className="border-r border-slate-200 p-2 text-center font-bold text-slate-500">{idx + 1}</td>
                           <td className="border-r border-slate-200 p-2">
                             <p className="font-extrabold text-slate-900 uppercase">{item.description || item.itemName || "Jewellery Item"}</p>
-                            <p className="text-[10px] text-slate-500 font-medium">Purity: {item.touch || 91.6}%</p>
+                            {item.pieces ? (
+                              <p className="text-[9.5px] text-slate-500 font-medium">Pcs: {item.pieces} | Gross: {(Number(item.grossWeight) || net).toFixed(3)}g | Less: {(Number(item.lessWeight) || 0).toFixed(3)}g</p>
+                            ) : (
+                              <p className="text-[9.5px] text-slate-500 font-medium">Purity: {touch}% (22K Hallmarked)</p>
+                            )}
                           </td>
-                          <td className="border-r border-slate-200 p-2 text-center font-bold">{item.pieces || 1}</td>
-                          <td className="border-r border-slate-200 p-2 text-right font-semibold">{gross.toFixed(2)} g</td>
-                          <td className="border-r border-slate-200 p-2 text-right text-slate-500">{less.toFixed(2)} g</td>
-                          <td className="border-r border-slate-200 p-2 text-right font-bold text-slate-950">{net.toFixed(2)} g</td>
-                          <td className="border-r border-slate-200 p-2 text-right font-semibold">₹{rate.toLocaleString("en-IN")}.00</td>
-                          <td className="border-r border-slate-200 p-2 text-center font-bold">{item.labour || 0}%</td>
-                          <td className="p-2 text-right font-extrabold text-slate-950">₹{rowTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                          <td className="border-r border-slate-200 p-2 text-right font-mono font-semibold">{net.toFixed(3)} g</td>
+                          <td className="border-r border-slate-200 p-2 text-center font-mono font-bold text-amber-800">{tnchStr}</td>
+                          <td className="border-r border-slate-200 p-2 text-right font-mono font-extrabold text-slate-950">{fineGold.toFixed(3)} g</td>
+                          <td className="p-2 text-right font-mono font-extrabold text-slate-950">₹{rowTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
                         </tr>
                       );
                     })}
                   </tbody>
+                  <tfoot>
+                    {(() => {
+                      const totalNet = activeBill.items.reduce((s, i) => s + (Number(i.netWt) || 0), 0);
+                      const totalFine = activeBill.items.reduce((s, i) => {
+                        const net = Number(i.netWt || 0);
+                        const eff = (Number(i.touch) || 91.6) + (Number(i.labour) || 0);
+                        return s + (Number(i.fineGold) || Number((net * (eff / 100)).toFixed(3)));
+                      }, 0);
+                      const subtotalAmt = activeBill.subtotal ?? activeBill.taxable ?? activeBill.total ?? 0;
+                      const paid = Number(activeBill.cashAmount || 0) + Number(activeBill.onlineAmount || 0);
+                      const due = activeBill.balanceDue ?? Math.max(0, (activeBill.total || 0) - paid);
+
+                      return (
+                        <>
+                          <tr className="bg-slate-50 font-bold text-xs border-t-2 border-slate-900">
+                            <td colSpan={2} className="border-r border-slate-300 p-2 text-slate-900 uppercase">TOTAL GROSS SALES</td>
+                            <td className="border-r border-slate-300 p-2 text-right font-mono">{totalNet.toFixed(3)} g</td>
+                            <td className="border-r border-slate-300 p-2"></td>
+                            <td className="border-r border-slate-300 p-2 text-right font-mono text-amber-800 font-extrabold">{totalFine.toFixed(3)} g</td>
+                            <td className="p-2 text-right font-mono font-extrabold text-slate-950">₹{subtotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                          </tr>
+                          <tr className="bg-slate-900 text-white font-extrabold text-xs">
+                            <td colSpan={4} className="border-r border-slate-700 p-2 text-amber-400 uppercase tracking-wider">CLOSING BALANCE (Cl. Balance)</td>
+                            <td className="border-r border-slate-700 p-2 text-right font-mono text-amber-400 font-black">{totalFine.toFixed(3)} g Dr.</td>
+                            <td className="p-2 text-right font-mono text-amber-400 font-black">{due > 0 ? `₹${due.toLocaleString("en-IN", { minimumFractionDigits: 2 })} Dr.` : "Nil"}</td>
+                          </tr>
+                        </>
+                      );
+                    })()}
+                  </tfoot>
                 </table>
               </div>
 
-              {/* 4. Bottom Grid: Payment Status & Bank Box (Left) + Totals Breakdown (Right) */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 pt-2">
-                {/* Left Side: Dynamic Payment Status + Bank Details + UPI QR Code */}
-                <div className="sm:col-span-7 space-y-3">
+              {/* Bottom Section: Payment Status, Bank Box, UPI & Financial Totals */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 pt-0.5">
+                {/* Left Side */}
+                <div className="sm:col-span-7 space-y-2.5">
                   {(() => {
                     const paid = Number(activeBill.cashAmount || 0) + Number(activeBill.onlineAmount || 0);
                     const due = activeBill.balanceDue ?? Math.max(0, (activeBill.total || 0) - paid);
@@ -2267,33 +2356,37 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                     const isPartiallyPaid = paid > 0 && due > 0;
 
                     return (
-                      <div className={`font-extrabold text-center py-2 rounded text-sm tracking-wide border ${
+                      <div className={`font-black text-center py-2 rounded-md text-[11px] tracking-wider border shadow-2xs ${
                         isFullyPaid
-                          ? "bg-[#ECFDF5] border-[#6EE7B7] text-[#047857]"
+                          ? "bg-emerald-50 border-emerald-300 text-emerald-800"
                           : isPartiallyPaid
-                          ? "bg-[#FFFBEB] border-[#FDE68A] text-[#B45309]"
-                          : "bg-[#FEF2F2] border-[#FCA5A5] text-[#DC2626]"
+                          ? "bg-amber-50 border-amber-300 text-amber-900"
+                          : "bg-rose-50 border-rose-300 text-rose-800"
                       }`}>
                         {isFullyPaid
-                          ? "✓ PAYMENT COMPLETE"
+                          ? "✓ PAYMENT COMPLETE (SETTLED INVOICE)"
                           : isPartiallyPaid
-                          ? `⏳ PARTIAL PAYMENT (BAL DUE: ${inr(due)})`
+                          ? `⏳ PARTIAL PAYMENT RECEIVED (BALANCE DUE: ${inr(due)})`
                           : `⚠️ UNPAID INVOICE (BALANCE DUE: ${inr(due)})`}
                       </div>
                     );
                   })()}
 
-                  {/* Warm Light Yellow Bank Details Box */}
-                  <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#78350F] text-[11px] p-2.5 rounded space-y-0.5">
-                    <p className="font-bold">
-                      Bank Details: <span className="font-semibold text-slate-800">Bank: HDFC Bank | A/C: 50200012345678 | IFSC: HDFC0001234</span>
+                  {/* Bank Details Box */}
+                  <div className="bg-slate-50 border border-slate-200 text-slate-800 text-[10.5px] p-2.5 rounded-md space-y-0.5">
+                    <p className="font-bold text-slate-900">
+                      Bank Transfer Details (NEFT / RTGS):
+                    </p>
+                    <p className="text-slate-600 font-mono text-[10.5px]">
+                      Account Name: <strong className="text-slate-900 font-sans">Ankit Jewellers LLP</strong> · HDFC Bank <br />
+                      A/C No: <strong className="text-slate-900 font-mono">50200012345678</strong> · IFSC Code: <strong className="text-slate-900 font-mono">HDFC0001234</strong>
                     </p>
                   </div>
 
                   {/* UPI QR Code Box */}
-                  <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-3 rounded flex items-center gap-4">
-                    <div className="bg-white p-1.5 border border-slate-300 rounded shrink-0 shadow-2xs">
-                      <svg className="size-14" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-md flex items-center gap-3">
+                    <div className="bg-white p-1 border border-slate-300 rounded shrink-0 shadow-2xs">
+                      <svg className="size-10" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <rect width="100" height="100" fill="white" />
                         <path d="M10 10H40V40H10V10ZM20 20V30H30V20H20Z" fill="black" />
                         <path d="M60 10H90V40H60V10ZM70 20V30H80V20H70Z" fill="black" />
@@ -2301,84 +2394,86 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                         <path d="M50 50H60V60H50V50ZM60 60H70V70H60V60ZM70 50H80V60H70V50ZM80 60H90V70H80V60ZM50 70H60V80H50V70ZM70 70H80V80H70V70ZM60 80H70V90H60V80ZM80 80H90V90H80V80Z" fill="black" />
                       </svg>
                     </div>
-                    <div className="space-y-0.5 text-slate-700 text-xs">
-                      <p className="font-black text-slate-900 uppercase text-[11px] tracking-wider">SCAN & PAY VIA UPI</p>
-                      <p className="font-bold text-slate-800 text-xs">9000000000@yb1</p>
-                      <p className="text-[10px] text-slate-500 font-medium">Accepts GPay, PhonePe, Paytm & BHIM</p>
+                    <div className="space-y-0.5 text-slate-700 text-[11px]">
+                      <p className="font-extrabold text-slate-900 uppercase text-[10.5px] tracking-wider">SCAN & PAY VIA UPI</p>
+                      <p className="font-bold text-slate-900 font-mono text-[11px]">9825012345@yb1</p>
+                      <p className="text-[9.5px] text-slate-500 font-medium">Accepts GPay, PhonePe, Paytm & BHIM</p>
                     </div>
                   </div>
                 </div>
 
-                {/* Right Side: Financial Totals Breakdown */}
-                <div className="sm:col-span-5 space-y-1.5 text-xs text-slate-700 font-medium pl-0 sm:pl-4">
+                {/* Right Side: Totals Breakdown */}
+                <div className="sm:col-span-5 space-y-1.5 text-[11px] text-slate-700 font-medium pl-0 sm:pl-3">
                   <div className="flex justify-between items-center py-0.5">
                     <span>Subtotal</span>
-                    <span className="font-bold text-slate-900">{inr(activeBill.subtotal ?? activeBill.taxable ?? activeBill.total ?? 0)}</span>
+                    <span className="font-bold font-mono text-slate-900">{inr(activeBill.subtotal ?? activeBill.taxable ?? activeBill.total ?? 0)}</span>
                   </div>
                   {Number(activeBill.discount || 0) > 0 && (
                     <div className="flex justify-between items-center py-0.5 text-amber-700">
                       <span>Discount</span>
-                      <span className="font-bold">-{inr(activeBill.discount || 0)}</span>
+                      <span className="font-bold font-mono">-{inr(activeBill.discount || 0)}</span>
                     </div>
                   )}
                   {Number(activeBill.oldGold || 0) > 0 && (
                     <div className="flex justify-between items-center py-0.5 text-amber-700">
                       <span>Old Gold Return</span>
-                      <span className="font-bold">-{inr(activeBill.oldGold || 0)}</span>
+                      <span className="font-bold font-mono">-{inr(activeBill.oldGold || 0)}</span>
                     </div>
                   )}
                   {Number(activeBill.roundOff || 0) !== 0 && (
                     <div className="flex justify-between items-center py-0.5">
                       <span>Round Off</span>
-                      <span className="font-bold text-slate-700">{inr(activeBill.roundOff || 0)}</span>
+                      <span className="font-bold font-mono text-slate-700">{inr(activeBill.roundOff || 0)}</span>
                     </div>
                   )}
 
-                  <div className="pt-1.5 border-t border-slate-200 flex justify-between items-center text-sm">
-                    <span className="font-black text-[#B45309]">Grand Total</span>
-                    <span className="font-black text-base text-[#B45309]">{inr(activeBill.total || 0)}</span>
+                  <div className="pt-1.5 border-t-2 border-slate-900 flex justify-between items-center bg-slate-900 text-white p-2 rounded-md shadow-2xs">
+                    <span className="font-extrabold text-amber-400 tracking-wide text-[11px]">GRAND TOTAL</span>
+                    <span className="font-black text-sm text-amber-400 font-mono">{inr(activeBill.total || 0)}</span>
                   </div>
 
                   {Number(activeBill.cashAmount || 0) > 0 && (
-                    <div className="flex justify-between items-center py-0.5 pt-2 text-[#059669]">
+                    <div className="flex justify-between items-center py-0.5 pt-1 text-emerald-700">
                       <span>Paid (Cash)</span>
-                      <span className="font-bold">{inr(activeBill.cashAmount || 0)}</span>
+                      <span className="font-bold font-mono">{inr(activeBill.cashAmount || 0)}</span>
                     </div>
                   )}
                   {Number(activeBill.onlineAmount || 0) > 0 && (
-                    <div className="flex justify-between items-center py-0.5 text-blue-600">
+                    <div className="flex justify-between items-center py-0.5 text-blue-700">
                       <span>Paid ({activeBill.onlineType || "Online"})</span>
-                      <span className="font-bold">{inr(activeBill.onlineAmount || 0)}</span>
+                      <span className="font-bold font-mono">{inr(activeBill.onlineAmount || 0)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between items-center py-0.5 text-[#047857] font-bold">
+                  <div className="flex justify-between items-center py-0.5 text-emerald-800 font-bold border-t border-slate-200 pt-1">
                     <span>Total Paid</span>
-                    <span>{inr((activeBill.cashAmount || 0) + (activeBill.onlineAmount || 0))}</span>
+                    <span className="font-mono">{inr((activeBill.cashAmount || 0) + (activeBill.onlineAmount || 0))}</span>
                   </div>
 
-                  <div className="pt-1.5 border-t border-slate-200 flex justify-between items-center font-black text-[#DC2626]">
+                  <div className="pt-1 border-t border-slate-200 flex justify-between items-center font-black text-rose-600 text-xs">
                     <span>Balance Due</span>
-                    <span className="text-sm">{inr(Math.max(0, activeBill.balanceDue ?? ((activeBill.total || 0) - ((activeBill.cashAmount || 0) + (activeBill.onlineAmount || 0)))))}</span>
+                    <span className="font-mono text-sm">{inr(Math.max(0, activeBill.balanceDue ?? ((activeBill.total || 0) - ((activeBill.cashAmount || 0) + (activeBill.onlineAmount || 0)))))}</span>
                   </div>
                 </div>
               </div>
 
-              {/* 5. Terms & Conditions Section */}
-              <div className="pt-3 space-y-3">
-                <div className="border-t-2 border-dotted border-slate-300 pt-3" />
-                <div className="space-y-1 text-[10px] text-slate-600 font-medium leading-tight">
-                  <p className="font-bold text-slate-900 uppercase tracking-wider text-[10px]">TERMS & CONDITIONS:</p>
-                  <p>1. Goods once sold will not be taken back without original invoice.</p>
-                  <p>2. 100% BIS 916 Hallmarked Jewellery Guarantee.</p>
-                  <p>3. Making charges non-refundable on returns.</p>
-                  <p>4. Subject to local jurisdiction only.</p>
+              {/* Terms & Conditions Section */}
+              <div className="pt-2 border-t border-slate-200 space-y-1.5">
+                <div className="space-y-0.5 text-[9.5px] text-slate-500 font-medium leading-tight">
+                  <p className="font-bold text-slate-900 uppercase tracking-wider text-[9.5px]">TERMS & CONDITIONS:</p>
+                  <p>1. Goods once sold will not be taken back without original tax invoice.</p>
+                  <p>2. 100% BIS 916 Hallmarked Gold & Jewellery Authenticity Guarantee.</p>
+                  <p>3. Making charges non-refundable on product exchanges.</p>
+                  <p>4. Subject to Rajkot (Gujarat) jurisdiction only.</p>
                 </div>
 
-                <p className="text-center font-bold text-[11px] text-[#B45309] pt-2">
-                  Thank you for shopping with us! Visit again for authentic jewellery.
-                </p>
-
-
+                <div className="flex justify-between items-end pt-2">
+                  <p className="font-bold text-[10.5px] text-amber-800 italic">
+                    Thank you for your business! Ankit Jewellers — B2B Jewellery Manufacturers.
+                  </p>
+                  <div className="text-center text-[9.5px] text-slate-600 font-medium border-t border-slate-400 pt-0.5 w-36">
+                    Authorized Signatory
+                  </div>
+                </div>
               </div>
             </div>
           </div>
