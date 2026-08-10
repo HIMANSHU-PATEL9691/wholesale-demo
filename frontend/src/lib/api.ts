@@ -1,0 +1,181 @@
+const API_BASE_URL = import.meta.env["VITE_API_URL"] || "http://localhost:5000/api";
+
+export async function fetchApi<T>(endpoint: string, options?: RequestInit): Promise<T | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+      headers: {
+        "Content-Type": "application/json",
+      },
+      ...options,
+    });
+    if (!res.ok) {
+      throw new Error(`API error ${res.status}: ${res.statusText}`);
+    }
+    return await res.json();
+  } catch (err) {
+    console.warn(`[API Warning] ${endpoint} fetch failed:`, err);
+    return null;
+  }
+}
+
+export async function seedBackendDatabase() {
+  return fetchApi<{ message: string }>("/seed", { method: "POST" });
+}
+
+export async function clearDatabaseApi() {
+  return fetchApi<{ message: string }>("/seed", { method: "DELETE" });
+}
+
+// Customers API
+export async function getCustomersApi() {
+  return fetchApi<any[]>("/customers");
+}
+export async function createCustomerApi(customer: any) {
+  return fetchApi<any>("/customers", {
+    method: "POST",
+    body: JSON.stringify(customer),
+  });
+}
+export async function updateCustomerApi(id: string, customer: any) {
+  return fetchApi<any>(`/customers/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(customer),
+  });
+}
+export async function deleteCustomerApi(id: string) {
+  return fetchApi<any>(`/customers/${id}`, { method: "DELETE" });
+}
+
+// Metal Rates API
+export async function getMetalRatesApi() {
+  return fetchApi<any[]>("/metal-rates");
+}
+export async function updateMetalRateApi(rate: any) {
+  return fetchApi<any>("/metal-rates", {
+    method: "PUT",
+    body: JSON.stringify(rate),
+  });
+}
+
+// Orders API
+export async function getPurchaseOrdersApi() {
+  return fetchApi<any[]>("/orders/purchase");
+}
+export async function createPurchaseOrderApi(order: any) {
+  return fetchApi<any>("/orders/purchase", {
+    method: "POST",
+    body: JSON.stringify(order),
+  });
+}
+export async function updatePurchaseOrderApi(id: string, order: any) {
+  return fetchApi<any>(`/orders/purchase/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(order),
+  });
+}
+export async function deletePurchaseOrderApi(id: string) {
+  return fetchApi<any>(`/orders/purchase/${id}`, { method: "DELETE" });
+}
+
+// Invoices API
+export async function getInvoicesApi() {
+  return fetchApi<any[]>("/invoices");
+}
+export async function createInvoiceApi(invoice: any) {
+  return fetchApi<any>("/invoices", {
+    method: "POST",
+    body: JSON.stringify(invoice),
+  });
+}
+export async function updateInvoiceApi(id: string, invoice: any) {
+  return fetchApi<any>(`/invoices/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(invoice),
+  });
+}
+export async function deleteInvoiceApi(id: string) {
+  return fetchApi<any>(`/invoices/${id}`, { method: "DELETE" });
+}
+
+// Notifications API
+export async function getNotificationsApi() {
+  return fetchApi<any[]>("/notifications");
+}
+export async function createNotificationApi(notification: any) {
+  return fetchApi<any>("/notifications", {
+    method: "POST",
+    body: JSON.stringify(notification),
+  });
+}
+export async function deleteNotificationApi(id: string) {
+  return fetchApi<any>(`/notifications/${id}`, { method: "DELETE" });
+}
+
+// Inventory Lots API
+export async function getLotsApi() {
+  return fetchApi<any[]>("/inventory");
+}
+export async function createLotApi(lot: any) {
+  return fetchApi<any>("/inventory", {
+    method: "POST",
+    body: JSON.stringify(lot),
+  });
+}
+export async function updateLotApi(id: string, lot: any) {
+  return fetchApi<any>(`/inventory/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(lot),
+  });
+}
+export async function deleteLotApi(id: string) {
+  return fetchApi<any>(`/inventory/${id}`, { method: "DELETE" });
+}
+
+// Ledger Entries API
+export async function getLedgerEntriesApi() {
+  return fetchApi<any[]>("/ledger");
+}
+export async function createLedgerEntryApi(entry: any) {
+  return fetchApi<any>("/ledger", {
+    method: "POST",
+    body: JSON.stringify(entry),
+  });
+}
+export async function deleteLedgerEntryApi(id: string) {
+  return fetchApi<any>(`/ledger/${id}`, { method: "DELETE" });
+}
+
+// Karigars API
+export async function getKarigarsApi() {
+  return fetchApi<any[]>("/karigars");
+}
+export async function createKarigarApi(karigar: any) {
+  return fetchApi<any>("/karigars", {
+    method: "POST",
+    body: JSON.stringify(karigar),
+  });
+}
+export async function deleteKarigarApi(id: string) {
+  return fetchApi<any>(`/karigars/${id}`, { method: "DELETE" });
+}
+
+// Jobwork Orders API
+export async function getJobworksApi() {
+  return fetchApi<any[]>("/jobworks");
+}
+export async function createJobworkApi(jobwork: any) {
+  return fetchApi<any>("/jobworks", {
+    method: "POST",
+    body: JSON.stringify(jobwork),
+  });
+}
+export async function updateJobworkApi(id: string, jobwork: any) {
+  return fetchApi<any>(`/jobworks/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(jobwork),
+  });
+}
+export async function deleteJobworkApi(id: string) {
+  return fetchApi<any>(`/jobworks/${id}`, { method: "DELETE" });
+}
+
