@@ -3,7 +3,7 @@ import Karigar from "../models/Karigar";
 
 export const getKarigars = async (req: Request, res: Response): Promise<void> => {
   try {
-    const karigars = await Karigar.find().sort({ createdAt: -1 });
+    const karigars = await Karigar.find().sort({ createdAt: -1 }).lean();
     res.json(karigars);
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });

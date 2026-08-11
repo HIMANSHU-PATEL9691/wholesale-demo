@@ -4,7 +4,7 @@ import PurchaseOrder from "../models/PurchaseOrder";
 // Purchase Orders
 export const getPurchaseOrders = async (req: Request, res: Response): Promise<void> => {
   try {
-    const orders = await PurchaseOrder.find().sort({ createdAt: -1 });
+    const orders = await PurchaseOrder.find().sort({ createdAt: -1 }).lean();
     res.json(orders);
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
@@ -13,7 +13,21 @@ export const getPurchaseOrders = async (req: Request, res: Response): Promise<vo
 
 export const createPurchaseOrder = async (req: Request, res: Response): Promise<void> => {
   try {
-    const newOrder = new PurchaseOrder(req.body);
+    const payload = { ...req.body };
+    if (!payload.no) {
+      const count = await PurchaseOrder.countDocuments();
+      payload.no = `PUR-${String(count + 1).padStart(3, "0")}`;
+    }
+    if (!payload.fineGoldWeight) {
+      payload.fineGoldWeight = payload.weight || 0;
+    }
+    if (payload.remainingWeight === undefined) {
+      payload.remainingWeight = payload.fineGoldWeight;
+    }
+    if (payload.issuedWeight === undefined) {
+      payload.issuedWeight = 0;
+    }
+    const newOrder = new PurchaseOrder(payload);
     const saved = await newOrder.save();
     res.status(201).json(saved);
   } catch (error) {

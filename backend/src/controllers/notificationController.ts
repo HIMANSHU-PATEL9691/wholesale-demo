@@ -3,7 +3,7 @@ import Notification from "../models/Notification";
 
 export const getNotifications = async (req: Request, res: Response): Promise<void> => {
   try {
-    const items = await Notification.find().sort({ createdAt: -1 });
+    const items = await Notification.find().sort({ createdAt: -1 }).lean();
     res.json(items);
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });

@@ -23,4 +23,6 @@ const LedgerEntrySchema = new Schema<ILedgerEntry>(
   { timestamps: true, strict: false }
 );
 
+LedgerEntrySchema.index({ createdAt: -1 });
+
 export default mongoose.model<ILedgerEntry>("LedgerEntry", LedgerEntrySchema);

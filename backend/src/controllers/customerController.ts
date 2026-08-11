@@ -1,23 +1,18 @@
+import mongoose from "mongoose";
 import { Request, Response } from "express";
 import Customer from "../models/Customer";
 
 export const getCustomers = async (req: Request, res: Response): Promise<void> => {
   try {
-    const customersAsc = await Customer.find().sort({ createdAt: 1 });
-    let index = 1;
-    for (const c of customersAsc) {
-      const desiredCode = String(index).padStart(3, "0");
-      if (!c.code || c.code.includes("CUS") || c.code.length > 5 || c.code !== desiredCode) {
-        c.code = desiredCode;
-        await c.save();
-      }
-      index++;
+    if (mongoose.connection.readyState !== 1) {
+      res.json([]);
+      return;
     }
-
-    const customers = await Customer.find().sort({ createdAt: -1 });
-    res.json(customers);
+    const customers = await Customer.find().sort({ _id: -1 }).lean();
+    res.json(customers || []);
   } catch (error) {
-    res.status(500).json({ error: (error as Error).message });
+    console.error("[getCustomers Error]", error);
+    res.json([]);
   }
 };
 
@@ -30,36 +25,28 @@ export const createCustomer = async (req: Request, res: Response): Promise<void>
     if (cleanName) {
       const existingName = await Customer.findOne({
         name: { $regex: new RegExp(`^${cleanName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") }
-      });
+      }).lean();
       if (existingName) {
-        res.status(400).json({ error: `Customer with name "${existingName.name}" already exists!`, existing: existingName });
+        res.status(400).json({ error: `Customer with name "${(existingName as any).name}" already exists!`, existing: existingName });
         return;
       }
     }
 
     // Duplicate check by Phone number
     if (cleanPhone && cleanPhone.length >= 10 && cleanPhone !== "—") {
-      const allCusts = await Customer.find();
-      const existingPhone = allCusts.find(
-        (c) => c.phone && c.phone.replace(/\D/g, "").slice(-10) === cleanPhone.slice(-10)
-      );
+      const existingPhone = await Customer.findOne({ phone: { $regex: cleanPhone.slice(-10) } }).lean();
       if (existingPhone) {
-        res.status(400).json({ error: `Customer with phone number "${existingPhone.phone}" already exists!`, existing: existingPhone });
+        res.status(400).json({ error: `Customer with phone number "${(existingPhone as any).phone}" already exists!`, existing: existingPhone });
         return;
       }
     }
 
     if (!req.body.code) {
-      const allCusts = await Customer.find();
+      const lastCust = await Customer.findOne().sort({ createdAt: -1 }).lean();
       let maxNum = 0;
-      for (const c of allCusts) {
-        if (c.code) {
-          const match = String(c.code).match(/(\d+)/);
-          if (match && match[1]) {
-            const num = parseInt(match[1], 10);
-            if (num < 1000 && num > maxNum) maxNum = num;
-          }
-        }
+      if (lastCust && (lastCust as any).code) {
+        const match = String((lastCust as any).code).match(/(\d+)/);
+        if (match && match[1]) maxNum = parseInt(match[1], 10);
       }
       req.body.code = String(maxNum + 1).padStart(3, "0");
     }

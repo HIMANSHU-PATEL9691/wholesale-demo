@@ -3,7 +3,7 @@ import Jobwork from "../models/Jobwork";
 
 export const getJobworks = async (req: Request, res: Response): Promise<void> => {
   try {
-    const jobworks = await Jobwork.find().sort({ createdAt: -1 });
+    const jobworks = await Jobwork.find().sort({ createdAt: -1 }).lean();
     res.json(jobworks);
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
@@ -12,6 +12,10 @@ export const getJobworks = async (req: Request, res: Response): Promise<void> =>
 
 export const createJobwork = async (req: Request, res: Response): Promise<void> => {
   try {
+    if (!req.body.jobNo) {
+      const count = await Jobwork.countDocuments();
+      req.body.jobNo = `JOB-${String(count + 1).padStart(3, "0")}`;
+    }
     const newJobwork = new Jobwork(req.body);
     const saved = await newJobwork.save();
     res.status(201).json(saved);

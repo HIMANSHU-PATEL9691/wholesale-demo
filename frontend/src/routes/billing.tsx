@@ -110,10 +110,10 @@ export interface WholesaleBill {
 const sampleWholesaleBill: WholesaleBill = {
   billNo: "1",
   date: new Date().toLocaleDateString("en-GB"),
-  phone: "95161 66101",
-  partyName: "Lakshmi Gold House",
-  contactPerson: "Owner / Director",
-  address: "Zaveri Bazar, Rajkot",
+  phone: "",
+  partyName: "",
+  contactPerson: "",
+  address: "",
   ewb: "—",
   firmName: "ANKIT JEWELLERS",
   items: [
@@ -169,17 +169,10 @@ export function BillingPage() {
     if (custs) {
       console.log("[Billing] Loaded customers:", custs);
       setCustomerList(custs);
-      if (custs.length > 0) {
-        setFormParty(custs[0].name);
-        setFormContactPerson(custs[0].contactPerson || custs[0].name);
-        setFormPhone(custs[0].phone || "");
-        setFormAddress(custs[0].address || custs[0].city || "");
-      } else {
-        setFormParty("");
-        setFormContactPerson("");
-        setFormPhone("");
-        setFormAddress("");
-      }
+      setFormParty("");
+      setFormContactPerson("");
+      setFormPhone("");
+      setFormAddress("");
     }
   };
 
@@ -196,6 +189,7 @@ export function BillingPage() {
 
   // Customer Search Term inside Modal
   const [customerSearchTerm, setCustomerSearchTerm] = useState("");
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   // Table Live Search Query
   const [tableSearchQuery, setTableSearchQuery] = useState("");
 
@@ -334,6 +328,8 @@ export function BillingPage() {
     setFormContactPerson("");
     setFormPhone("");
     setFormAddress("");
+    setCustomerSearchTerm("");
+    setIsSearchOpen(false);
 
     setDiscountInput("0");
     setOldGoldInput("0");
@@ -350,12 +346,6 @@ export function BillingPage() {
     const custs = await getCustomersApi();
     if (custs) {
       setCustomerList(custs);
-      if (custs.length > 0) {
-        setFormParty(custs[0].name);
-        setFormContactPerson(custs[0].contactPerson || custs[0].name);
-        setFormPhone(custs[0].phone || "");
-        setFormAddress(custs[0].address || custs[0].city || "");
-      }
     }
     setIsFormOpen(true);
   };
@@ -364,15 +354,13 @@ export function BillingPage() {
   const handleSelectCustomer = (partyName: string) => {
     console.log("[Billing] handleSelectCustomer selected party:", partyName);
     setFormParty(partyName);
-    const found = customerList.find((c) => c.name === partyName);
-    if (found) {
-      setFormContactPerson(found.contactPerson || found.name);
-      setFormPhone(found.phone || "");
-      setFormAddress(found.address || found.city || "");
-    } else {
-      setFormContactPerson("");
-      setFormPhone("");
-      setFormAddress("");
+    const matched = customerList.find(
+      (c) => c.name.toLowerCase().trim() === partyName.toLowerCase().trim()
+    );
+    if (matched) {
+      setFormContactPerson(matched.contactPerson || matched.name || "");
+      setFormPhone(matched.phone || "");
+      setFormAddress(matched.address || matched.city || "");
     }
   };
 
@@ -1485,9 +1473,9 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
                 {/* Customer Search, Select & Editable Name Input Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-end">
-                  <div className="sm:col-span-3 grid gap-1.5">
+                  <div className="sm:col-span-4 grid gap-1.5 relative">
                     <Label className="font-semibold text-muted-foreground flex items-center justify-between text-[11px]">
-                      <span>1. Search Customer</span>
+                      <span>1. Search Existing Customer</span>
                       {customerSearchTerm && (
                         <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold">
                           {filteredCustomers.length} found
@@ -1497,21 +1485,83 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                     <div className="relative">
                       <Search className="size-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
                       <Input
-                        placeholder="Search customer..."
+                        placeholder="Type name, phone, city..."
                         value={customerSearchTerm}
-                        onChange={(e) => setCustomerSearchTerm(e.target.value)}
-                        className="pl-8 h-9 text-xs bg-background border-input focus-visible:ring-amber-500 rounded-lg"
+                        onChange={(e) => {
+                          setCustomerSearchTerm(e.target.value);
+                          setIsSearchOpen(true);
+                        }}
+                        onFocus={() => setIsSearchOpen(true)}
+                        className="pl-8 pr-7 h-9 text-xs bg-background border-input focus-visible:ring-amber-500 rounded-lg"
                       />
+                      {customerSearchTerm && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCustomerSearchTerm("");
+                            setIsSearchOpen(false);
+                          }}
+                          className="absolute right-2 top-2.5 text-muted-foreground hover:text-foreground"
+                          title="Clear search"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      )}
                     </div>
+
+                    {/* Interactive Live Search Dropdown for Search Customer field */}
+                    {isSearchOpen && (customerSearchTerm.trim().length > 0 || customerList.length > 0) && (
+                      <div className="absolute z-50 left-0 top-full mt-1 w-full min-w-[280px] bg-background border border-amber-500/40 shadow-2xl rounded-xl overflow-hidden py-1 max-h-64 overflow-y-auto">
+                        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 bg-amber-500/10 border-b border-border/50 flex justify-between items-center">
+                          <span>Existing Customers ({filteredCustomers.length})</span>
+                          <span className="text-[9px] text-muted-foreground font-normal">Click to auto-fill</span>
+                        </div>
+                        {filteredCustomers.length > 0 ? (
+                          filteredCustomers.map((c) => (
+                            <div
+                              key={c._id || c.code || c.name}
+                              onClick={() => {
+                                handleSelectCustomer(c.name);
+                                setCustomerSearchTerm(c.name);
+                                setIsSearchOpen(false);
+                                toast.success(`Selected "${c.name}" — Customer details loaded!`);
+                              }}
+                              className="px-3 py-2 hover:bg-amber-500/10 dark:hover:bg-amber-500/20 cursor-pointer transition-colors flex items-center justify-between border-b border-border/30 last:border-0"
+                            >
+                              <div>
+                                <div className="font-bold text-xs text-foreground flex items-center gap-1.5">
+                                  <User className="size-3 text-amber-600 shrink-0" />
+                                  {c.name}
+                                </div>
+                                <div className="text-[10px] text-muted-foreground mt-0.5 flex items-center gap-2">
+                                  <span>📍 {c.city || "Rajkot"}</span>
+                                  {c.phone && <span>📞 {c.phone}</span>}
+                                </div>
+                              </div>
+                              <Badge variant="outline" className="text-[9px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 font-semibold shrink-0">
+                                {c.group || "Wholesale"}
+                              </Badge>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="p-3 text-center text-xs text-muted-foreground">
+                            No existing customer found matching "{customerSearchTerm}".
+                            <div className="mt-1 text-[11px] text-amber-600 font-medium">
+                              Type name directly in Customer / Firm Name field!
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="sm:col-span-4 grid gap-1.5">
                     <Label className="font-semibold text-foreground text-[11px]">
-                      2. Fill Name by Select / Dropdown <span className="text-amber-500 font-bold">*</span>
+                      2. Select Customer (Auto-fetch Details) <span className="text-amber-500 font-bold">*</span>
                     </Label>
                     <Select value={formParty} onValueChange={handleSelectCustomer}>
                       <SelectTrigger className="w-full truncate h-9 bg-background font-bold text-xs border-amber-500/50 rounded-lg">
-                        <SelectValue placeholder="-- Select Customer Name --" />
+                        <SelectValue placeholder="-- Select Customer --" />
                       </SelectTrigger>
                       <SelectContent>
                         {filteredCustomers.length > 0 ? (
@@ -1529,15 +1579,15 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                     </Select>
                   </div>
 
-                  <div className="sm:col-span-4 grid gap-1.5">
+                  <div className="sm:col-span-3 grid gap-1.5">
                     <Label htmlFor="party-name-input" className="font-semibold text-foreground text-[11px]">
                       Customer / Firm Name <span className="text-amber-500 font-bold">*</span>
                     </Label>
                     <Input
                       id="party-name-input"
-                      placeholder="Type or select customer name *"
+                      placeholder="Type or select customer *"
                       value={formParty}
-                      onChange={(e) => handleSelectCustomer(e.target.value)}
+                      onChange={(e) => setFormParty(e.target.value)}
                       className="h-9 bg-background font-bold text-xs border-amber-500/50 rounded-lg"
                       required
                     />

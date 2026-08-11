@@ -43,4 +43,8 @@ const CustomerSchema: Schema = new Schema(
   { timestamps: true }
 );
 
+CustomerSchema.index({ createdAt: -1 });
+CustomerSchema.index({ name: 1 });
+CustomerSchema.index({ phone: 1 });
+
 export default mongoose.model<ICustomer>("Customer", CustomerSchema);

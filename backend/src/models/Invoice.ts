@@ -57,4 +57,6 @@ const InvoiceSchema: Schema = new Schema(
   { timestamps: true, strict: false }
 );
 
+InvoiceSchema.index({ createdAt: -1 });
+
 export default mongoose.model<IInvoice>("Invoice", InvoiceSchema);

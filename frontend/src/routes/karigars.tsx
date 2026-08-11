@@ -21,6 +21,7 @@ import {
   ShoppingCart,
   Layers,
   Award,
+  Users,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard, StatusPill } from "@/components/erp/ui";
@@ -63,6 +64,7 @@ import {
   getLotsApi,
   createLotApi,
   getPurchaseOrdersApi,
+  updatePurchaseOrderApi,
 } from "@/lib/api";
 import { grams, inr } from "@/lib/erp-data";
 
@@ -96,12 +98,21 @@ export function KarigarsPage() {
   const [specialization, setSpecialization] = useState("Casting & Moulding");
   const [status, setStatus] = useState("Active");
 
-  // Form State for Step 2: Issue Fine Gold to Karigar
+  // Form State for Step 2: Issue Fine Gold to Karigar (Support up to 3 Karigars + Purchase Ref)
   const [issueKarigarId, setIssueKarigarId] = useState("");
+  const [issueKarigar2Id, setIssueKarigar2Id] = useState("");
+  const [issueKarigar3Id, setIssueKarigar3Id] = useState("");
+  const [karigar1Role, setKarigar1Role] = useState("Casting & Moulding");
+  const [karigar1Instruction, setKarigar1Instruction] = useState("");
+  const [karigar2Role, setKarigar2Role] = useState("Setting & Stone Work");
+  const [karigar2Instruction, setKarigar2Instruction] = useState("");
+  const [karigar3Role, setKarigar3Role] = useState("Polishing & Hallmarking");
+  const [karigar3Instruction, setKarigar3Instruction] = useState("");
+  const [issuePurchaseRefNo, setIssuePurchaseRefNo] = useState("");
   const [issueTargetPurity, setIssueTargetPurity] = useState("22K (91.6%)");
   const [issueItemName, setIssueItemName] = useState("");
   const [issueFineGold, setIssueFineGold] = useState("");
-  const [issueExpectedDate, setIssueExpectedDate] = useState("");
+  const [issueExpectedDate, setIssueExpectedDate] = useState("3 Days");
 
   // Form State for Step 3: Receive Manufactured Item & Save to Inventory
   const [retPieces, setRetPieces] = useState("1");
@@ -131,6 +142,8 @@ export function KarigarsPage() {
     
     if (kData && kData.length > 0) {
       setIssueKarigarId(kData[0]._id || kData[0].code);
+      if (kData.length > 1) setIssueKarigar2Id(kData[1]._id || kData[1].code);
+      if (kData.length > 2) setIssueKarigar3Id(kData[2]._id || kData[2].code);
     }
     setLoading(false);
   };
@@ -186,26 +199,36 @@ export function KarigarsPage() {
     toast.success(`Karigar "${karigar.name}" deleted`);
   };
 
-  // STEP 2: Issue Fine Gold to Karigar for Manufacturing
+  // STEP 2: Issue Fine Gold to 3 Karigars for Manufacturing
   const handleIssueGoldSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!issueKarigarId || !issueItemName || !issueFineGold || parseFloat(issueFineGold) <= 0) {
-      toast.error("Please select a Karigar, Item Name, and enter valid Fine Gold weight");
+      toast.error("Please select Primary Karigar 1, Item Name, and enter valid Fine Gold weight");
       return;
     }
 
-    const selectedKrg = karigarList.find(
-      (k) => (k._id || k.code) === issueKarigarId || k.name.toLowerCase() === issueKarigarId.toLowerCase()
-    );
-    const karigarName = selectedKrg ? selectedKrg.name : issueKarigarId;
+    const k1 = karigarList.find((k) => (k._id || k.code) === issueKarigarId || k.name.toLowerCase() === issueKarigarId.toLowerCase());
+    const k2 = issueKarigar2Id ? karigarList.find((k) => (k._id || k.code) === issueKarigar2Id || k.name.toLowerCase() === issueKarigar2Id.toLowerCase()) : null;
+    const k3 = issueKarigar3Id ? karigarList.find((k) => (k._id || k.code) === issueKarigar3Id || k.name.toLowerCase() === issueKarigar3Id.toLowerCase()) : null;
 
-    const nextJobNo = `JOB-${202600 + jobworkList.length + 1}`;
+    const nextJobNo = `JOB-${String(jobworkList.length + 1).padStart(3, "0")}`;
     const fineGoldVal = parseFloat(issueFineGold);
 
     const newJobwork = {
       jobNo: nextJobNo,
-      karigarId: selectedKrg ? (selectedKrg._id || selectedKrg.code) : issueKarigarId,
-      karigarName,
+      karigarId: k1 ? (k1._id || k1.code) : issueKarigarId,
+      karigarName: k1 ? k1.name : "Karigar 1",
+      karigar1Role: karigar1Role || "Casting & Moulding",
+      karigar1Instruction: karigar1Instruction || "",
+      karigar2Id: k2 ? (k2._id || k2.code) : "",
+      karigar2Name: k2 ? k2.name : "",
+      karigar2Role: karigar2Role || "Setting & Stone Work",
+      karigar2Instruction: karigar2Instruction || "",
+      karigar3Id: k3 ? (k3._id || k3.code) : "",
+      karigar3Name: k3 ? k3.name : "",
+      karigar3Role: karigar3Role || "Polishing & Hallmarking",
+      karigar3Instruction: karigar3Instruction || "",
+      purchaseRefNo: issuePurchaseRefNo,
       targetPurity: issueTargetPurity,
       itemName: issueItemName,
       fineGoldIssued: fineGoldVal,
@@ -218,20 +241,46 @@ export function KarigarsPage() {
     const addedJob = saved || newJobwork;
     setJobworkList([addedJob, ...jobworkList]);
 
-    // Update Karigar goldIssued in local list
+    // Update Karigar goldIssued in local list for assigned Karigars
     setKarigarList((prev) =>
-      prev.map((k) =>
-        (k._id || k.code) === (selectedKrg?._id || selectedKrg?.code)
+      prev.map((k) => {
+        const kId = k._id || k.code;
+        const matchesAny =
+          kId === (k1?._id || k1?.code) ||
+          kId === (k2?._id || k2?.code) ||
+          kId === (k3?._id || k3?.code);
+        return matchesAny
           ? { ...k, goldIssued: (k.goldIssued || 0) + fineGoldVal, jobCount: (k.jobCount || 0) + 1 }
-          : k
-      )
+          : k;
+      })
     );
 
-    toast.success(`Fine Gold (${fineGoldVal.toFixed(3)}g) issued to ${karigarName} for ${issueTargetPurity} ${issueItemName}!`);
+    // If linked to a Purchase Order, update PO issuedWeight & remainingWeight
+    if (issuePurchaseRefNo) {
+      const targetPo = purchaseOrders.find((p) => p.no === issuePurchaseRefNo);
+      if (targetPo) {
+        const currentIssued = targetPo.issuedWeight || 0;
+        const totalFine = targetPo.fineGoldWeight || targetPo.weight || 0;
+        const newIssued = currentIssued + fineGoldVal;
+        const newRemaining = Math.max(0, totalFine - newIssued);
+        const updatedPo = {
+          ...targetPo,
+          issuedWeight: newIssued,
+          remainingWeight: newRemaining,
+          jobworkRefs: [...(targetPo.jobworkRefs || []), nextJobNo],
+        };
+        await updatePurchaseOrderApi(targetPo._id || targetPo.no, updatedPo);
+        setPurchaseOrders((prev) => prev.map((p) => (p.no === issuePurchaseRefNo ? updatedPo : p)));
+      }
+    }
+
+    const teamNames = [k1?.name, k2?.name, k3?.name].filter(Boolean).join(", ");
+    toast.success(`Fine Gold (${fineGoldVal.toFixed(3)}g) issued to 3 Karigars (${teamNames}) for ${issueTargetPurity} ${issueItemName}!`);
 
     // Reset Form
     setIssueItemName("");
     setIssueFineGold("");
+    setIssuePurchaseRefNo("");
     setIsIssueGoldOpen(false);
   };
 
@@ -269,6 +318,8 @@ export function KarigarsPage() {
     const fineReturned = (net * touch) / 100;
     const wastageLoss = Math.max(0, (selectedJob.fineGoldIssued || 0) - fineReturned);
 
+    const karigarTeamStr = [selectedJob.karigarName, selectedJob.karigar2Name, selectedJob.karigar3Name].filter(Boolean).join(" → ");
+
     // 1. AUTO-SAVE FINISHED MANUFACTURED ITEM INTO INVENTORY VAULT (as Lot)
     const nextLotNo = `LOT-KAR-${202600 + inventoryLots.length + 1}`;
     const newInventoryLot = {
@@ -282,9 +333,9 @@ export function KarigarsPage() {
       lessWeight: less,
       pieces: pcs,
       warehouse: retWarehouse,
-      supplier: `Jobwork (${selectedJob.karigarName})`,
+      supplier: selectedJob.purchaseRefNo ? `PO ${selectedJob.purchaseRefNo} (${karigarTeamStr})` : `Jobwork (${karigarTeamStr})`,
       status: "In Vault",
-      remark: `Manufactured by Karigar ${selectedJob.karigarName} (Touch: ${touch}%, Lbr: ${lbr}%)`,
+      remark: `Manufactured by 3 Karigars: ${karigarTeamStr} (Touch: ${touch}%, Lbr: ${lbr}%)${selectedJob.purchaseRefNo ? ` [Ref: ${selectedJob.purchaseRefNo}]` : ""}`,
     };
 
     const savedLot = await createLotApi(newInventoryLot);
@@ -315,11 +366,15 @@ export function KarigarsPage() {
 
     // 3. UPDATE KARIGAR RETURNED GOLD STATS
     setKarigarList((prev) =>
-      prev.map((k) =>
-        (k._id || k.code) === selectedJob.karigarId || k.name.toLowerCase() === selectedJob.karigarName.toLowerCase()
-          ? { ...k, goldReturned: (k.goldReturned || 0) + fineReturned }
-          : k
-      )
+      prev.map((k) => {
+        const kId = k._id || k.code;
+        const matchesAny =
+          kId === selectedJob.karigarId ||
+          kId === selectedJob.karigar2Id ||
+          kId === selectedJob.karigar3Id ||
+          k.name.toLowerCase() === selectedJob.karigarName?.toLowerCase();
+        return matchesAny ? { ...k, goldReturned: (k.goldReturned || 0) + fineReturned } : k;
+      })
     );
 
     toast.success(
@@ -496,11 +551,24 @@ export function KarigarsPage() {
             <p className="text-xs text-muted-foreground font-medium">
               Receive finished items and <strong>Auto-Save to Inventory Stock Vault</strong>.
             </p>
-            <Button asChild size="sm" variant="outline" className="w-full h-8 text-xs font-bold border-emerald-400 text-emerald-800 hover:bg-emerald-100 dark:text-emerald-300">
-              <Link to="/inventory" className="flex items-center justify-center gap-1">
-                View Inwarded Inventory Lots <ArrowRight className="size-3.5" />
-              </Link>
-            </Button>
+            {jobworkList.some((j) => j.status === "Issued / In Production") ? (
+              <Button
+                onClick={() => {
+                  const pendingJob = jobworkList.find((j) => j.status === "Issued / In Production");
+                  if (pendingJob) handleOpenReceiveModal(pendingJob);
+                }}
+                size="sm"
+                className="w-full h-8 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
+              >
+                <Boxes className="size-3.5" /> Step 3: Refill Gold & Inward Item
+              </Button>
+            ) : (
+              <Button asChild size="sm" variant="outline" className="w-full h-8 text-xs font-bold border-emerald-400 text-emerald-800 hover:bg-emerald-100 dark:text-emerald-300">
+                <Link to="/inventory" className="flex items-center justify-center gap-1">
+                  View Inwarded Inventory Lots <ArrowRight className="size-3.5" />
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -564,11 +632,28 @@ export function KarigarsPage() {
                       jobworkList.map((job) => (
                         <TableRow key={job._id || job.jobNo} className="hover:bg-muted/30 transition-colors text-xs">
                           <TableCell className="num font-black text-amber-700 dark:text-amber-400">{job.jobNo}</TableCell>
-                          <TableCell className="font-bold text-foreground flex items-center gap-2">
-                            <div className="size-6 rounded-full bg-amber-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0">
-                              {job.karigarName?.charAt(0)}
+                          <TableCell className="font-bold text-foreground">
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1.5 font-bold text-amber-900 dark:text-amber-300">
+                                <span className="size-5 rounded-full bg-amber-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0">1</span>
+                                <span>{job.karigarName}</span>
+                                <span className="text-[10px] text-muted-foreground">({job.karigar1Role || "Casting"})</span>
+                              </div>
+                              {job.karigar2Name && (
+                                <div className="flex items-center gap-1.5 text-[11px] text-blue-700 dark:text-blue-300 font-semibold">
+                                  <span className="size-4 rounded-full bg-blue-600 text-white font-bold text-[9px] flex items-center justify-center shrink-0">2</span>
+                                  <span>{job.karigar2Name}</span>
+                                  <span className="text-[10px] text-muted-foreground">({job.karigar2Role || "Setting"})</span>
+                                </div>
+                              )}
+                              {job.karigar3Name && (
+                                <div className="flex items-center gap-1.5 text-[11px] text-purple-700 dark:text-purple-300 font-semibold">
+                                  <span className="size-4 rounded-full bg-purple-600 text-white font-bold text-[9px] flex items-center justify-center shrink-0">3</span>
+                                  <span>{job.karigar3Name}</span>
+                                  <span className="text-[10px] text-muted-foreground">({job.karigar3Role || "Polishing"})</span>
+                                </div>
+                              )}
                             </div>
-                            {job.karigarName}
                           </TableCell>
                           <TableCell>
                             <Badge variant="outline" className="text-[10px] font-bold bg-amber-100 text-amber-900 border-amber-300">
@@ -858,39 +943,162 @@ export function KarigarsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* MODAL 2: STEP 2 - Issue Fine Gold to Karigar for 18K/20K/22K/24K Manufacturing */}
+      {/* MODAL 2: STEP 2 - Issue Fine Gold to Up to 3 Karigars for Manufacturing */}
       <Dialog open={isIssueGoldOpen} onOpenChange={setIsIssueGoldOpen}>
-        <DialogContent className="sm:max-w-md border-amber-300 shadow-2xl">
+        <DialogContent className="sm:max-w-xl border-amber-300 shadow-2xl max-h-[90vh] overflow-y-auto">
           <form onSubmit={handleIssueGoldSubmit}>
             <DialogHeader className="border-b border-border pb-3">
               <DialogTitle className="flex items-center gap-2 text-base font-bold text-amber-950 dark:text-amber-200">
                 <div className="flex size-8 items-center justify-center rounded-lg bg-amber-600 text-white shadow-xs">
                   <Sparkles className="size-4" />
                 </div>
-                Step 2: Issue Fine Gold to Karigar (999.9 Bullion)
+                Step 2: Issue Fine Gold to 3 Karigars
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Issue raw 999.9 Fine Gold from vault stock to Karigar artisan for manufacturing 18K, 20K, 22K, or 24K ornaments.
+                Issue purchased fine gold to up to 3 Karigars (Casting → Setting → Polishing) for manufacturing finished ornaments.
               </DialogDescription>
             </DialogHeader>
 
-            <div className="grid gap-3.5 py-3 text-xs">
-              <div className="grid gap-1.5">
-                <Label htmlFor="issue-krg" className="font-bold text-foreground">
-                  Select Karigar Artisan <span className="text-destructive">*</span>
-                </Label>
-                <Select value={issueKarigarId} onValueChange={setIssueKarigarId}>
-                  <SelectTrigger id="issue-krg" className="bg-background font-semibold">
-                    <SelectValue placeholder="Choose Goldsmith Karigar" />
+            <div className="grid gap-3 py-3 text-xs">
+              {/* Optional Purchase Order Linking */}
+              <div className="grid gap-1 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-xl border border-amber-300">
+                <Label className="font-bold text-amber-900 dark:text-amber-200">Link Gold from Purchase Order (Optional)</Label>
+                <Select value={issuePurchaseRefNo} onValueChange={(val) => {
+                  setIssuePurchaseRefNo(val);
+                  const po = purchaseOrders.find((p) => p.no === val);
+                  if (po) {
+                    const fineWt = po.fineGoldWeight || po.weight || 0;
+                    const remaining = po.remainingWeight !== undefined ? po.remainingWeight : fineWt;
+                    setIssueFineGold(String(remaining));
+                    setIssueItemName(po.metal || "");
+                  }
+                }}>
+                  <SelectTrigger className="h-8 text-xs bg-background">
+                    <SelectValue placeholder="Choose Purchase Order..." />
                   </SelectTrigger>
                   <SelectContent>
-                    {karigarList.map((k) => (
-                      <SelectItem key={k._id || k.code} value={k._id || k.code}>
-                        {k.name} ({k.specialization || "Artisan"})
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="">-- Vault Direct Gold --</SelectItem>
+                    {purchaseOrders.map((p) => {
+                      const remaining = p.remainingWeight !== undefined ? p.remainingWeight : (p.fineGoldWeight || p.weight || 0);
+                      return (
+                        <SelectItem key={p._id || p.no} value={p.no}>
+                          {p.no} ({p.supplier}) — Avail Fine: {remaining}g
+                        </SelectItem>
+                      );
+                    })}
                   </SelectContent>
                 </Select>
+              </div>
+
+              {/* 3-Stage Karigar Work Assignment Pipeline */}
+              <div className="rounded-xl border border-amber-300/80 bg-amber-500/10 p-3 space-y-3">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                  <Users className="size-4 text-amber-600" /> 3-Stage Work Assignment Form (Casting → Setting → Polishing)
+                </p>
+
+                {/* Stage 1 Karigar */}
+                <div className="p-2.5 rounded-lg bg-background border border-amber-200/90 space-y-2">
+                  <div className="flex justify-between items-center text-[11px]">
+                    <span className="font-bold text-amber-900 dark:text-amber-300">Stage 1: Primary Casting & Moulding Karigar *</span>
+                    <Badge className="bg-amber-600 text-white text-[10px]">Primary Stage</Badge>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Select value={issueKarigarId} onValueChange={setIssueKarigarId}>
+                      <SelectTrigger className="h-8 text-xs bg-background font-semibold">
+                        <SelectValue placeholder="Select Stage 1 Karigar..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {karigarList.map((k) => (
+                          <SelectItem key={k._id || k.code} value={k._id || k.code}>
+                            {k.name} ({k.specialization || "Casting"})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      placeholder="Role (e.g. Casting & Raw Moulding)"
+                      value={karigar1Role}
+                      onChange={(e) => setKarigar1Role(e.target.value)}
+                      className="h-8 text-xs bg-background font-medium"
+                    />
+                  </div>
+                  <Input
+                    placeholder="Stage 1 Instructions (e.g. Melt & mould 22K raw gold into bangle die)"
+                    value={karigar1Instruction}
+                    onChange={(e) => setKarigar1Instruction(e.target.value)}
+                    className="h-8 text-xs bg-background"
+                  />
+                </div>
+
+                {/* Stage 2 Karigar */}
+                <div className="p-2.5 rounded-lg bg-background border border-border/80 space-y-2">
+                  <div className="flex justify-between items-center text-[11px]">
+                    <span className="font-bold text-foreground">Stage 2: Secondary Setting & Stone Work Karigar</span>
+                    <Badge variant="outline" className="text-[10px]">Stage 2</Badge>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Select value={issueKarigar2Id} onValueChange={setIssueKarigar2Id}>
+                      <SelectTrigger className="h-8 text-xs bg-background font-semibold">
+                        <SelectValue placeholder="Select Stage 2 Karigar (Optional)..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">-- None (Single Karigar Job) --</SelectItem>
+                        {karigarList.map((k) => (
+                          <SelectItem key={k._id || k.code} value={k._id || k.code}>
+                            {k.name} ({k.specialization || "Setting"})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      placeholder="Role (e.g. Setting & Stone Work)"
+                      value={karigar2Role}
+                      onChange={(e) => setKarigar2Role(e.target.value)}
+                      className="h-8 text-xs bg-background font-medium"
+                    />
+                  </div>
+                  <Input
+                    placeholder="Stage 2 Instructions (e.g. Fix Kundan glass & CZ diamonds onto mounting)"
+                    value={karigar2Instruction}
+                    onChange={(e) => setKarigar2Instruction(e.target.value)}
+                    className="h-8 text-xs bg-background"
+                  />
+                </div>
+
+                {/* Stage 3 Karigar */}
+                <div className="p-2.5 rounded-lg bg-background border border-border/80 space-y-2">
+                  <div className="flex justify-between items-center text-[11px]">
+                    <span className="font-bold text-foreground">Stage 3: Finishing & Polishing Karigar</span>
+                    <Badge variant="outline" className="text-[10px]">Stage 3</Badge>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Select value={issueKarigar3Id} onValueChange={setIssueKarigar3Id}>
+                      <SelectTrigger className="h-8 text-xs bg-background font-semibold">
+                        <SelectValue placeholder="Select Stage 3 Karigar (Optional)..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">-- None (No 3rd Stage) --</SelectItem>
+                        {karigarList.map((k) => (
+                          <SelectItem key={k._id || k.code} value={k._id || k.code}>
+                            {k.name} ({k.specialization || "Polishing"})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Input
+                      placeholder="Role (e.g. Polishing & Hallmarking)"
+                      value={karigar3Role}
+                      onChange={(e) => setKarigar3Role(e.target.value)}
+                      className="h-8 text-xs bg-background font-medium"
+                    />
+                  </div>
+                  <Input
+                    placeholder="Stage 3 Instructions (e.g. Gloss buffing, 916 BIS HUID stamping & inspection)"
+                    value={karigar3Instruction}
+                    onChange={(e) => setKarigar3Instruction(e.target.value)}
+                    className="h-8 text-xs bg-background"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

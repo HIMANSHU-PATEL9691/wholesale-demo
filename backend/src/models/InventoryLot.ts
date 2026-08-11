@@ -35,4 +35,6 @@ const InventoryLotSchema = new Schema<IInventoryLot>(
   { timestamps: true }
 );
 
+InventoryLotSchema.index({ createdAt: -1 });
+
 export default mongoose.model<IInventoryLot>("InventoryLot", InventoryLotSchema);

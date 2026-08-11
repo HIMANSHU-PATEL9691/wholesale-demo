@@ -1,13 +1,13 @@
 // Mock domain data for the Aurum Jewellery Wholesaler ERP (frontend-only phase).
 
-export const inr = (n: number) =>
+export const inr = (n?: number | null) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0,
-  }).format(n);
+  }).format(Number(n) || 0);
 
-export const grams = (n: number) => `${n.toLocaleString("en-IN")} g`;
+export const grams = (n?: number | null) => `${(Number(n) || 0).toLocaleString("en-IN")} g`;
 
 export const company = {
   name: "ANKIT JEWELLERS",
@@ -129,10 +129,10 @@ export const lots = [
 ];
 
 export const purchaseOrders = [
-  { no: "PO-26-0412", date: "04 Aug 2026", supplier: "Kalyan Bullion Refinery", metal: "Gold 22K", weight: 4200, amount: 38480000, stage: "Received", status: "Approved" },
-  { no: "PO-26-0413", date: "04 Aug 2026", supplier: "Surat Diamond Syndicate", metal: "Diamond", weight: 410, amount: 12640000, stage: "Quality Check", status: "Approved" },
-  { no: "PO-26-0414", date: "05 Aug 2026", supplier: "Rajhans Silver Works", metal: "Silver 925", weight: 24000, amount: 2710000, stage: "Hallmark", status: "Pending" },
-  { no: "PO-26-0415", date: "06 Aug 2026", supplier: "Meena Manufacturing", metal: "Gold 18K", weight: 1180, amount: 8940000, stage: "Draft", status: "Draft" },
+  { no: "PUR-001", date: "04 Aug 2026", supplier: "Kalyan Bullion Refinery", metal: "Gold 22K", weight: 4200, amount: 38480000, stage: "Received", status: "Approved" },
+  { no: "PUR-002", date: "04 Aug 2026", supplier: "Surat Diamond Syndicate", metal: "Diamond", weight: 410, amount: 12640000, stage: "Quality Check", status: "Approved" },
+  { no: "PUR-003", date: "05 Aug 2026", supplier: "Rajhans Silver Works", metal: "Silver 925", weight: 24000, amount: 2710000, stage: "Hallmark", status: "Pending" },
+  { no: "PUR-004", date: "06 Aug 2026", supplier: "Meena Manufacturing", metal: "Gold 18K", weight: 1180, amount: 8940000, stage: "Draft", status: "Draft" },
 ];
 
 export const purchaseStages = [

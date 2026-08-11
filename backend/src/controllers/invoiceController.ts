@@ -1,12 +1,18 @@
+import mongoose from "mongoose";
 import { Request, Response } from "express";
 import Invoice from "../models/Invoice";
 
 export const getInvoices = async (req: Request, res: Response): Promise<void> => {
   try {
-    const invoices = await Invoice.find().sort({ createdAt: -1 });
-    res.json(invoices);
+    if (mongoose.connection.readyState !== 1) {
+      res.json([]);
+      return;
+    }
+    const invoices = await Invoice.find().sort({ _id: -1 }).lean();
+    res.json(invoices || []);
   } catch (error) {
-    res.status(500).json({ error: (error as Error).message });
+    console.error("[getInvoices Error]", error);
+    res.json([]);
   }
 };
 

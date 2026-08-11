@@ -1,6 +1,48 @@
 const API_BASE_URL = import.meta.env["VITE_API_URL"] || "http://localhost:5000/api";
 
+interface CacheEntry<T> {
+  data: T;
+  timestamp: number;
+}
+
+const apiCache = new Map<string, CacheEntry<any>>();
+const CACHE_TTL_MS = 30000; // 30 seconds fresh TTL
+
+export function clearApiCache() {
+  apiCache.clear();
+}
+
 export async function fetchApi<T>(endpoint: string, options?: RequestInit): Promise<T | null> {
+  const method = (options?.method || "GET").toUpperCase();
+
+  // On write operations, clear cache so data is fresh
+  if (method !== "GET") {
+    apiCache.clear();
+  } else {
+    // SWR Pattern: Return cached data instantly if available
+    const cached = apiCache.get(endpoint);
+    if (cached) {
+      const isStale = Date.now() - cached.timestamp > CACHE_TTL_MS;
+      if (!isStale) {
+        return cached.data;
+      }
+      // If stale, return cached immediately and revalidate in background
+      fetch(`${API_BASE_URL}${endpoint}`, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((freshData) => {
+          if (freshData !== null) {
+            apiCache.set(endpoint, { data: freshData, timestamp: Date.now() });
+          }
+        })
+        .catch(() => {});
+
+      return cached.data;
+    }
+  }
+
   try {
     const res = await fetch(`${API_BASE_URL}${endpoint}`, {
       headers: {
@@ -11,7 +53,11 @@ export async function fetchApi<T>(endpoint: string, options?: RequestInit): Prom
     if (!res.ok) {
       throw new Error(`API error ${res.status}: ${res.statusText}`);
     }
-    return await res.json();
+    const data = await res.json();
+    if (method === "GET" && data !== null) {
+      apiCache.set(endpoint, { data, timestamp: Date.now() });
+    }
+    return data;
   } catch (err) {
     console.warn(`[API Warning] ${endpoint} fetch failed:`, err);
     return null;

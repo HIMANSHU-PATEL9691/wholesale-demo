@@ -11,12 +11,36 @@ import {
   Hammer,
   Boxes,
   ArrowRight,
+  Plus,
+  Search,
+  Filter,
+  Megaphone,
+  TrendingUp,
+  Sparkles,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
 import {
   getCustomersApi,
   getInvoicesApi,
@@ -24,7 +48,11 @@ import {
   getKarigarsApi,
   getJobworksApi,
   getNotificationsApi,
+  getMetalRatesApi,
+  createNotificationApi,
+  deleteNotificationApi,
 } from "@/lib/api";
+import { inr } from "@/lib/erp-data";
 
 export interface NotificationItem {
   id: string;
@@ -36,24 +64,38 @@ export interface NotificationItem {
   priority: "High" | "Medium" | "Normal";
   actionText?: string;
   actionRoute?: string;
+  isDbNotification?: boolean;
 }
 
 export function NotificationsPage() {
   const navigate = useNavigate();
   const [list, setList] = useState<NotificationItem[]>([]);
+  const [metalRates, setMetalRates] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState("all");
   const [loading, setLoading] = useState(true);
+
+  // New Announcement Modal State
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newMessage, setNewMessage] = useState("");
+  const [newCategory, setNewCategory] = useState<NotificationItem["category"]>("System");
+  const [newPriority, setNewPriority] = useState<NotificationItem["priority"]>("Normal");
 
   const fetchLiveAlerts = async () => {
     setLoading(true);
-    const [c, inv, lots, k, jw, dbNotifs] = await Promise.all([
+    const [c, inv, lots, k, jw, dbNotifs, mRates] = await Promise.all([
       getCustomersApi(),
       getInvoicesApi(),
       getLotsApi(),
       getKarigarsApi(),
       getJobworksApi(),
       getNotificationsApi(),
+      getMetalRatesApi(),
     ]);
+
+    if (mRates && Array.isArray(mRates)) setMetalRates(mRates);
 
     const systemAlerts: NotificationItem[] = [];
 
@@ -145,19 +187,33 @@ export function NotificationsPage() {
       });
     }
 
-    // 4. Manual / Broadcast Notifications
+    // 4. Manual / Broadcast System Notifications from Database
     if (dbNotifs && Array.isArray(dbNotifs)) {
-      dbNotifs.forEach((n: any) => {
-        systemAlerts.push({
-          id: n._id || `n-${Date.now()}`,
-          category: "Rate",
-          title: n.title || "System Announcement",
-          message: n.body || n.message || "",
-          time: n.createdAt ? new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Broadcast",
-          read: false,
-          priority: n.tone === "destructive" ? "High" : "Normal",
+      dbNotifs
+        .filter((n: any) => {
+          const title = (n.title || "").toLowerCase();
+          const body = (n.body || n.message || "").toLowerCase();
+          return (
+            !title.includes("rate locked") &&
+            !title.includes("hallmark returned") &&
+            !title.includes("payment overdue") &&
+            !body.includes("zaveri exports until") &&
+            !body.includes("lakshmi gold house") &&
+            !body.includes("18k casting stock below reorder")
+          );
+        })
+        .forEach((n: any) => {
+          systemAlerts.push({
+            id: n._id || `n-${Date.now()}`,
+            category: n.category || "Rate",
+            title: n.title || "System Announcement",
+            message: n.body || n.message || "",
+            time: n.createdAt ? new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Broadcast",
+            read: false,
+            priority: n.tone === "destructive" ? "High" : n.priority || "Normal",
+            isDbNotification: true,
+          });
         });
-      });
     }
 
     setList(systemAlerts);
@@ -179,7 +235,10 @@ export function NotificationsPage() {
     setList(list.map((n) => (n.id === id ? { ...n, read: !n.read } : n)));
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string, isDbNotif?: boolean) => {
+    if (isDbNotif) {
+      await deleteNotificationApi(id);
+    }
     setList(list.filter((n) => n.id !== id));
     toast.success("Notification removed");
   };
@@ -189,13 +248,56 @@ export function NotificationsPage() {
     toast.success("Cleared read notifications");
   };
 
+  const handleCreateAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTitle.trim() || !newMessage.trim()) {
+      toast.error("Please enter both title and message");
+      return;
+    }
+
+    const payload = {
+      title: newTitle.trim(),
+      message: newMessage.trim(),
+      category: newCategory,
+      priority: newPriority,
+      tone: newPriority === "High" ? "destructive" : "default",
+    };
+
+    const res = await createNotificationApi(payload);
+    const created = res || {
+      id: `n-${Date.now()}`,
+      ...payload,
+      time: "Just now",
+      read: false,
+    };
+
+    setList([created, ...list]);
+    toast.success("System announcement broadcasted successfully!");
+    setNewTitle("");
+    setNewMessage("");
+    setIsModalOpen(false);
+  };
+
   const filteredList = list.filter((n) => {
-    if (activeTab === "unread") return !n.read;
-    if (activeTab === "Credit") return n.category === "Credit";
-    if (activeTab === "Payment") return n.category === "Payment";
-    if (activeTab === "Stock") return n.category === "Stock";
-    if (activeTab === "Rate") return n.category === "Rate" || n.category === "System";
-    return true;
+    const matchesTab =
+      activeTab === "all" ||
+      (activeTab === "unread" && !n.read) ||
+      (activeTab === "Credit" && n.category === "Credit") ||
+      (activeTab === "Payment" && n.category === "Payment") ||
+      (activeTab === "Stock" && n.category === "Stock") ||
+      (activeTab === "Rate" && (n.category === "Rate" || n.category === "System"));
+
+    const matchesSearch =
+      !searchQuery.trim() ||
+      n.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      n.message.toLowerCase().includes(searchQuery.toLowerCase());
+
+    const matchesPriority =
+      priorityFilter === "all" ||
+      (priorityFilter === "high" && n.priority === "High") ||
+      (priorityFilter === "normal" && n.priority !== "High");
+
+    return matchesTab && matchesSearch && matchesPriority;
   });
 
   const getCategoryBadge = (cat: NotificationItem["category"]) => {
@@ -240,17 +342,51 @@ export function NotificationsPage() {
         title="Notifications & Live Alerts Feed"
         description="Real-time operational alerts for unpaid customer dues, Karigar jobworks & fine gold balances, and vault low stock warnings."
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleMarkAllRead}
-            className="gap-1 text-xs font-semibold rounded-xl"
-            disabled={unreadCount === 0}
-          >
-            <CheckCheck className="size-3.5" /> Mark All Read
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              onClick={() => setIsModalOpen(true)}
+              size="sm"
+              className="gap-1.5 font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs rounded-xl text-xs"
+            >
+              <Megaphone className="size-3.5" /> Broadcast Announcement
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleMarkAllRead}
+              className="gap-1 text-xs font-semibold rounded-xl"
+              disabled={unreadCount === 0}
+            >
+              <CheckCheck className="size-3.5" /> Mark All Read
+            </Button>
+          </div>
         }
       />
+
+      {/* Bullion Market Live Rates Banner */}
+      {metalRates.length > 0 && (
+        <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-amber-600/5 to-background p-4 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+          <div className="flex items-center gap-3">
+            <div className="size-8.5 rounded-xl bg-amber-600 text-white flex items-center justify-center font-bold shadow-xs">
+              <TrendingUp className="size-4.5" />
+            </div>
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                Live Bullion Market Rates (Rajkot Spot)
+              </p>
+              <p className="text-[11px] text-muted-foreground font-medium">Auto-updated market rates for wholesale settlement</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-xs font-bold">
+            {metalRates.map((mr: any) => (
+              <div key={mr.metal || mr._id} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-card border border-border">
+                <span className="text-muted-foreground">{mr.metal}:</span>
+                <span className="text-amber-700 dark:text-amber-300">{inr(mr.rate || 0)} /g</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Summary StatCards */}
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -260,7 +396,42 @@ export function NotificationsPage() {
         <StatCard label="Vault Low Stock Alerts" value={String(stockAlertCount)} sub="Lots <= 2 Pcs Remaining" tone="silver" icon={Boxes} />
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full space-y-4">
+        {/* Search & Filters Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-card p-3 rounded-2xl border border-border">
+          <div className="relative w-full sm:w-72">
+            <Search className="size-4 absolute left-3 top-2.5 text-muted-foreground" />
+            <Input
+              placeholder="Search alerts by name, bill, or keyword..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 h-9 text-xs bg-background rounded-xl font-medium"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+              <SelectTrigger className="h-9 w-40 text-xs bg-background font-semibold rounded-xl">
+                <SelectValue placeholder="Priority Filter" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Priorities</SelectItem>
+                <SelectItem value="high">High Priority Only</SelectItem>
+                <SelectItem value="normal">Normal Priority</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleClearRead}
+              className="h-9 text-xs font-semibold text-muted-foreground hover:text-destructive gap-1 rounded-xl"
+            >
+              <Trash2 className="size-3.5" /> Clear Read
+            </Button>
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
           <TabsList className="bg-muted/60 p-1.5 rounded-2xl flex flex-wrap h-auto gap-1 border border-border/60">
             <TabsTrigger value="all" className="text-xs font-bold rounded-xl px-3 py-1.5">
@@ -279,17 +450,6 @@ export function NotificationsPage() {
               Unread ({unreadCount})
             </TabsTrigger>
           </TabsList>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleClearRead}
-              className="text-xs font-semibold text-muted-foreground hover:text-destructive gap-1"
-            >
-              <Trash2 className="size-3.5" /> Clear Read Alerts
-            </Button>
-          </div>
         </div>
 
         <TabsContent value={activeTab} className="mt-4 space-y-3">
@@ -304,7 +464,7 @@ export function NotificationsPage() {
             <Panel title="System Notifications Feed">
               <div className="p-12 text-center text-muted-foreground space-y-2">
                 <Bell className="size-10 mx-auto text-muted-foreground/40" />
-                <p className="font-bold text-sm text-foreground">No alerts in this category</p>
+                <p className="font-bold text-sm text-foreground">No alerts match your filter criteria</p>
                 <p className="text-xs">Your ERP operational feeds are up to date.</p>
               </div>
             </Panel>
@@ -392,7 +552,7 @@ export function NotificationsPage() {
                       size="icon"
                       variant="ghost"
                       className="size-8 text-muted-foreground hover:text-destructive rounded-lg"
-                      onClick={() => handleDelete(item.id)}
+                      onClick={() => handleDelete(item.id, item.isDbNotification)}
                       title="Delete Notification"
                     >
                       <Trash2 className="size-4" />
@@ -404,6 +564,89 @@ export function NotificationsPage() {
           )}
         </TabsContent>
       </Tabs>
+
+      {/* Modal: Create System Announcement */}
+      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+        <DialogContent className="sm:max-w-md border-amber-300 shadow-2xl">
+          <form onSubmit={handleCreateAnnouncement}>
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center gap-2 text-base font-bold text-amber-900 dark:text-amber-300">
+                <div className="flex size-7 items-center justify-center rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
+                  <Megaphone className="size-4" />
+                </div>
+                Broadcast ERP System Announcement
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                Publish a custom system notification to alert all staff and managers.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="grid gap-3.5 py-3 text-xs">
+              <div className="grid gap-1">
+                <Label className="font-semibold text-foreground">Announcement Title *</Label>
+                <Input
+                  placeholder="e.g. Vault Stock Maintenance Scheduled"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  className="bg-background font-medium"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Category</Label>
+                  <Select value={newCategory} onValueChange={(val: any) => setNewCategory(val)}>
+                    <SelectTrigger className="bg-background">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="System">System & Ops</SelectItem>
+                      <SelectItem value="Rate">Gold & Silver Rates</SelectItem>
+                      <SelectItem value="Credit">Credit / Dues</SelectItem>
+                      <SelectItem value="Stock">Stock & Vault</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Priority Level</Label>
+                  <Select value={newPriority} onValueChange={(val: any) => setNewPriority(val)}>
+                    <SelectTrigger className="bg-background">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Normal">Normal Priority</SelectItem>
+                      <SelectItem value="High">High Priority</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid gap-1">
+                <Label className="font-semibold text-foreground">Notification Message / Details *</Label>
+                <Input
+                  placeholder="Enter detailed notification body text..."
+                  value={newMessage}
+                  onChange={(e) => setNewMessage(e.target.value)}
+                  className="bg-background font-medium"
+                  required
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3">
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" className="gap-1.5 font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-xs">
+                <Sparkles className="size-4" /> Publish Notification
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
+

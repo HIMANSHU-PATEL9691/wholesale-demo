@@ -26,10 +26,10 @@ const initialMetalRates = [
 ];
 
 const initialPurchaseOrders = [
-  { no: "PO-26-0412", date: "04 Aug 2026", supplier: "Kalyan Bullion Refinery", metal: "Gold 22K", weight: 4200, amount: 38480000, stage: "Received", status: "Approved" },
-  { no: "PO-26-0413", date: "04 Aug 2026", supplier: "Surat Diamond Syndicate", metal: "Diamond", weight: 410, amount: 12640000, stage: "Quality Check", status: "Approved" },
-  { no: "PO-26-0414", date: "05 Aug 2026", supplier: "Rajhans Silver Works", metal: "Silver 925", weight: 24000, amount: 2710000, stage: "Hallmark", status: "Pending" },
-  { no: "PO-26-0415", date: "06 Aug 2026", supplier: "Meena Manufacturing", metal: "Gold 18K", weight: 1180, amount: 8940000, stage: "Draft", status: "Draft" },
+  { no: "PUR-001", date: "04 Aug 2026", supplier: "Kalyan Bullion Refinery", metal: "Gold 24K Pure Fine Bar", weight: 4200, fineGoldWeight: 4195.8, issuedWeight: 1200, remainingWeight: 2995.8, amount: 38480000, stage: "Received", status: "Approved" },
+  { no: "PUR-002", date: "04 Aug 2026", supplier: "Surat Diamond Syndicate", metal: "Gold 18K Diamond Mount", weight: 410, fineGoldWeight: 307.5, issuedWeight: 150, remainingWeight: 157.5, amount: 12640000, stage: "Quality Check", status: "Approved" },
+  { no: "PUR-003", date: "05 Aug 2026", supplier: "Rajhans Silver Works", metal: "Silver 925 Sterling Bar", weight: 24000, fineGoldWeight: 22200, issuedWeight: 0, remainingWeight: 22200, amount: 2710000, stage: "Hallmark", status: "Pending" },
+  { no: "PUR-004", date: "06 Aug 2026", supplier: "Meena Manufacturing", metal: "Gold 22K Ornaments", weight: 1180, fineGoldWeight: 1080.8, issuedWeight: 0, remainingWeight: 1080.8, amount: 8940000, stage: "Draft", status: "Draft" },
 ];
 
 const initialInvoices = [
@@ -39,12 +39,7 @@ const initialInvoices = [
   { no: "INV-26-2204", type: "Delivery Challan", date: "06 Aug 2026", party: "Anand Dealers", taxable: 5140000, gst: 0, total: 5140000, ewb: "EWB-4413088", status: "Unpaid" },
 ];
 
-const initialNotifications = [
-  { title: "Gold 22K rate locked", body: "Rate lock applied for Zaveri Exports until 18:00", tone: "gold" },
-  { title: "Low stock alert", body: "18K casting stock below reorder level in Main Vault", tone: "warning" },
-  { title: "Payment overdue", body: "Lakshmi Gold House — 920,000 overdue by 12 days", tone: "destructive" },
-  { title: "Hallmark returned", body: "22 pieces cleared BIS hallmarking, ready for barcode", tone: "success" },
-];
+const initialNotifications: any[] = [];
 
 const initialInventoryLots = [
   { lot: "LOT-G2026-0301", itemName: "Antique Bangles", metal: "Gold 22K", purity: "91.6% (22K)", tunch: 91.6, weight: 1240.5, grossWeight: 1285.0, lessWeight: 44.5, pieces: 48, warehouse: "HQ Vault (Rajkot)", supplier: "Kalyan Bullion Refinery", status: "In Vault", remark: "22K Kundan Work" },

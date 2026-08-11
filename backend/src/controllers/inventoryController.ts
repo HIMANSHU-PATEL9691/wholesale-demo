@@ -1,12 +1,18 @@
+import mongoose from "mongoose";
 import { Request, Response } from "express";
 import InventoryLot from "../models/InventoryLot";
 
 export const getLots = async (req: Request, res: Response): Promise<void> => {
   try {
-    const lots = await InventoryLot.find().sort({ createdAt: -1 });
-    res.json(lots);
+    if (mongoose.connection.readyState !== 1) {
+      res.json([]);
+      return;
+    }
+    const lots = await InventoryLot.find().sort({ _id: -1 }).lean();
+    res.json(lots || []);
   } catch (error) {
-    res.status(500).json({ error: (error as Error).message });
+    console.error("[getLots Error]", error);
+    res.json([]);
   }
 };
 

@@ -784,7 +784,7 @@ export function Dashboard() {
                             </TableCell>
                           </TableRow>
                         ) : (
-                          lots.map((lot) => {
+                          lots.slice(0, 5).map((lot) => {
                             const gross = lot.grossWeight || lot.weight || 0;
                             const less = lot.lessWeight || 0;
                             const net = lot.weight || lot.netWt || Math.max(0, gross - less);
@@ -845,7 +845,7 @@ export function Dashboard() {
                             </TableCell>
                           </TableRow>
                         ) : (
-                          customers.slice(0, 10).map((c) => (
+                          customers.slice(0, 5).map((c) => (
                             <TableRow key={c._id || c.name} onClick={() => navigate("/customers")} className="hover:bg-emerald-500/10 cursor-pointer transition-colors">
                               <TableCell className="font-extrabold text-foreground">{c.name}</TableCell>
                               <TableCell className="font-medium">{c.city || "Rajkot"}</TableCell>
@@ -891,7 +891,7 @@ export function Dashboard() {
                             </TableCell>
                           </TableRow>
                         ) : (
-                          karigars.slice(0, 10).map((k) => (
+                          karigars.slice(0, 5).map((k) => (
                             <TableRow key={k._id || k.name} onClick={() => navigate("/karigars")} className="hover:bg-rose-500/10 cursor-pointer transition-colors">
                               <TableCell className="font-extrabold text-foreground">{k.name}</TableCell>
                               <TableCell className="font-medium">{k.craft || k.specialty || "Antiques & Casting"}</TableCell>
@@ -940,7 +940,7 @@ export function Dashboard() {
                             </TableCell>
                           </TableRow>
                         ) : (
-                          ledgerEntries.slice(0, 10).map((entry) => (
+                          ledgerEntries.slice(0, 5).map((entry) => (
                             <TableRow key={entry._id || entry.vno || entry.id} onClick={() => navigate("/accounts")} className="hover:bg-amber-500/10 cursor-pointer transition-colors">
                               <TableCell className="num font-extrabold text-amber-700 dark:text-amber-400">{entry.vno || entry.no || "LED-01"}</TableCell>
                               <TableCell className="text-xs text-muted-foreground font-medium">{entry.date || "Today"}</TableCell>

@@ -269,8 +269,9 @@ export function InventoryPage() {
                 <Table>
                   <TableHeader className="bg-muted/40">
                     <TableRow>
-                      <TableHead className="w-16">S.No</TableHead>
+                      <TableHead className="w-12">S.No</TableHead>
                       <TableHead>Item Name</TableHead>
+                      <TableHead>Supplier / Karigars Source</TableHead>
                       <TableHead className="text-right">Pcs</TableHead>
                       <TableHead className="text-center">Tunch %</TableHead>
                       <TableHead className="text-right">Gross Wt (g)</TableHead>
@@ -283,7 +284,7 @@ export function InventoryPage() {
                   <TableBody>
                     {filteredLots.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={9} className="text-center py-10 text-muted-foreground">
+                        <TableCell colSpan={10} className="text-center py-10 text-muted-foreground">
                           No matching stock items found.
                         </TableCell>
                       </TableRow>
@@ -292,6 +293,9 @@ export function InventoryPage() {
                         <TableRow key={item._id || item.lot || index} className="hover:bg-muted/30 transition-colors">
                           <TableCell className="num font-bold text-amber-700 dark:text-amber-400">{index + 1}</TableCell>
                           <TableCell className="font-semibold text-foreground">{item.itemName || item.metal}</TableCell>
+                          <TableCell className="text-xs font-medium text-amber-900 dark:text-amber-300">
+                            {item.supplier || "HQ Vault Stock"}
+                          </TableCell>
                           <TableCell className="num text-right font-bold text-foreground">{item.pieces ?? 1}</TableCell>
                           <TableCell className="num text-center font-semibold text-amber-800 dark:text-amber-300">
                             {item.tunch ? `${item.tunch}%` : item.purity || "91.6%"}
