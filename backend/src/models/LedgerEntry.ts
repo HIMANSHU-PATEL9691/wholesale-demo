@@ -3,6 +3,9 @@ import mongoose, { Schema, Document } from "mongoose";
 export interface ILedgerEntry extends Document {
   date: string;
   voucher: string;
+  vno?: string;
+  party?: string;
+  account?: string;
   particulars: string;
   debit: number;
   credit: number;
@@ -13,7 +16,10 @@ export interface ILedgerEntry extends Document {
 const LedgerEntrySchema = new Schema<ILedgerEntry>(
   {
     date:        { type: String, default: "" },
-    voucher:     { type: String, required: true },
+    voucher:     { type: String, default: "" },
+    vno:         { type: String, default: "" },
+    party:       { type: String, default: "" },
+    account:     { type: String, default: "" },
     particulars: { type: String, default: "" },
     debit:       { type: Number, default: 0 },
     credit:      { type: Number, default: 0 },
@@ -24,5 +30,6 @@ const LedgerEntrySchema = new Schema<ILedgerEntry>(
 );
 
 LedgerEntrySchema.index({ createdAt: -1 });
+LedgerEntrySchema.index({ party: 1 });
 
 export default mongoose.model<ILedgerEntry>("LedgerEntry", LedgerEntrySchema);

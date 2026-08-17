@@ -456,13 +456,18 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
   // Handle Invoice Printing & PDF Download (Exact Match to User Reference Image)
   const handlePrintInvoice = (bill: any) => {
     console.log("[Billing] handlePrintInvoice printing invoice:", bill);
-    const itemsList = bill.items && bill.items.length > 0 ? bill.items : lineItems;
+    let totalPcs = 0;
+    let totalGrossWt = 0;
+    let totalLessWt = 0;
     let totalNetWt = 0;
     let totalFineGold = 0;
 
-    const itemsHtml = itemsList
+    const itemsHtml = (bill.items || [])
       .map((item: any, idx: number) => {
-        const net = Number(item.netWt ?? 0);
+        const pcs = Number(item.pieces ?? 1);
+        const gross = Number(item.grossWeight || item.netWt || 0);
+        const less = Number(item.lessWeight || 0);
+        const net = Number(item.netWt || 0);
         const touch = Number(item.touch || 91.6);
         const labour = Number(item.labour || 0);
         const effectiveTouch = touch + labour;
@@ -471,20 +476,27 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         const rowTotal = Number(item.amount) || (net && rate ? Math.round(net * rate) : 0);
         const tnchStr = labour > 0 ? `${touch.toFixed(2)}+${labour.toFixed(2)}` : `${touch.toFixed(2)}`;
 
+        totalPcs += pcs;
+        totalGrossWt += gross;
+        totalLessWt += less;
         totalNetWt += net;
         totalFineGold += fineGold;
 
         return `
         <tr>
-          <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: center; font-weight: 700; color: #64748b;">${idx + 1}</td>
-          <td style="padding: 6px 8px; border: 1px solid #e2e8f0;">
+          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: center; font-weight: 700; color: #64748b;">${idx + 1}</td>
+          <td style="padding: 6px 6px; border: 1px solid #e2e8f0;">
             <div style="font-weight: 800; font-size: 11px; text-transform: uppercase; color: #0f172a;">${item.description || item.itemName || "Jewellery Item"}</div>
-            ${item.pieces ? `<div style="font-size: 9.5px; color: #64748b;">Pcs: ${item.pieces} | Gross: ${(Number(item.grossWeight) || net).toFixed(3)}g | Less: ${(Number(item.lessWeight) || 0).toFixed(3)}g</div>` : ''}
+            ${item.remark ? `<div style="font-size: 9px; color: #64748b;">Note: ${item.remark}</div>` : ''}
           </td>
-          <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 600;">${net.toFixed(3)} g</td>
-          <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: center; font-weight: 700; color: #b45309;">${tnchStr}</td>
-          <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 800; color: #0f172a;">${fineGold.toFixed(3)} g</td>
-          <td style="padding: 6px 8px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 800; color: #0f172a;">₹${rowTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: center; font-family: monospace; font-weight: 600;">${pcs}</td>
+          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace;">${gross.toFixed(3)} g</td>
+          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace;">${less.toFixed(3)} g</td>
+          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 700; color: #0f172a;">${net.toFixed(3)} g</td>
+          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: center; font-family: monospace; font-weight: 700; color: #b45309;">${tnchStr}</td>
+          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 800; color: #0f172a;">${fineGold.toFixed(3)} g</td>
+          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 500;">₹${rate > 0 ? rate.toLocaleString("en-IN") : '—'}</td>
+          <td style="padding: 6px 6px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 800; color: #0f172a;">₹${rowTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
         </tr>
       `;
       })
@@ -493,8 +505,8 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
     const subtotalAmt = bill.subtotal ?? bill.taxable ?? bill.total ?? 0;
     const roundOffAmt = bill.roundOff || 0;
     const grandTotalAmt = bill.total || bill.grandTotal || 0;
-    const cashAmt = bill.cashAmount || 0;
-    const onlineAmt = bill.onlineAmount || 0;
+    const cashAmt = Number(bill.cashAmount || 0);
+    const onlineAmt = Number(bill.onlineAmount || 0);
     const onlineTypeLabel = bill.onlineType || "Online";
     const totalPaidAmt = cashAmt + onlineAmt;
     const balanceDueAmt = bill.balanceDue ?? Math.max(0, grandTotalAmt - totalPaidAmt);
@@ -505,7 +517,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         <head>
           <title>Invoice #${bill.billNo || bill.no || "INV-0002"} - ${bill.firmName || "ANKIT JEWELLERS"}</title>
           <style>
-            body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; color: #0f172a; max-width: 850px; margin: 0 auto; background: #ffffff; }
+            body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; color: #0f172a; max-width: 880px; margin: 0 auto; background: #ffffff; }
             .header-bar { border-bottom: 2px solid #0f172a; padding-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start; }
             .logo-title { display: flex; gap: 14px; align-items: flex-start; }
             .title { font-size: 24px; font-weight: 800; margin: 0; font-family: serif; text-transform: uppercase; line-height: 1; color: #0f172a; }
@@ -513,9 +525,9 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
             .sub { font-size: 11px; margin-top: 2px; font-weight: 500; color: #475569; }
             .badge-inv { background: #0f172a; color: #fbbf24; font-weight: 900; padding: 4px 16px; font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; border-radius: 4px; display: inline-block; }
             .party-banner { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; display: flex; justify-content: space-between; font-size: 12px; margin-top: 14px; color: #1e293b; }
-            table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; border: 1px solid #cbd5e1; }
-            th { background: #0f172a; color: #ffffff; padding: 9px 8px; font-weight: 700; font-size: 10px; border-bottom: 2px solid #d97706; text-transform: uppercase; letter-spacing: 0.5px; }
-            td { padding: 7px 8px; border: 1px solid #e2e8f0; }
+            table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 10.5px; border: 1px solid #cbd5e1; }
+            th { background: #0f172a; color: #ffffff; padding: 8px 4px; font-weight: 700; font-size: 9.5px; border-bottom: 2px solid #d97706; text-transform: uppercase; letter-spacing: 0.3px; }
+            td { padding: 6px 4px; border: 1px solid #e2e8f0; }
             tr:nth-child(even) { background: #f8fafc; }
             .grid-bottom { display: flex; justify-content: space-between; gap: 24px; margin-top: 16px; }
             .left-box { width: 58%; }
@@ -558,29 +570,37 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
           <table>
             <thead>
               <tr>
-                <th style="text-align: center; width: 24px;">#</th>
-                <th>DESCRIPTION OF ORNAMENTS</th>
-                <th style="text-align: right; width: 90px;">NET WT</th>
-                <th style="text-align: center; width: 85px;">TNCH+LBR</th>
-                <th style="text-align: right; width: 110px; color: #fbbf24;">GOLD (FINE WT)</th>
-                <th style="text-align: right; width: 125px; color: #fbbf24;">AMOUNT (₹)</th>
+                <th style="text-align: center; width: 26px;">S.NO.</th>
+                <th>DESCRIPTION OF GOODS</th>
+                <th style="text-align: center; width: 36px;">QTY</th>
+                <th style="text-align: right; width: 68px;">GROSS WT</th>
+                <th style="text-align: right; width: 62px;">LESS WT</th>
+                <th style="text-align: right; width: 72px;">NET WT</th>
+                <th style="text-align: center; width: 72px;">TNCH+LBR</th>
+                <th style="text-align: right; width: 80px; color: #fbbf24;">FINE GOLD</th>
+                <th style="text-align: right; width: 72px;">RATE/G</th>
+                <th style="text-align: right; width: 95px; color: #fbbf24;">TOTAL (₹)</th>
               </tr>
             </thead>
             <tbody>
               ${itemsHtml}
             </tbody>
             <tfoot>
-              <tr style="background: #f8fafc; font-weight: 800; font-size: 11px; border-top: 2px solid #0f172a;">
-                <td colspan="2" style="padding: 7px 8px; border: 1px solid #cbd5e1; text-transform: uppercase;">TOTAL GROSS SALES</td>
-                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace;">${totalNetWt.toFixed(3)} g</td>
-                <td style="padding: 7px 8px; border: 1px solid #cbd5e1;"></td>
-                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; color: #b45309;">${totalFineGold.toFixed(3)} g</td>
-                <td style="padding: 7px 8px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; color: #0f172a;">₹${subtotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+              <tr style="background: #f8fafc; font-weight: 800; font-size: 10.5px; border-top: 2px solid #0f172a;">
+                <td colspan="2" style="padding: 6px; border: 1px solid #cbd5e1; text-transform: uppercase;">TOTAL GROSS SALES</td>
+                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: center; font-family: monospace;">${totalPcs}</td>
+                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace;">${totalGrossWt.toFixed(3)} g</td>
+                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace;">${totalLessWt.toFixed(3)} g</td>
+                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; font-weight: 800; color: #0f172a;">${totalNetWt.toFixed(3)} g</td>
+                <td style="padding: 6px; border: 1px solid #cbd5e1;"></td>
+                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; color: #b45309; font-weight: 800;">${totalFineGold.toFixed(3)} g</td>
+                <td style="padding: 6px; border: 1px solid #cbd5e1;"></td>
+                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; color: #0f172a; font-weight: 900;">₹${subtotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
               </tr>
               <tr style="background: #0f172a; color: #ffffff; font-weight: 900; font-size: 11px;">
-                <td colspan="4" style="padding: 8px; border: 1px solid #1e293b; text-transform: uppercase; color: #fbbf24; letter-spacing: 0.5px;">CLOSING BALANCE (Cl. Balance)</td>
-                <td style="padding: 8px; border: 1px solid #1e293b; text-align: right; font-family: monospace; color: #fbbf24;">${totalFineGold.toFixed(3)} g Dr.</td>
-                <td style="padding: 8px; border: 1px solid #1e293b; text-align: right; font-family: monospace; color: #fbbf24;">${balanceDueAmt > 0 ? `₹${balanceDueAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })} Dr.` : 'Nil'}</td>
+                <td colspan="7" style="padding: 7px; border: 1px solid #1e293b; text-transform: uppercase; color: #fbbf24; letter-spacing: 0.5px;">CLOSING BALANCE (Cl. Balance)</td>
+                <td style="padding: 7px; border: 1px solid #1e293b; text-align: right; font-family: monospace; color: #fbbf24;">${totalFineGold.toFixed(3)} g Dr.</td>
+                <td colspan="2" style="padding: 7px; border: 1px solid #1e293b; text-align: right; font-family: monospace; color: #fbbf24;">${balanceDueAmt > 0 ? `₹${balanceDueAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })} Dr.` : 'Nil'}</td>
               </tr>
             </tfoot>
           </table>
@@ -1041,9 +1061,17 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
     if (deductedCount > 0) {
       toast.success(`Deducted Pcs, Gross Wt, Less Wt & Net Wt for ${deductedCount} item(s) from Inventory Vault!`);
-      const updatedLots = await getLotsApi();
-      if (updatedLots) setAvailableLots(updatedLots);
     }
+
+    // Refresh live state directly from MongoDB
+    const [freshInvData, freshCustData, freshLotData] = await Promise.all([
+      getInvoicesApi(),
+      getCustomersApi(),
+      getLotsApi(),
+    ]);
+    if (freshInvData) setInvoiceList(freshInvData);
+    if (freshCustData) setCustomerList(freshCustData);
+    if (freshLotData) setAvailableLots(freshLotData);
 
     setIsFormOpen(false);
     setIsViewModalOpen(true);
@@ -1080,25 +1108,6 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       }
     } catch (err) {
       console.warn("Error deleting associated ledger entries:", err);
-    }
-
-    const updatedList = invoiceList.filter((inv) => inv.no !== invoiceNo && inv._id !== targetId && inv.billNo !== invoiceNo);
-    setInvoiceList(updatedList);
-    if (isViewModalOpen) setIsViewModalOpen(false);
-
-    // Re-sync matching customer's outstanding balance
-    if (partyName) {
-      const matchingCustomer = customerList.find((c) => c.name.toLowerCase().trim() === partyName.toLowerCase().trim());
-      if (matchingCustomer) {
-        const remainingPartyInvoices = updatedList.filter(
-          (i) => (i.party || i.partyName || "").toLowerCase().trim() === partyName.toLowerCase().trim()
-        );
-        const newCustomerOutstanding = remainingPartyInvoices.reduce((sum, inv) => sum + (inv.balanceDue || 0), 0);
-        await updateCustomerApi(matchingCustomer._id || matchingCustomer.code, {
-          ...matchingCustomer,
-          outstanding: newCustomerOutstanding,
-        });
-      }
     }
 
     // REVOKE & RESTORE INVENTORY LOTS IN MONGODB ATLAS WHEN INVOICE IS DELETED
@@ -1145,12 +1154,24 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
       if (restoredCount > 0) {
         toast.info(`Revoked & restored Pcs, Gross Wt, Less Wt & Net Wt for ${restoredCount} item(s) back into Inventory Vault!`);
-        const freshLots = await getLotsApi();
-        if (freshLots) setAvailableLots(freshLots);
       }
     }
 
-    const recycledNext = getNextBillNo(updatedList);
+    // Refresh live state directly from MongoDB
+    const [freshInvList, freshCustList, freshLotList] = await Promise.all([
+      getInvoicesApi(),
+      getCustomersApi(),
+      getLotsApi(),
+    ]);
+
+    const activeInvoices = freshInvList || invoiceList.filter((inv) => inv.no !== invoiceNo && inv._id !== targetId && inv.billNo !== invoiceNo);
+    setInvoiceList(activeInvoices);
+    if (freshCustList) setCustomerList(freshCustList);
+    if (freshLotList) setAvailableLots(freshLotList);
+
+    if (isViewModalOpen) setIsViewModalOpen(false);
+
+    const recycledNext = getNextBillNo(activeInvoices);
     setFormBillNo(recycledNext);
 
     toast.success(`Wholesale Invoice ${invoiceNo} deleted & stock revoked back to Inventory Vault.`);
@@ -1273,38 +1294,36 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                 className="pl-9 h-9 text-xs bg-background border-border/80 shadow-2xs focus-visible:ring-amber-500"
               />
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+            <div className="flex items-center gap-1.5 bg-background border border-border/80 rounded-lg px-2.5 py-1.5 shadow-2xs hover:border-amber-500/50 transition-colors">
               <Calendar className="size-3.5 text-amber-600 shrink-0" />
-              <span>From:</span>
+              <span className="text-xs font-semibold text-muted-foreground">From</span>
               <Input
                 type="date"
                 value={filterStartDate}
                 onChange={(e) => setFilterStartDate(e.target.value)}
-                className="h-9 text-xs w-36 bg-background border-border/80 rounded-lg cursor-pointer"
+                className="h-6 text-xs w-32 bg-transparent border-0 p-0 shadow-none focus-visible:ring-0 cursor-pointer"
               />
-            </div>
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-              <span>To:</span>
+              <span className="text-xs font-semibold text-muted-foreground px-0.5">To</span>
               <Input
                 type="date"
                 value={filterEndDate}
                 onChange={(e) => setFilterEndDate(e.target.value)}
-                className="h-9 text-xs w-36 bg-background border-border/80 rounded-lg cursor-pointer"
+                className="h-6 text-xs w-32 bg-transparent border-0 p-0 shadow-none focus-visible:ring-0 cursor-pointer"
               />
+              {(filterStartDate || filterEndDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterStartDate("");
+                    setFilterEndDate("");
+                  }}
+                  className="ml-1 text-muted-foreground hover:text-foreground p-0.5 rounded-md hover:bg-muted/80 transition-colors"
+                  title="Clear date filter"
+                >
+                  <X className="size-3" />
+                </button>
+              )}
             </div>
-            {(filterStartDate || filterEndDate) && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setFilterStartDate("");
-                  setFilterEndDate("");
-                }}
-                className="h-9 text-xs text-amber-700 hover:text-amber-900 font-semibold"
-              >
-                Clear Dates
-              </Button>
-            )}
           </div>
           <div className="text-xs text-muted-foreground font-medium">
             Showing <strong className="text-foreground">{filteredInvoices.length}</strong> of {invoiceList.length} invoices
@@ -1424,24 +1443,24 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         </div>
       </Panel>
 
-      {/* Wholesale Bill Creation Modal Form (Spacious 5XL Layout) */}
+      {/* Wholesale Bill Creation Modal Form (High-Density Zero-Scroll Single View Layout) */}
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-        <DialogContent className="sm:max-w-5xl border-amber-500/20 dark:border-amber-500/30 shadow-2xl max-h-[94vh] overflow-y-auto p-6 bg-background">
-          <form onSubmit={handleSaveWholesaleBill}>
-            <DialogHeader className="border-b border-border/80 pb-4">
+        <DialogContent className="sm:max-w-6xl w-[96vw] mx-auto border-amber-500/30 shadow-2xl max-h-[96vh] p-4 bg-background rounded-2xl overflow-hidden flex flex-col justify-between">
+          <form onSubmit={handleSaveWholesaleBill} className="flex flex-col justify-between h-full space-y-3">
+            <DialogHeader className="border-b border-border/80 pb-2">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400">
-                    <FileText className="size-6" />
+                <div className="flex items-center gap-2.5">
+                  <div className="p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400">
+                    <FileText className="size-5" />
                   </div>
                   <div>
-                    <DialogTitle className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
+                    <DialogTitle className="text-base font-bold tracking-tight text-foreground flex items-center gap-2">
                       Create Wholesale Bill & Metal Ledger
-                      <Badge variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[10px]">
+                      <Badge variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[9px] py-0">
                         Jewellery ERP
                       </Badge>
                     </DialogTitle>
-                    <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                    <DialogDescription className="text-[11px] text-muted-foreground">
                       Record ornament sales, net weights, Touch+Labour %, Old Gold returns, and instant payment receipts.
                     </DialogDescription>
                   </div>
@@ -1449,50 +1468,50 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
               </div>
             </DialogHeader>
 
-            <div className="grid gap-6 py-5 text-xs">
+            <div className="space-y-3 text-xs max-h-[78vh] overflow-y-auto pr-1.5 scroll-smooth custom-scrollbar">
               {/* Section 1: Customer & Party Details */}
-              <div className="rounded-xl border border-border bg-muted/40 dark:bg-muted/20 p-4 space-y-4">
-                <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              <div className="rounded-xl border border-border bg-muted/40 dark:bg-muted/20 p-3 space-y-2.5">
+                <div className="flex items-center justify-between border-b border-border/60 pb-2">
                   <div className="flex items-center gap-2">
-                    <div className="size-6 rounded-lg bg-amber-600 text-white flex items-center justify-center font-bold text-[11px] shadow-xs">
+                    <div className="size-5 rounded-md bg-amber-600 text-white flex items-center justify-center font-bold text-[10px] shadow-2xs">
                       1
                     </div>
-                    <h3 className="font-bold text-xs uppercase tracking-wider text-foreground">
+                    <h3 className="font-bold text-[11px] uppercase tracking-wider text-foreground">
                       Customer & Party Details
                     </h3>
                   </div>
                   <Button
                     type="button"
                     size="sm"
-                    className="h-8 text-xs gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-medium shadow-xs rounded-lg transition-all"
+                    className="h-7 text-[11px] px-2.5 gap-1 bg-amber-600 hover:bg-amber-700 text-white font-medium shadow-2xs rounded-md transition-all"
                     onClick={() => setIsQuickCustomerOpen(true)}
                   >
-                    <UserPlus className="size-3.5" /> + Quick Create Customer
+                    <UserPlus className="size-3" /> + Quick Create Customer
                   </Button>
                 </div>
 
-                {/* Customer Search, Select & Editable Name Input Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-end">
-                  <div className="sm:col-span-4 grid gap-1.5 relative">
-                    <Label className="font-semibold text-muted-foreground flex items-center justify-between text-[11px]">
-                      <span>1. Search Existing Customer</span>
+                {/* Customer Search & Inputs in Compact Grid */}
+                <div className="grid grid-cols-12 gap-2.5 items-end">
+                  <div className="col-span-12 sm:col-span-4 grid gap-1 relative">
+                    <Label className="font-semibold text-muted-foreground flex items-center justify-between text-[10px]">
+                      <span>Search / Select Customer</span>
                       {customerSearchTerm && (
-                        <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold">
+                        <span className="text-[9px] text-amber-600 dark:text-amber-400 font-bold">
                           {filteredCustomers.length} found
                         </span>
                       )}
                     </Label>
                     <div className="relative">
-                      <Search className="size-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+                      <Search className="size-3 absolute left-2.5 top-2.5 text-muted-foreground" />
                       <Input
-                        placeholder="Type name, phone, city..."
+                        placeholder="Search name, phone..."
                         value={customerSearchTerm}
                         onChange={(e) => {
                           setCustomerSearchTerm(e.target.value);
                           setIsSearchOpen(true);
                         }}
                         onFocus={() => setIsSearchOpen(true)}
-                        className="pl-8 pr-7 h-9 text-xs bg-background border-input focus-visible:ring-amber-500 rounded-lg"
+                        className="pl-7 pr-6 h-8 text-xs bg-background border-input rounded-md"
                       />
                       {customerSearchTerm && (
                         <button
@@ -1501,20 +1520,19 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                             setCustomerSearchTerm("");
                             setIsSearchOpen(false);
                           }}
-                          className="absolute right-2 top-2.5 text-muted-foreground hover:text-foreground"
+                          className="absolute right-2 top-2 text-muted-foreground hover:text-foreground"
                           title="Clear search"
                         >
-                          <X className="size-3.5" />
+                          <X className="size-3" />
                         </button>
                       )}
                     </div>
 
-                    {/* Interactive Live Search Dropdown for Search Customer field */}
                     {isSearchOpen && (customerSearchTerm.trim().length > 0 || customerList.length > 0) && (
-                      <div className="absolute z-50 left-0 top-full mt-1 w-full min-w-[280px] bg-background border border-amber-500/40 shadow-2xl rounded-xl overflow-hidden py-1 max-h-64 overflow-y-auto">
-                        <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 bg-amber-500/10 border-b border-border/50 flex justify-between items-center">
-                          <span>Existing Customers ({filteredCustomers.length})</span>
-                          <span className="text-[9px] text-muted-foreground font-normal">Click to auto-fill</span>
+                      <div className="absolute z-50 left-0 top-full mt-1 w-full min-w-[260px] bg-background border border-amber-500/40 shadow-2xl rounded-lg overflow-hidden py-1 max-h-48 overflow-y-auto">
+                        <div className="px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 bg-amber-500/10 border-b border-border/50 flex justify-between items-center">
+                          <span>Customers ({filteredCustomers.length})</span>
+                          <span className="text-[8px] text-muted-foreground font-normal">Click to fill</span>
                         </div>
                         {filteredCustomers.length > 0 ? (
                           filteredCustomers.map((c) => (
@@ -1524,113 +1542,63 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                                 handleSelectCustomer(c.name);
                                 setCustomerSearchTerm(c.name);
                                 setIsSearchOpen(false);
-                                toast.success(`Selected "${c.name}" — Customer details loaded!`);
+                                toast.success(`Selected "${c.name}"`);
                               }}
-                              className="px-3 py-2 hover:bg-amber-500/10 dark:hover:bg-amber-500/20 cursor-pointer transition-colors flex items-center justify-between border-b border-border/30 last:border-0"
+                              className="px-2.5 py-1.5 hover:bg-amber-500/10 dark:hover:bg-amber-500/20 cursor-pointer transition-colors flex items-center justify-between border-b border-border/30 last:border-0"
                             >
                               <div>
-                                <div className="font-bold text-xs text-foreground flex items-center gap-1.5">
+                                <div className="font-bold text-xs text-foreground flex items-center gap-1">
                                   <User className="size-3 text-amber-600 shrink-0" />
                                   {c.name}
                                 </div>
-                                <div className="text-[10px] text-muted-foreground mt-0.5 flex items-center gap-2">
+                                <div className="text-[9px] text-muted-foreground flex items-center gap-2">
                                   <span>📍 {c.city || "Rajkot"}</span>
                                   {c.phone && <span>📞 {c.phone}</span>}
                                 </div>
                               </div>
-                              <Badge variant="outline" className="text-[9px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 font-semibold shrink-0">
+                              <Badge variant="outline" className="text-[8px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 font-semibold shrink-0 py-0">
                                 {c.group || "Wholesale"}
                               </Badge>
                             </div>
                           ))
                         ) : (
-                          <div className="p-3 text-center text-xs text-muted-foreground">
-                            No existing customer found matching "{customerSearchTerm}".
-                            <div className="mt-1 text-[11px] text-amber-600 font-medium">
-                              Type name directly in Customer / Firm Name field!
-                            </div>
+                          <div className="p-2 text-center text-[10px] text-muted-foreground">
+                            No customer found matching "{customerSearchTerm}".
                           </div>
                         )}
                       </div>
                     )}
                   </div>
 
-                  <div className="sm:col-span-4 grid gap-1.5">
-                    <Label className="font-semibold text-foreground text-[11px]">
-                      2. Select Customer (Auto-fetch Details) <span className="text-amber-500 font-bold">*</span>
-                    </Label>
-                    <Select value={formParty} onValueChange={handleSelectCustomer}>
-                      <SelectTrigger className="w-full truncate h-9 bg-background font-bold text-xs border-amber-500/50 rounded-lg">
-                        <SelectValue placeholder="-- Select Customer --" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {filteredCustomers.length > 0 ? (
-                          filteredCustomers.map((c) => (
-                            <SelectItem key={c._id || c.code || c.name} value={c.name}>
-                              {c.name} ({c.city || "Gujarat"})
-                            </SelectItem>
-                          ))
-                        ) : (
-                          <div className="p-2.5 text-center text-xs text-muted-foreground">
-                            No matching customer found. Type name manually!
-                          </div>
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="sm:col-span-3 grid gap-1.5">
-                    <Label htmlFor="party-name-input" className="font-semibold text-foreground text-[11px]">
+                  <div className="col-span-12 sm:col-span-3 grid gap-1">
+                    <Label htmlFor="party-name-input" className="font-semibold text-foreground text-[10px]">
                       Customer / Firm Name <span className="text-amber-500 font-bold">*</span>
                     </Label>
                     <Input
                       id="party-name-input"
-                      placeholder="Type or select customer *"
+                      placeholder="Customer name *"
                       value={formParty}
                       onChange={(e) => setFormParty(e.target.value)}
-                      className="h-9 bg-background font-bold text-xs border-amber-500/50 rounded-lg"
+                      className="h-8 bg-background font-bold text-xs border-amber-500/50 rounded-md"
                       required
                     />
                   </div>
 
-                  <div className="sm:col-span-2 grid gap-1.5">
-                    <Label htmlFor="b-no" className="font-semibold text-foreground text-[11px]">
+                  <div className="col-span-6 sm:col-span-2 grid gap-1">
+                    <Label htmlFor="b-no" className="font-semibold text-foreground text-[10px]">
                       Bill No. <span className="text-amber-500 font-bold">*</span>
                     </Label>
                     <Input
                       id="b-no"
                       value={formBillNo}
                       onChange={(e) => setFormBillNo(e.target.value)}
-                      className="h-9 bg-background font-bold text-center border-amber-500/40 text-amber-900 dark:text-amber-300 rounded-lg"
+                      className="h-8 bg-background font-bold text-center border-amber-500/40 text-amber-900 dark:text-amber-300 rounded-md"
                       required
                     />
                   </div>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="cp-name" className="text-muted-foreground font-medium text-[11px]">Contact Person</Label>
-                    <Input
-                      id="cp-name"
-                      placeholder="Owner Name"
-                      value={formContactPerson}
-                      onChange={(e) => setFormContactPerson(e.target.value)}
-                      className="bg-background h-8.5 text-xs rounded-lg"
-                    />
-                  </div>
-
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="b-phone" className="text-muted-foreground font-medium text-[11px]">Phone Number</Label>
-                    <Input
-                      id="b-phone"
-                      value={formPhone}
-                      onChange={(e) => setFormPhone(e.target.value)}
-                      className="bg-background h-8.5 text-xs rounded-lg"
-                    />
-                  </div>
-
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="b-date" className="font-semibold text-foreground text-[11px]">
+                  <div className="col-span-6 sm:col-span-3 grid gap-1">
+                    <Label htmlFor="b-date" className="font-semibold text-foreground text-[10px]">
                       Bill Date (Date Picker)
                     </Label>
                     <Input
@@ -1642,59 +1610,79 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                           : (formDate || "")
                       }
                       onChange={(e) => setFormDate(e.target.value)}
-                      className="bg-background h-8.5 text-xs rounded-lg font-medium cursor-pointer"
+                      className="bg-background h-8 text-xs rounded-md font-medium cursor-pointer"
                     />
                   </div>
                 </div>
 
-                {formAddress && (
-                  <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 bg-background p-2 rounded-lg border border-border/60">
-                    <MapPin className="size-3.5 text-amber-600 shrink-0" />
-                    <span>Registered Address: <strong className="text-foreground font-semibold">{formAddress}</strong></span>
+                <div className="grid grid-cols-12 gap-2.5 items-center pt-0.5 text-[11px]">
+                  <div className="col-span-6 sm:col-span-4 grid gap-1">
+                    <Input
+                      id="cp-name"
+                      placeholder="Contact Person (Owner Name)"
+                      value={formContactPerson}
+                      onChange={(e) => setFormContactPerson(e.target.value)}
+                      className="bg-background h-7.5 text-xs rounded-md"
+                    />
                   </div>
-                )}
+
+                  <div className="col-span-6 sm:col-span-4 grid gap-1">
+                    <Input
+                      id="b-phone"
+                      placeholder="Phone Number"
+                      value={formPhone}
+                      onChange={(e) => setFormPhone(e.target.value)}
+                      className="bg-background h-7.5 text-xs rounded-md"
+                    />
+                  </div>
+
+                  {formAddress && (
+                    <div className="col-span-12 sm:col-span-4 text-[10px] text-muted-foreground flex items-center gap-1 bg-background px-2.5 py-1 rounded-md border border-border/60 truncate">
+                      <MapPin className="size-3 text-amber-600 shrink-0" />
+                      <span className="truncate">Address: <strong className="text-foreground font-semibold">{formAddress}</strong></span>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Section 2: Dynamic Line Items */}
-              <div className="rounded-xl border border-border bg-card p-4 space-y-4">
-                <div className="flex justify-between items-center border-b border-border pb-3">
+              <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
+                <div className="flex justify-between items-center border-b border-border/60 pb-2">
                   <div className="flex items-center gap-2">
-                    <div className="size-6 rounded-lg bg-amber-600 text-white flex items-center justify-center font-bold text-[11px] shadow-xs">
+                    <div className="size-5 rounded-md bg-amber-600 text-white flex items-center justify-center font-bold text-[10px] shadow-2xs">
                       2
                     </div>
-                    <h3 className="font-bold text-xs uppercase tracking-wider text-foreground">
+                    <h3 className="font-bold text-[11px] uppercase tracking-wider text-foreground">
                       Sales Items & Ornament Entry
                     </h3>
-                    <Badge variant="secondary" className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-0 text-[10px] gap-1 ml-1">
-                      <Boxes className="size-3" /> Live Inventory
+                    <Badge variant="secondary" className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-0 text-[9px] gap-1 ml-1 py-0">
+                      <Boxes className="size-2.5" /> Live Inventory
                     </Badge>
                   </div>
-                  <Button type="button" size="sm" variant="outline" className="h-8 text-xs gap-1.5 shadow-xs border-amber-500/30 hover:bg-amber-500/10 font-semibold rounded-lg" onClick={addLineItem}>
-                    <Plus className="size-3.5 text-amber-600" /> Add Item Row
+                  <Button type="button" size="sm" variant="outline" className="h-7 text-[11px] px-2.5 gap-1 border-amber-500/30 hover:bg-amber-500/10 font-semibold rounded-md" onClick={addLineItem}>
+                    <Plus className="size-3 text-amber-600" /> Add Item Row
                   </Button>
                 </div>
 
-                <div className="space-y-4">
+                <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1 scroll-smooth custom-scrollbar">
                   {lineItems.map((item, index) => (
-                    <div key={item.id} className="rounded-xl border border-border/80 p-4 bg-muted/20 hover:border-amber-500/40 transition-colors space-y-3.5 shadow-xs">
-                      {/* Top Bar: Lot Selector & Row Actions */}
-                      <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2.5">
+                    <div key={item.id} className="rounded-lg border border-amber-400/30 p-2.5 bg-muted/20 hover:border-amber-500/50 transition-colors space-y-2 shadow-2xs">
+                      {/* Top Bar: Lot Selector & Summary */}
+                      <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-1.5">
                         <div className="flex items-center gap-2">
-                          <Badge variant="default" className="text-[10px] bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold px-2 py-0.5 rounded-md">
+                          <Badge variant="default" className="text-[9px] bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-bold px-1.5 py-0 rounded-sm">
                             Item #{index + 1}
                           </Badge>
-                          <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
-                            <Sparkles className="size-3 text-amber-500" /> Inventory Lot Link:
+                          <span className="text-[10px] font-semibold text-muted-foreground flex items-center gap-1">
+                            <Sparkles className="size-2.5 text-amber-500" /> Inventory Lot:
                           </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <div className="w-64 sm:w-72">
+                          <div className="w-48 sm:w-56">
                             <Select
                               value={item.lotId || "custom"}
                               onValueChange={(val) => handleSelectInventoryLot(item.id, val)}
                             >
-                              <SelectTrigger className="h-8 text-[11px] bg-background truncate border-input rounded-lg">
-                                <SelectValue placeholder="-- Select Inventory Lot --" />
+                              <SelectTrigger className="h-6.5 text-[10px] bg-background truncate border-input rounded-md px-2">
+                                <SelectValue placeholder="-- Select Lot --" />
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="custom">-- Custom / Manual Entry --</SelectItem>
@@ -1706,338 +1694,284 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                               </SelectContent>
                             </Select>
                           </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <div className="text-[10px] font-bold bg-amber-500/10 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded border border-amber-500/20 num flex items-center gap-1.5">
+                            <span>Fine: <strong>{item.fineGold.toFixed(3)} g</strong></span>
+                            <span>·</span>
+                            <span>Total: <strong>{inr(item.amount || Math.round((item.netWt || 0) * (item.rate || 9000)))}</strong></span>
+                          </div>
+
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="size-8 text-destructive hover:bg-destructive/10 rounded-lg"
+                            className="size-6 text-destructive hover:bg-destructive/10 rounded shrink-0"
                             onClick={() => removeLineItem(item.id)}
                             disabled={lineItems.length === 1}
                             title="Remove Item Row"
                           >
-                            <Trash2 className="size-4" />
+                            <Trash2 className="size-3.5" />
                           </Button>
                         </div>
                       </div>
 
-                      {/* Main Grid: Inventory Fields */}
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                        {/* Item Name */}
-                        <div className="sm:col-span-3 grid gap-1">
-                          <Label className="text-[11px] font-bold text-foreground">Item Name *</Label>
+                      {/* All 10 Fields strictly in 1 single line with tight flex sizing */}
+                      <div className="flex items-end gap-1.5 w-full overflow-hidden">
+                        <div className="flex-[2] min-w-0 grid gap-0.5">
+                          <Label className="text-[10px] font-bold text-foreground truncate">Item Name *</Label>
                           <Input
-                            placeholder="e.g. Antique Bangles"
+                            placeholder="Antique Bangles"
                             value={item.description || item.itemName || ""}
                             onChange={(e) => {
                               updateLineItem(item.id, "description", e.target.value);
                               updateLineItem(item.id, "itemName", e.target.value);
                             }}
-                            className="h-8.5 text-xs bg-background font-semibold rounded-lg"
+                            className="h-7.5 text-xs bg-background font-semibold border-amber-200 dark:border-amber-900/50 rounded-md px-2"
                             required
                           />
                         </div>
 
-                        {/* Pcs */}
-                        <div className="sm:col-span-1 grid gap-1">
-                          <Label className="text-[11px] font-bold text-foreground text-center">Pcs *</Label>
+                        <div className="w-12 shrink-0 grid gap-0.5">
+                          <Label className="text-[10px] font-bold text-foreground text-center truncate">Pcs *</Label>
                           <Input
                             type="number"
                             min="1"
                             placeholder="1"
                             value={item.pieces ?? 1}
                             onChange={(e) => updateLineItem(item.id, "pieces", Number(e.target.value))}
-                            className="h-8.5 text-xs num text-center bg-background font-bold rounded-lg"
+                            className="h-7.5 text-xs num text-center bg-background font-bold border-amber-200 dark:border-amber-900/50 rounded-md px-1"
                             required
                           />
                         </div>
 
-                        {/* Gross Wt */}
-                        <div className="sm:col-span-2 grid gap-1">
-                          <Label className="text-[11px] font-bold text-foreground text-right">Gross Wt (g) *</Label>
+                        <div className="flex-1 min-w-0 grid gap-0.5">
+                          <Label className="text-[10px] font-bold text-foreground text-right truncate">Gross *</Label>
                           <Input
                             type="number"
                             step="0.001"
                             placeholder="0.000"
                             value={item.grossWeight || ""}
                             onChange={(e) => updateLineItem(item.id, "grossWeight", e.target.value)}
-                            className="h-8.5 text-xs num text-right bg-background font-semibold rounded-lg"
+                            className="h-7.5 text-xs num text-right bg-background font-semibold border-amber-200 dark:border-amber-900/50 rounded-md px-1.5"
                             required
                           />
                         </div>
 
-                        {/* Less Wt */}
-                        <div className="sm:col-span-2 grid gap-1">
-                          <Label className="text-[11px] font-bold text-foreground text-right">Less Wt (g)</Label>
+                        <div className="flex-1 min-w-0 grid gap-0.5">
+                          <Label className="text-[10px] font-bold text-foreground text-right truncate">Less</Label>
                           <Input
                             type="number"
                             step="0.001"
                             placeholder="0.000"
                             value={item.lessWeight || ""}
                             onChange={(e) => updateLineItem(item.id, "lessWeight", e.target.value)}
-                            className="h-8.5 text-xs num text-right bg-background text-rose-600 font-semibold rounded-lg"
+                            className="h-7.5 text-xs num text-right bg-background text-rose-600 dark:text-rose-400 font-semibold border-amber-200 dark:border-amber-900/50 rounded-md px-1.5"
                           />
                         </div>
 
-                        {/* Net Wt */}
-                        <div className="sm:col-span-2 grid gap-1">
-                          <Label className="text-[11px] font-bold text-foreground text-right">Net Wt (g)</Label>
+                        <div className="flex-1 min-w-0 grid gap-0.5">
+                          <Label className="text-[10px] font-bold text-foreground text-right truncate">Net Wt</Label>
                           <Input
                             type="number"
                             step="0.001"
                             placeholder="0.000"
                             value={item.netWt || ""}
                             onChange={(e) => updateLineItem(item.id, "netWt", e.target.value)}
-                            className="h-8.5 text-xs num text-right bg-background font-extrabold text-amber-700 dark:text-amber-400 border-amber-500/40 rounded-lg"
+                            className="h-7.5 text-xs num text-right bg-amber-50/70 dark:bg-amber-950/40 font-extrabold text-amber-900 dark:text-amber-100 border-amber-300 dark:border-amber-800 rounded-md px-1.5"
                             required
                           />
                         </div>
 
-                        {/* Tunch % */}
-                        <div className="sm:col-span-2 grid gap-1">
-                          <Label className="text-[11px] font-bold text-foreground text-center">Tunch % *</Label>
+                        <div className="w-14 shrink-0 grid gap-0.5">
+                          <Label className="text-[10px] font-bold text-foreground text-center truncate">Tunch %</Label>
                           <Input
                             type="number"
                             step="0.1"
                             placeholder="91.6"
                             value={item.touch || ""}
                             onChange={(e) => updateLineItem(item.id, "touch", e.target.value)}
-                            className="h-8.5 text-xs num text-center bg-background font-bold text-amber-900 dark:text-amber-200 rounded-lg"
+                            className="h-7.5 text-xs num text-center bg-background font-bold text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-900/50 rounded-md px-1"
                             required
                           />
                         </div>
 
-                        {/* Making Charges (%) */}
-                        <div className="sm:col-span-2 grid gap-1">
-                          <Label className="text-[11px] font-bold text-foreground text-center">Making Charges (%)</Label>
+                        <div className="w-14 shrink-0 grid gap-0.5">
+                          <Label className="text-[10px] font-bold text-foreground text-center truncate">Making %</Label>
                           <Input
                             type="number"
                             step="0.1"
                             placeholder="0"
                             value={item.labour || ""}
                             onChange={(e) => updateLineItem(item.id, "labour", e.target.value)}
-                            className="h-8.5 text-xs num text-center bg-background font-bold text-amber-900 dark:text-amber-200 rounded-lg"
+                            className="h-7.5 text-xs num text-center bg-background font-bold text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-900/50 rounded-md px-1"
                           />
                         </div>
 
-                        {/* Rate (₹/g) */}
-                        <div className="sm:col-span-2 grid gap-1">
-                          <Label className="text-[11px] font-bold text-foreground text-right">Rate (₹/g)</Label>
+                        <div className="flex-1 min-w-0 grid gap-0.5">
+                          <Label className="text-[10px] font-bold text-foreground text-right truncate">Rate (₹)</Label>
                           <Input
                             type="number"
                             placeholder="9000"
                             value={item.rate || ""}
                             onChange={(e) => updateLineItem(item.id, "rate", e.target.value)}
-                            className="h-8.5 text-xs num text-right bg-background font-semibold rounded-lg"
+                            className="h-7.5 text-xs num text-right bg-background font-semibold border-amber-200 dark:border-amber-900/50 rounded-md px-1.5"
                           />
                         </div>
 
-                        {/* Total (₹) */}
-                        <div className="sm:col-span-3 grid gap-1">
-                          <Label className="text-[11px] font-bold text-foreground text-right">Total (₹)</Label>
+                        <div className="flex-1 min-w-0 grid gap-0.5">
+                          <Label className="text-[10px] font-bold text-foreground text-right truncate">Total (₹)</Label>
                           <Input
                             type="number"
                             placeholder="0"
                             value={item.amount || ""}
                             onChange={(e) => updateLineItem(item.id, "amount", Number(e.target.value))}
-                            className="h-8.5 text-xs num text-right bg-background font-extrabold text-amber-900 dark:text-amber-200 border-amber-500/40 rounded-lg"
+                            className="h-7.5 text-xs num text-right bg-amber-50/70 dark:bg-amber-950/40 font-extrabold text-amber-900 dark:text-amber-100 border-amber-300 dark:border-amber-800 rounded-md px-1.5"
                           />
-                        </div>
-
-                        {/* Remark / Notes */}
-                        <div className="sm:col-span-5 grid gap-1">
-                          <Label className="text-[11px] font-medium text-muted-foreground">Remark / Notes</Label>
-                          <Input
-                            placeholder="e.g. Kundan work / Stone deductions"
-                            value={item.remark || ""}
-                            onChange={(e) => updateLineItem(item.id, "remark", e.target.value)}
-                            className="h-8.5 text-xs bg-background italic rounded-lg"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Bottom Row: Fine Gold Calculation Summary */}
-                      <div className="flex items-center justify-between text-xs font-bold bg-amber-500/10 text-amber-800 dark:text-amber-300 p-2.5 rounded-lg border border-amber-500/20 num">
-                        <span>Row Summary</span>
-                        <div className="flex items-center gap-3">
-                          <span>Fine Gold: <strong>{item.fineGold.toFixed(3)} g</strong></span>
-                          <span>·</span>
-                          <span>Item Total: <strong>{inr(item.amount || Math.round((item.netWt || 0) * (item.rate || 9000)))}</strong></span>
                         </div>
                       </div>
                     </div>
                   ))}
                 </div>
 
-                <div className="flex justify-between items-center p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs font-bold shadow-xs">
-                  <span className="text-foreground font-semibold">Sales Subtotal ({lineItems.length} items)</span>
-                  <span className="num text-amber-900 dark:text-amber-300 text-sm font-extrabold">
+                <div className="flex justify-between items-center px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs font-bold">
+                  <span className="text-foreground font-semibold text-[11px]">Sales Subtotal ({lineItems.length} items)</span>
+                  <span className="num text-amber-900 dark:text-amber-300 text-xs font-extrabold">
                     Net Wt: {totalSalesNetWt.toFixed(3)} g · Subtotal: {inr(subtotal)}
                   </span>
                 </div>
               </div>
 
-              {/* Section 3: Payment Summary */}
-              <div className="rounded-xl border border-border bg-card p-4 space-y-4">
-                <div className="flex items-center gap-2 border-b border-border pb-3">
-                  <div className="size-6 rounded-lg bg-amber-600 text-white flex items-center justify-center font-bold text-[11px] shadow-xs">
-                    3
+              {/* Section 3: Payment Summary & Settlements (Exact Match Screenshot Layout) */}
+              <div className="rounded-xl border border-border/80 bg-card p-3 space-y-2">
+                <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
+                  <div className="flex items-center gap-2">
+                    <div className="size-5 rounded-md bg-amber-600 text-white flex items-center justify-center font-bold text-[10px] shadow-2xs">
+                      3
+                    </div>
+                    <h3 className="font-bold text-[11px] uppercase tracking-wider text-foreground">
+                      PAYMENT SUMMARY & SETTLEMENTS
+                    </h3>
                   </div>
-                  <h3 className="font-bold text-xs uppercase tracking-wider text-foreground">
-                    Payment Summary & Settlements
-                  </h3>
+                  <div className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold flex items-center gap-1">
+                    <Sparkles className="size-2.5 text-amber-500" /> Auto offsets Old Gold & Ledger
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-                  {/* Left Column: Guidance Card */}
-                  <div className="md:col-span-5 rounded-xl border border-border bg-muted/30 p-4 space-y-3 text-xs text-muted-foreground">
-                    <h4 className="font-bold text-foreground text-xs flex items-center gap-1.5">
-                      <Sparkles className="size-3.5 text-amber-500" /> Wholesale Billing Note
-                    </h4>
-                    <ul className="space-y-2 leading-relaxed text-[11px]">
-                      <li className="flex items-start gap-1.5">
-                        <span className="text-amber-500 font-bold">•</span>
-                        Verify customer and item weights prior to saving.
-                      </li>
-                      <li className="flex items-start gap-1.5">
-                        <span className="text-amber-500 font-bold">•</span>
-                        Discounts and Old Gold returns directly offset final totals.
-                      </li>
-                      <li className="flex items-start gap-1.5">
-                        <span className="text-amber-500 font-bold">•</span>
-                        Partial payments automatically update metal ledger balances.
-                      </li>
-                    </ul>
+                {/* Right-Aligned Stacked Financial Container (Exact Match to User Screenshot) */}
+                <div className="max-w-md ml-auto space-y-2 text-xs">
+                  {/* Subtotal */}
+                  <div className="flex justify-between items-center py-0.5">
+                    <span className="font-semibold text-muted-foreground text-xs">Subtotal</span>
+                    <span className="font-extrabold text-foreground num text-xs">{inr(subtotal)}</span>
                   </div>
 
-                  {/* Right Column: Financial Totals */}
-                  <div className="md:col-span-7 space-y-3.5 text-xs">
-                    <div className="flex justify-between items-center py-1">
-                      <span className="font-semibold text-muted-foreground">Subtotal</span>
-                      <span className="font-extrabold text-foreground num text-sm">{inr(subtotal)}</span>
-                    </div>
+                  {/* Discount */}
+                  <div className="flex justify-between items-center gap-3">
+                    <Label htmlFor="b-discount" className="font-semibold text-muted-foreground text-xs">Discount (₹)</Label>
+                    <Input
+                      id="b-discount"
+                      type="number"
+                      placeholder="0"
+                      value={discountInput}
+                      onChange={(e) => setDiscountInput(e.target.value)}
+                      className="w-32 text-right font-bold h-7.5 bg-background num rounded-lg text-xs"
+                    />
+                  </div>
 
+                  {/* Old Gold / Silver */}
+                  <div className="flex justify-between items-center gap-3">
+                    <div className="flex items-center gap-1.5">
+                      <Label htmlFor="b-oldgold" className="font-semibold text-muted-foreground text-xs">Old Gold / Silver (₹)</Label>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setIsOldGoldCalcOpen(true)}
+                        className="h-4.5 px-1 text-[9px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 font-bold rounded"
+                      >
+                        Calc
+                      </Button>
+                    </div>
+                    <Input
+                      id="b-oldgold"
+                      type="number"
+                      placeholder="0"
+                      value={oldGoldInput}
+                      onChange={(e) => setOldGoldInput(e.target.value)}
+                      className="w-32 text-right font-bold h-7.5 bg-background num text-amber-700 dark:text-amber-300 rounded-lg text-xs"
+                    />
+                  </div>
+
+                  {/* Round Off */}
+                  <div className="flex justify-between items-center py-0.5 border-t border-border/40 pt-1.5">
+                    <span className="text-muted-foreground font-semibold text-xs">Round Off</span>
+                    <span className="font-bold text-foreground num text-xs">{inr(roundOff)}</span>
+                  </div>
+
+                  {/* Grand Total Orange Banner */}
+                  <div className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-amber-700 text-white flex justify-between items-center shadow-2xs">
+                    <span className="font-extrabold text-xs uppercase tracking-wider">GRAND TOTAL</span>
+                    <span className="num font-black text-base">{inr(grandTotal)}</span>
+                  </div>
+
+                  {/* Payment Details Container Box */}
+                  <div className="rounded-xl border border-border/70 bg-muted/20 p-2.5 space-y-2">
                     <div className="flex justify-between items-center gap-3">
-                      <Label htmlFor="b-discount" className="font-semibold text-muted-foreground">Discount (₹)</Label>
+                      <Label htmlFor="b-cash" className="font-bold text-foreground text-xs">Cash Amount</Label>
                       <Input
-                        id="b-discount"
+                        id="b-cash"
                         type="number"
                         placeholder="0"
-                        value={discountInput}
-                        onChange={(e) => setDiscountInput(e.target.value)}
-                        className="w-44 text-right font-bold h-8.5 bg-background num rounded-lg"
+                        value={cashAmountInput}
+                        onChange={(e) => setCashAmountInput(e.target.value)}
+                        className="w-32 text-right font-extrabold h-7.5 bg-background num text-emerald-600 dark:text-emerald-400 rounded-lg text-xs"
                       />
                     </div>
 
                     <div className="flex justify-between items-center gap-3">
                       <div className="flex items-center gap-1.5">
-                        <Label htmlFor="b-oldgold" className="font-semibold text-muted-foreground">Old Gold / Silver (₹)</Label>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setIsOldGoldCalcOpen(true)}
-                          className="h-5 px-1.5 text-[10px] gap-0.5 bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 font-bold hover:bg-amber-500/20 rounded"
-                        >
-                          <Calculator className="size-2.5" /> Calc
-                        </Button>
+                        <Label htmlFor="b-online" className="font-bold text-foreground text-xs">Online Amount</Label>
+                        <Select value={onlineType} onValueChange={setOnlineType}>
+                          <SelectTrigger className="h-6 text-[9px] w-14 bg-background font-bold border-input rounded-md px-1">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="UPI">UPI</SelectItem>
+                            <SelectItem value="Card">Card</SelectItem>
+                            <SelectItem value="Bank">Bank</SelectItem>
+                            <SelectItem value="EMI">EMI</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                       <Input
-                        id="b-oldgold"
+                        id="b-online"
                         type="number"
                         placeholder="0"
-                        value={oldGoldInput}
-                        onChange={(e) => setOldGoldInput(e.target.value)}
-                        className="w-44 text-right font-bold h-8.5 bg-background num text-amber-700 dark:text-amber-300 rounded-lg"
+                        value={onlineAmountInput}
+                        onChange={(e) => setOnlineAmountInput(e.target.value)}
+                        className="w-32 text-right font-extrabold h-7.5 bg-background num text-blue-600 dark:text-blue-400 rounded-lg text-xs"
                       />
                     </div>
 
-                    <div className="flex justify-between items-center py-1 border-t border-border/60">
-                      <span className="text-muted-foreground font-semibold">Round Off</span>
-                      <span className="font-bold text-foreground num">{inr(roundOff)}</span>
-                    </div>
-
-                    {/* Grand Total Highlight Box */}
-                    <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-600 to-amber-700 text-white flex justify-between items-center shadow-sm">
-                      <span className="font-bold text-xs uppercase tracking-wider">Grand Total</span>
-                      <span className="num font-black text-xl tracking-tight">{inr(grandTotal)}</span>
-                    </div>
-
-                    {/* Payment Details Container */}
-                    <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3.5 shadow-2xs">
-                      <div className="flex justify-between items-center gap-3">
-                        <Label htmlFor="b-cash" className="font-semibold text-foreground">Cash Amount</Label>
-                        <Input
-                          id="b-cash"
-                          type="number"
-                          placeholder="0"
-                          value={cashAmountInput}
-                          onChange={(e) => setCashAmountInput(e.target.value)}
-                          className={`w-44 text-right font-extrabold h-8.5 bg-background num rounded-lg ${
-                            totalPaid > grandTotal
-                              ? "border-rose-500 text-rose-600 dark:text-rose-400 ring-2 ring-rose-500/20"
-                              : "text-emerald-600 dark:text-emerald-400"
-                          }`}
-                        />
-                      </div>
-
-                      <div className="flex justify-between items-center gap-3">
-                        <div className="flex items-center gap-2">
-                          <Label htmlFor="b-online" className="font-semibold text-foreground">Online Amount</Label>
-                          <Select value={onlineType} onValueChange={setOnlineType}>
-                            <SelectTrigger className="h-7.5 text-[11px] w-20 bg-background font-bold border-input rounded-md">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="UPI">UPI</SelectItem>
-                              <SelectItem value="Card">Card</SelectItem>
-                              <SelectItem value="Bank">Bank</SelectItem>
-                              <SelectItem value="EMI">EMI</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <Input
-                          id="b-online"
-                          type="number"
-                          placeholder="0"
-                          value={onlineAmountInput}
-                          onChange={(e) => setOnlineAmountInput(e.target.value)}
-                          className={`w-44 text-right font-extrabold h-8.5 bg-background num rounded-lg ${
-                            totalPaid > grandTotal
-                              ? "border-rose-500 text-rose-600 dark:text-rose-400 ring-2 ring-rose-500/20"
-                              : "text-blue-600 dark:text-blue-400"
-                          }`}
-                        />
-                      </div>
-
-                      {totalPaid > grandTotal ? (
-                        <div className="bg-rose-50 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 p-3 rounded-lg text-xs space-y-1">
-                          <p className="flex items-center gap-1.5 font-extrabold text-rose-900 dark:text-rose-100">
-                            ⚠️ PAYMENT AMOUNT IS NOT CORRECT!
-                          </p>
-                          <p className="text-[11px] font-semibold leading-normal">
-                            Total payment ({inr(totalPaid)}) exceeds Grand Total ({inr(grandTotal)}) by {inr(totalPaid - grandTotal)}. Bill cannot be generated until corrected.
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="flex justify-between items-center pt-3 border-t border-border font-black text-sm">
-                          <span className="text-foreground">Balance Due</span>
-                          <span className={`num text-base font-extrabold ${balanceDue <= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
-                            {inr(Math.max(0, balanceDue))}
-                          </span>
-                        </div>
-                      )}
+                    <div className="flex justify-between items-center pt-1.5 border-t border-border/60 text-xs font-black">
+                      <span className="text-foreground">Balance Due</span>
+                      <span className={`num text-sm font-extrabold ${balanceDue <= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+                        {inr(Math.max(0, balanceDue))}
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            <DialogFooter className="border-t border-border pt-4 gap-2">
-              <Button type="button" variant="outline" onClick={() => setIsFormOpen(false)} className="h-9 px-4 rounded-lg font-medium">
+            <DialogFooter className="border-t border-border pt-2.5 flex items-center justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsFormOpen(false)} className="h-8 px-3 rounded-md font-medium text-xs">
                 Cancel
               </Button>
-              <Button type="submit" className="h-9 px-6 gap-2 font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs rounded-lg">
-                <FileText className="size-4" /> Generate & Save Wholesale Bill
+              <Button type="submit" className="h-8 px-5 gap-1.5 font-bold text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-xs rounded-md">
+                <FileText className="size-3.5" /> Generate & Save Wholesale Bill
               </Button>
             </DialogFooter>
           </form>
@@ -2204,345 +2138,359 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         </DialogContent>
       </Dialog>
 
-      {/* DEDICATED VIEW BILL MODAL DIALOG (Single Page View Layout) */}
+      {/* DEDICATED VIEW BILL MODAL DIALOG (Clean Direct Invoice Paper View) */}
       <Dialog open={isViewModalOpen} onOpenChange={setIsViewModalOpen}>
-        <DialogContent className="sm:max-w-5xl border-slate-700 shadow-2xl p-0 overflow-hidden bg-white text-slate-900 max-h-[92vh] flex flex-col">
-          {/* Top Dialog Action Bar */}
-          <DialogHeader className="p-3.5 bg-slate-900 text-white flex flex-row items-center justify-between pr-14 border-b border-slate-800 shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="flex size-8 items-center justify-center rounded-lg bg-amber-500 text-slate-950 font-bold shadow-xs">
-                <FileText className="size-4" />
+        <DialogContent className="sm:max-w-[860px] w-[96vw] max-h-[96vh] p-2.5 sm:p-4 border-slate-700/80 shadow-2xl overflow-y-auto bg-slate-900/95 text-slate-900 rounded-2xl flex flex-col items-center">
+          {/* Top Floating Action Bar */}
+          <div className="w-full max-w-[820px] flex items-center justify-between bg-slate-900 text-white px-3 py-2 rounded-xl border border-slate-800 shrink-0 mb-2">
+            <div className="flex items-center gap-2">
+              <div className="flex size-7 items-center justify-center rounded-md bg-amber-500 text-slate-950 font-bold text-xs shadow-2xs">
+                <FileText className="size-3.5" />
               </div>
-              <div>
-                <DialogTitle className="text-sm font-extrabold text-white flex items-center gap-2 tracking-wide">
-                  INVOICE #{activeBill.billNo}
-                  <Badge variant="outline" className="border-amber-400/50 text-amber-300 bg-amber-950/80 text-[9px] font-bold px-2 py-0.5">
-                    BIS HALLMARKED 916
-                  </Badge>
-                </DialogTitle>
-                <DialogDescription className="text-[11px] text-slate-300 font-medium">
-                  Billed To: <strong className="text-amber-300 font-bold">{activeBill.partyName}</strong> · Date: {activeBill.date}
-                </DialogDescription>
-              </div>
+              <span className="font-extrabold text-xs tracking-wider text-white">INVOICE #{activeBill.billNo}</span>
+              <Badge variant="outline" className="border-amber-400/50 text-amber-300 bg-amber-950/80 text-[9px] font-bold px-1.5 py-0.2">
+                BIS 916
+              </Badge>
             </div>
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7.5 text-xs gap-1.5 bg-slate-800 text-emerald-400 border-slate-700 hover:bg-slate-700 shadow-xs font-bold"
+                className="h-7 text-[11px] gap-1 bg-slate-800 text-emerald-400 border-slate-700 hover:bg-slate-700 font-bold px-2.5"
                 onClick={() => handleWhatsAppShare(activeBill)}
               >
-                <Share2 className="size-3.5" /> WhatsApp
+                <Share2 className="size-3" /> WhatsApp
               </Button>
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7.5 text-xs gap-1.5 bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20 shadow-xs font-bold"
+                className="h-7 text-[11px] gap-1 bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20 font-bold px-2.5"
                 onClick={() => handleEditInvoice(activeBill)}
               >
-                <Pencil className="size-3.5" /> Edit
+                <Pencil className="size-3" /> Edit
               </Button>
               <Button
                 size="sm"
-                variant="destructive"
-                className="h-7.5 text-xs gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs"
-                onClick={() => handleDeleteInvoice(activeBill.billNo)}
+                className="h-7 text-[11px] gap-1 bg-amber-600 hover:bg-amber-700 text-white font-bold px-3 shadow-xs"
+                onClick={() => handlePrintInvoice(activeBill)}
               >
-                <Trash2 className="size-3.5" /> Delete
+                <Printer className="size-3" /> Print
               </Button>
-            </div>
-          </DialogHeader>
-
-          {/* Single-Page Printable Invoice Sheet Container */}
-          <div className="p-3 sm:p-4 overflow-y-auto flex-1 bg-slate-100/90 flex justify-center border-b border-slate-200">
-            <div
-              id="printable-invoice"
-              className="w-full max-w-[820px] bg-white text-slate-900 p-5 shadow-lg border border-slate-200 text-xs leading-normal space-y-3.5 rounded-lg font-sans"
-            >
-              {/* Header: Showroom Emblem, Title & Invoice Metadata */}
-              <div className="flex flex-col sm:flex-row justify-between items-start gap-3 pb-3 border-b-2 border-slate-900">
-                <div className="flex items-start gap-3">
-                  <img src="/logo.png" className="h-12 w-auto shrink-0 object-contain" alt="Showroom Logo" />
-                  <div>
-                    <h1 className="font-extrabold text-xl tracking-tight text-slate-900 font-serif uppercase leading-none">
-                      ANKIT JEWELLERS
-                    </h1>
-                    <p className="text-[10.5px] font-bold text-amber-700 mt-0.5 uppercase tracking-wider">
-                      Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesaler
-                    </p>
-                    <p className="text-[10.5px] text-slate-600 font-medium">
-                      Main Market, Zaveri Bazaar, Rajkot, Gujarat - 360001
-                    </p>
-                    <p className="text-[10.5px] text-slate-900 font-bold mt-0.5">
-                      Phone: <span className="font-mono text-slate-700">+91 98250 12345</span>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="text-left sm:text-right space-y-1 w-full sm:w-auto">
-                  <div className="inline-block bg-slate-900 text-amber-400 font-black px-3.5 py-0.5 text-[11px] tracking-widest uppercase rounded">
-                    INVOICE
-                  </div>
-                  <p className="text-[11px] font-semibold text-slate-600 pt-0.5">
-                    Invoice No: <strong className="font-bold text-slate-950 font-mono text-xs">{activeBill.billNo || "INV-0002"}</strong>
-                  </p>
-                  <p className="text-[11px] font-semibold text-slate-600">
-                    Date: <strong className="font-bold text-slate-950 font-mono">{activeBill.date || new Date().toLocaleDateString("en-IN")}</strong>
-                  </p>
-                  <p className="text-[11px] font-semibold text-slate-600">
-                    Payment Mode: <strong className="font-bold text-slate-950">
-                      {Number(activeBill.cashAmount || 0) > 0 && Number(activeBill.onlineAmount || 0) > 0
-                        ? "Cash + Online"
-                        : Number(activeBill.onlineAmount || 0) > 0
-                        ? (activeBill.onlineType || "Online")
-                        : "Cash"}
-                    </strong>
-                  </p>
-                </div>
-              </div>
-
-              {/* Billed To Customer Banner */}
-              <div className="bg-slate-50 border border-slate-200 rounded-md p-2.5 flex flex-wrap justify-between items-center text-xs text-slate-800 gap-2">
-                <div>
-                  <span className="text-slate-500 font-medium">Billed To Party: </span>
-                  <span className="font-extrabold text-slate-950 text-xs uppercase tracking-wide">{activeBill.partyName || activeBill.party || "Retailer Customer"}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 font-medium">Mobile: </span>
-                  <span className="font-bold text-slate-950 font-mono">{activeBill.phone && activeBill.phone !== "—" ? activeBill.phone : "—"}</span>
-                </div>
-                {activeBill.address && activeBill.address.length > 5 && !activeBill.address.toLowerCase().includes("dsfghjkl") && (
-                  <div>
-                    <span className="text-slate-500 font-medium">Address: </span>
-                    <span className="font-semibold text-slate-800">{activeBill.address}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Description of Goods Table with Dual Gold Wt & Amount Data */}
-              <div className="border border-slate-300 rounded-md overflow-hidden shadow-2xs">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="bg-slate-900 text-white font-bold text-[10px] uppercase tracking-wider border-b-2 border-amber-600">
-                      <th className="border-r border-slate-700 p-2 text-center w-7">#</th>
-                      <th className="border-r border-slate-700 p-2">DESCRIPTION OF ORNAMENTS</th>
-                      <th className="border-r border-slate-700 p-2 text-right w-20">NET WT</th>
-                      <th className="border-r border-slate-700 p-2 text-center w-20">TNCH+LBR</th>
-                      <th className="border-r border-slate-700 p-2 text-right w-24 text-amber-400">GOLD (FINE WT)</th>
-                      <th className="p-2 text-right w-28 text-amber-400">AMOUNT (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 text-[11px]">
-                    {activeBill.items.map((item, idx) => {
-                      const net = Number(item.netWt ?? 0);
-                      const touch = Number(item.touch || 91.6);
-                      const labour = Number(item.labour || 0);
-                      const effectiveTouch = touch + labour;
-                      const fineGold = Number(item.fineGold) || Number((net * (effectiveTouch / 100)).toFixed(3));
-                      const rate = Number(item.rate || 0) > 0 ? Number(item.rate) : (item.amount && net ? Math.round(Number(item.amount) / net) : 0);
-                      const rowTotal = Number(item.amount) || (net && rate ? Math.round(net * rate) : 0);
-                      const tnchStr = labour > 0 ? `${touch.toFixed(2)}+${labour.toFixed(2)}` : `${touch.toFixed(2)}`;
-
-                      return (
-                        <tr key={item.id || idx} className="hover:bg-slate-50/80 text-slate-800 even:bg-slate-50/40">
-                          <td className="border-r border-slate-200 p-2 text-center font-bold text-slate-500">{idx + 1}</td>
-                          <td className="border-r border-slate-200 p-2">
-                            <p className="font-extrabold text-slate-900 uppercase">{item.description || item.itemName || "Jewellery Item"}</p>
-                            {item.pieces ? (
-                              <p className="text-[9.5px] text-slate-500 font-medium">Pcs: {item.pieces} | Gross: {(Number(item.grossWeight) || net).toFixed(3)}g | Less: {(Number(item.lessWeight) || 0).toFixed(3)}g</p>
-                            ) : (
-                              <p className="text-[9.5px] text-slate-500 font-medium">Purity: {touch}% (22K Hallmarked)</p>
-                            )}
-                          </td>
-                          <td className="border-r border-slate-200 p-2 text-right font-mono font-semibold">{net.toFixed(3)} g</td>
-                          <td className="border-r border-slate-200 p-2 text-center font-mono font-bold text-amber-800">{tnchStr}</td>
-                          <td className="border-r border-slate-200 p-2 text-right font-mono font-extrabold text-slate-950">{fineGold.toFixed(3)} g</td>
-                          <td className="p-2 text-right font-mono font-extrabold text-slate-950">₹{rowTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot>
-                    {(() => {
-                      const totalNet = activeBill.items.reduce((s, i) => s + (Number(i.netWt) || 0), 0);
-                      const totalFine = activeBill.items.reduce((s, i) => {
-                        const net = Number(i.netWt || 0);
-                        const eff = (Number(i.touch) || 91.6) + (Number(i.labour) || 0);
-                        return s + (Number(i.fineGold) || Number((net * (eff / 100)).toFixed(3)));
-                      }, 0);
-                      const subtotalAmt = activeBill.subtotal ?? activeBill.taxable ?? activeBill.total ?? 0;
-                      const paid = Number(activeBill.cashAmount || 0) + Number(activeBill.onlineAmount || 0);
-                      const due = activeBill.balanceDue ?? Math.max(0, (activeBill.total || 0) - paid);
-
-                      return (
-                        <>
-                          <tr className="bg-slate-50 font-bold text-xs border-t-2 border-slate-900">
-                            <td colSpan={2} className="border-r border-slate-300 p-2 text-slate-900 uppercase">TOTAL GROSS SALES</td>
-                            <td className="border-r border-slate-300 p-2 text-right font-mono">{totalNet.toFixed(3)} g</td>
-                            <td className="border-r border-slate-300 p-2"></td>
-                            <td className="border-r border-slate-300 p-2 text-right font-mono text-amber-800 font-extrabold">{totalFine.toFixed(3)} g</td>
-                            <td className="p-2 text-right font-mono font-extrabold text-slate-950">₹{subtotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
-                          </tr>
-                          <tr className="bg-slate-900 text-white font-extrabold text-xs">
-                            <td colSpan={4} className="border-r border-slate-700 p-2 text-amber-400 uppercase tracking-wider">CLOSING BALANCE (Cl. Balance)</td>
-                            <td className="border-r border-slate-700 p-2 text-right font-mono text-amber-400 font-black">{totalFine.toFixed(3)} g Dr.</td>
-                            <td className="p-2 text-right font-mono text-amber-400 font-black">{due > 0 ? `₹${due.toLocaleString("en-IN", { minimumFractionDigits: 2 })} Dr.` : "Nil"}</td>
-                          </tr>
-                        </>
-                      );
-                    })()}
-                  </tfoot>
-                </table>
-              </div>
-
-              {/* Bottom Section: Payment Status, Bank Box, UPI & Financial Totals */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 pt-0.5">
-                {/* Left Side */}
-                <div className="sm:col-span-7 space-y-2.5">
-                  {(() => {
-                    const paid = Number(activeBill.cashAmount || 0) + Number(activeBill.onlineAmount || 0);
-                    const due = activeBill.balanceDue ?? Math.max(0, (activeBill.total || 0) - paid);
-                    const isFullyPaid = due <= 0;
-                    const isPartiallyPaid = paid > 0 && due > 0;
-
-                    return (
-                      <div className={`font-black text-center py-2 rounded-md text-[11px] tracking-wider border shadow-2xs ${
-                        isFullyPaid
-                          ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                          : isPartiallyPaid
-                          ? "bg-amber-50 border-amber-300 text-amber-900"
-                          : "bg-rose-50 border-rose-300 text-rose-800"
-                      }`}>
-                        {isFullyPaid
-                          ? "✓ PAYMENT COMPLETE (SETTLED INVOICE)"
-                          : isPartiallyPaid
-                          ? `⏳ PARTIAL PAYMENT RECEIVED (BALANCE DUE: ${inr(due)})`
-                          : `⚠️ UNPAID INVOICE (BALANCE DUE: ${inr(due)})`}
-                      </div>
-                    );
-                  })()}
-
-                  {/* Bank Details Box */}
-                  <div className="bg-slate-50 border border-slate-200 text-slate-800 text-[10.5px] p-2.5 rounded-md space-y-0.5">
-                    <p className="font-bold text-slate-900">
-                      Bank Transfer Details (NEFT / RTGS):
-                    </p>
-                    <p className="text-slate-600 font-mono text-[10.5px]">
-                      Account Name: <strong className="text-slate-900 font-sans">Ankit Jewellers LLP</strong> · HDFC Bank <br />
-                      A/C No: <strong className="text-slate-900 font-mono">50200012345678</strong> · IFSC Code: <strong className="text-slate-900 font-mono">HDFC0001234</strong>
-                    </p>
-                  </div>
-
-                  {/* UPI QR Code Box */}
-                  <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-md flex items-center gap-3">
-                    <div className="bg-white p-1 border border-slate-300 rounded shrink-0 shadow-2xs">
-                      <svg className="size-10" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <rect width="100" height="100" fill="white" />
-                        <path d="M10 10H40V40H10V10ZM20 20V30H30V20H20Z" fill="black" />
-                        <path d="M60 10H90V40H60V10ZM70 20V30H80V20H70Z" fill="black" />
-                        <path d="M10 60H40V90H10V60ZM20 70V80H30V70H20Z" fill="black" />
-                        <path d="M50 50H60V60H50V50ZM60 60H70V70H60V60ZM70 50H80V60H70V50ZM80 60H90V70H80V60ZM50 70H60V80H50V70ZM70 70H80V80H70V70ZM60 80H70V90H60V80ZM80 80H90V90H80V80Z" fill="black" />
-                      </svg>
-                    </div>
-                    <div className="space-y-0.5 text-slate-700 text-[11px]">
-                      <p className="font-extrabold text-slate-900 uppercase text-[10.5px] tracking-wider">SCAN & PAY VIA UPI</p>
-                      <p className="font-bold text-slate-900 font-mono text-[11px]">9825012345@yb1</p>
-                      <p className="text-[9.5px] text-slate-500 font-medium">Accepts GPay, PhonePe, Paytm & BHIM</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right Side: Totals Breakdown */}
-                <div className="sm:col-span-5 space-y-1.5 text-[11px] text-slate-700 font-medium pl-0 sm:pl-3">
-                  <div className="flex justify-between items-center py-0.5">
-                    <span>Subtotal</span>
-                    <span className="font-bold font-mono text-slate-900">{inr(activeBill.subtotal ?? activeBill.taxable ?? activeBill.total ?? 0)}</span>
-                  </div>
-                  {Number(activeBill.discount || 0) > 0 && (
-                    <div className="flex justify-between items-center py-0.5 text-amber-700">
-                      <span>Discount</span>
-                      <span className="font-bold font-mono">-{inr(activeBill.discount || 0)}</span>
-                    </div>
-                  )}
-                  {Number(activeBill.oldGold || 0) > 0 && (
-                    <div className="flex justify-between items-center py-0.5 text-amber-700">
-                      <span>Old Gold Return</span>
-                      <span className="font-bold font-mono">-{inr(activeBill.oldGold || 0)}</span>
-                    </div>
-                  )}
-                  {Number(activeBill.roundOff || 0) !== 0 && (
-                    <div className="flex justify-between items-center py-0.5">
-                      <span>Round Off</span>
-                      <span className="font-bold font-mono text-slate-700">{inr(activeBill.roundOff || 0)}</span>
-                    </div>
-                  )}
-
-                  <div className="pt-1.5 border-t-2 border-slate-900 flex justify-between items-center bg-slate-900 text-white p-2 rounded-md shadow-2xs">
-                    <span className="font-extrabold text-amber-400 tracking-wide text-[11px]">GRAND TOTAL</span>
-                    <span className="font-black text-sm text-amber-400 font-mono">{inr(activeBill.total || 0)}</span>
-                  </div>
-
-                  {Number(activeBill.cashAmount || 0) > 0 && (
-                    <div className="flex justify-between items-center py-0.5 pt-1 text-emerald-700">
-                      <span>Paid (Cash)</span>
-                      <span className="font-bold font-mono">{inr(activeBill.cashAmount || 0)}</span>
-                    </div>
-                  )}
-                  {Number(activeBill.onlineAmount || 0) > 0 && (
-                    <div className="flex justify-between items-center py-0.5 text-blue-700">
-                      <span>Paid ({activeBill.onlineType || "Online"})</span>
-                      <span className="font-bold font-mono">{inr(activeBill.onlineAmount || 0)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-center py-0.5 text-emerald-800 font-bold border-t border-slate-200 pt-1">
-                    <span>Total Paid</span>
-                    <span className="font-mono">{inr((activeBill.cashAmount || 0) + (activeBill.onlineAmount || 0))}</span>
-                  </div>
-
-                  <div className="pt-1 border-t border-slate-200 flex justify-between items-center font-black text-rose-600 text-xs">
-                    <span>Balance Due</span>
-                    <span className="font-mono text-sm">{inr(Math.max(0, activeBill.balanceDue ?? ((activeBill.total || 0) - ((activeBill.cashAmount || 0) + (activeBill.onlineAmount || 0)))))}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Terms & Conditions Section */}
-              <div className="pt-2 border-t border-slate-200 space-y-1.5">
-                <div className="space-y-0.5 text-[9.5px] text-slate-500 font-medium leading-tight">
-                  <p className="font-bold text-slate-900 uppercase tracking-wider text-[9.5px]">TERMS & CONDITIONS:</p>
-                  <p>1. Goods once sold will not be taken back without original tax invoice.</p>
-                  <p>2. 100% BIS 916 Hallmarked Gold & Jewellery Authenticity Guarantee.</p>
-                  <p>3. Making charges non-refundable on product exchanges.</p>
-                  <p>4. Subject to Rajkot (Gujarat) jurisdiction only.</p>
-                </div>
-
-                <div className="flex justify-between items-end pt-2">
-                  <p className="font-bold text-[10.5px] text-amber-800 italic">
-                    Thank you for your business! Ankit Jewellers — B2B Jewellery Manufacturers.
-                  </p>
-                  <div className="text-center text-[9.5px] text-slate-600 font-medium border-t border-slate-400 pt-0.5 w-36">
-                    Authorized Signatory
-                  </div>
-                </div>
-              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-[11px] gap-1 bg-rose-500/20 text-rose-300 border-rose-500/40 hover:bg-rose-500/30 font-bold px-2.5"
+                onClick={() => setIsViewModalOpen(false)}
+              >
+                <X className="size-3.5" /> Close
+              </Button>
             </div>
           </div>
 
-          {/* Modal Action Bar (Clean Action Buttons) */}
-          <div className="bg-slate-100 text-slate-800 p-3.5 border-t border-slate-200 flex items-center justify-end gap-2.5">
-            <Button
-              variant="outline"
-              onClick={() => setIsViewModalOpen(false)}
-              className="h-9 px-4 text-xs font-bold bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
-            >
-              Close
-            </Button>
-            <Button
-              onClick={() => handlePrintInvoice(activeBill)}
-              className="h-9 px-5 text-xs font-bold bg-[#582C0E] hover:bg-[#3D1E09] text-white shadow-sm gap-1.5"
-            >
-              <Printer className="size-4" /> Print Bill
-            </Button>
+          {/* Clean Printable Invoice Sheet */}
+          <div
+            id="printable-invoice"
+            className="w-full max-w-[820px] bg-white text-slate-900 p-5 shadow-2xl border border-slate-200 text-xs leading-normal space-y-3.5 rounded-xl font-sans"
+          >
+            {/* Header: Showroom Emblem, Title & Invoice Metadata */}
+            <div className="flex flex-col sm:flex-row justify-between items-start gap-3 pb-3 border-b-2 border-slate-900">
+              <div className="flex items-start gap-3">
+                <img src="/logo.png" className="h-12 w-auto shrink-0 object-contain" alt="Showroom Logo" />
+                <div>
+                  <h1 className="font-extrabold text-xl tracking-tight text-slate-900 font-serif uppercase leading-none">
+                    ANKIT JEWELLERS
+                  </h1>
+                  <p className="text-[10.5px] font-bold text-amber-700 mt-0.5 uppercase tracking-wider">
+                    Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesaler
+                  </p>
+                  <p className="text-[10.5px] text-slate-600 font-medium">
+                    Main Market, Zaveri Bazaar, Rajkot, Gujarat - 360001
+                  </p>
+                  <p className="text-[10.5px] text-slate-900 font-bold mt-0.5">
+                    Phone: <span className="font-mono text-slate-700">+91 98250 12345</span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="text-left sm:text-right space-y-1 w-full sm:w-auto">
+                <div className="inline-block bg-slate-900 text-amber-400 font-black px-3.5 py-0.5 text-[11px] tracking-widest uppercase rounded">
+                  INVOICE
+                </div>
+                <p className="text-[11px] font-semibold text-slate-600 pt-0.5">
+                  Invoice No: <strong className="font-bold text-slate-950 font-mono text-xs">{activeBill.billNo || "INV-0002"}</strong>
+                </p>
+                <p className="text-[11px] font-semibold text-slate-600">
+                  Date: <strong className="font-bold text-slate-950 font-mono">{activeBill.date || new Date().toLocaleDateString("en-IN")}</strong>
+                </p>
+                <p className="text-[11px] font-semibold text-slate-600">
+                  Payment Mode: <strong className="font-bold text-slate-950">
+                    {Number(activeBill.cashAmount || 0) > 0 && Number(activeBill.onlineAmount || 0) > 0
+                      ? "Cash + Online"
+                      : Number(activeBill.onlineAmount || 0) > 0
+                      ? (activeBill.onlineType || "Online")
+                      : "Cash"}
+                  </strong>
+                </p>
+              </div>
+            </div>
+
+            {/* Billed To Customer Banner */}
+            <div className="bg-slate-50 border border-slate-200 rounded-md p-2.5 flex flex-wrap justify-between items-center text-xs text-slate-800 gap-2">
+              <div>
+                <span className="text-slate-500 font-medium">Billed To Party: </span>
+                <span className="font-extrabold text-slate-950 text-xs uppercase tracking-wide">{activeBill.partyName || activeBill.party || "Retailer Customer"}</span>
+              </div>
+              <div>
+                <span className="text-slate-500 font-medium">Mobile: </span>
+                <span className="font-bold text-slate-950 font-mono">{activeBill.phone && activeBill.phone !== "—" ? activeBill.phone : "—"}</span>
+              </div>
+              {activeBill.address && activeBill.address.length > 5 && !activeBill.address.toLowerCase().includes("dsfghjkl") && (
+                <div>
+                  <span className="text-slate-500 font-medium">Address: </span>
+                  <span className="font-semibold text-slate-800">{activeBill.address}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Description of Goods Table with Dual Gold Wt & Amount Data */}
+            <div className="border border-slate-300 rounded-md overflow-hidden shadow-2xs">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="bg-slate-900 text-white font-bold text-[9.5px] uppercase tracking-wider border-b-2 border-amber-600">
+                    <th className="border-r border-slate-700 p-1.5 text-center w-6">S.NO.</th>
+                    <th className="border-r border-slate-700 p-1.5">DESCRIPTION OF GOODS</th>
+                    <th className="border-r border-slate-700 p-1.5 text-center w-9">QTY</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-16">GROSS WT</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-14">LESS WT</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-16">NET WT</th>
+                    <th className="border-r border-slate-700 p-1.5 text-center w-16">TNCH+LBR</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-20 text-amber-400">FINE GOLD</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-16">RATE/G</th>
+                    <th className="p-1.5 text-right w-22 text-amber-400">TOTAL (₹)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-[10.5px]">
+                  {activeBill.items.map((item, idx) => {
+                    const pcs = Number(item.pieces ?? 1);
+                    const gross = Number(item.grossWeight || item.netWt || 0);
+                    const less = Number(item.lessWeight || 0);
+                    const net = Number(item.netWt ?? 0);
+                    const touch = Number(item.touch || 91.6);
+                    const labour = Number(item.labour || 0);
+                    const effectiveTouch = touch + labour;
+                    const fineGold = Number(item.fineGold) || Number((net * (effectiveTouch / 100)).toFixed(3));
+                    const rate = Number(item.rate || 0) > 0 ? Number(item.rate) : (item.amount && net ? Math.round(Number(item.amount) / net) : 0);
+                    const rowTotal = Number(item.amount) || (net && rate ? Math.round(net * rate) : 0);
+                    const tnchStr = labour > 0 ? `${touch.toFixed(2)}+${labour.toFixed(2)}` : `${touch.toFixed(2)}`;
+
+                    return (
+                      <tr key={item.id || idx} className="hover:bg-slate-50/80 text-slate-800 even:bg-slate-50/40">
+                        <td className="border-r border-slate-200 p-1.5 text-center font-bold text-slate-500">{idx + 1}</td>
+                        <td className="border-r border-slate-200 p-1.5">
+                          <p className="font-extrabold text-slate-900 uppercase text-[10.5px]">{item.description || item.itemName || "Jewellery Item"}</p>
+                          {item.remark && <p className="text-[9px] text-slate-500">Note: {item.remark}</p>}
+                        </td>
+                        <td className="border-r border-slate-200 p-1.5 text-center font-mono font-semibold">{pcs}</td>
+                        <td className="border-r border-slate-200 p-1.5 text-right font-mono">{gross.toFixed(3)} g</td>
+                        <td className="border-r border-slate-200 p-1.5 text-right font-mono">{less.toFixed(3)} g</td>
+                        <td className="border-r border-slate-200 p-1.5 text-right font-mono font-bold text-slate-900">{net.toFixed(3)} g</td>
+                        <td className="border-r border-slate-200 p-1.5 text-center font-mono font-bold text-amber-800">{tnchStr}</td>
+                        <td className="border-r border-slate-200 p-1.5 text-right font-mono font-extrabold text-slate-950">{fineGold.toFixed(3)} g</td>
+                        <td className="border-r border-slate-200 p-1.5 text-right font-mono font-medium">₹{rate > 0 ? rate.toLocaleString("en-IN") : '—'}</td>
+                        <td className="p-1.5 text-right font-mono font-extrabold text-slate-950">₹{rowTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  {(() => {
+                    const totalPcs = activeBill.items.reduce((s, i) => s + (Number(i.pieces) || 1), 0);
+                    const totalGross = activeBill.items.reduce((s, i) => s + (Number(i.grossWeight) || Number(i.netWt) || 0), 0);
+                    const totalLess = activeBill.items.reduce((s, i) => s + (Number(i.lessWeight) || 0), 0);
+                    const totalNet = activeBill.items.reduce((s, i) => s + (Number(i.netWt) || 0), 0);
+                    const totalFine = activeBill.items.reduce((s, i) => {
+                      const net = Number(i.netWt || 0);
+                      const eff = (Number(i.touch) || 91.6) + (Number(i.labour) || 0);
+                      return s + (Number(i.fineGold) || Number((net * (eff / 100)).toFixed(3)));
+                    }, 0);
+                    const subtotalAmt = activeBill.subtotal ?? activeBill.taxable ?? activeBill.total ?? 0;
+                    const paid = Number(activeBill.cashAmount || 0) + Number(activeBill.onlineAmount || 0);
+                    const due = activeBill.balanceDue ?? Math.max(0, (activeBill.total || 0) - paid);
+
+                    return (
+                      <>
+                        <tr className="bg-slate-50 font-bold text-xs border-t-2 border-slate-900">
+                          <td colSpan={2} className="border-r border-slate-300 p-1.5 text-slate-900 uppercase text-[10px]">TOTAL GROSS SALES</td>
+                          <td className="border-r border-slate-300 p-1.5 text-center font-mono">{totalPcs}</td>
+                          <td className="border-r border-slate-300 p-1.5 text-right font-mono">{totalGross.toFixed(3)} g</td>
+                          <td className="border-r border-slate-300 p-1.5 text-right font-mono">{totalLess.toFixed(3)} g</td>
+                          <td className="border-r border-slate-300 p-1.5 text-right font-mono font-extrabold text-slate-950">{totalNet.toFixed(3)} g</td>
+                          <td className="border-r border-slate-300 p-1.5"></td>
+                          <td className="border-r border-slate-300 p-1.5 text-right font-mono text-amber-800 font-extrabold">{totalFine.toFixed(3)} g</td>
+                          <td className="border-r border-slate-300 p-1.5"></td>
+                          <td className="p-1.5 text-right font-mono font-extrabold text-slate-950">₹{subtotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                        </tr>
+                        <tr className="bg-slate-900 text-white font-extrabold text-xs">
+                          <td colSpan={7} className="border-r border-slate-700 p-1.5 text-amber-400 uppercase tracking-wider text-[10px]">CLOSING BALANCE (Cl. Balance)</td>
+                          <td className="border-r border-slate-700 p-1.5 text-right font-mono text-amber-400 font-black">{totalFine.toFixed(3)} g Dr.</td>
+                          <td colSpan={2} className="p-1.5 text-right font-mono text-amber-400 font-black">{due > 0 ? `₹${due.toLocaleString("en-IN", { minimumFractionDigits: 2 })} Dr.` : "Nil"}</td>
+                        </tr>
+                      </>
+                    );
+                  })()}
+                </tfoot>
+              </table>
+            </div>
+
+            {/* Bottom Section: Payment Status, Bank Box, UPI & Financial Totals */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 pt-0.5">
+              {/* Left Side */}
+              <div className="sm:col-span-7 space-y-2.5">
+                {(() => {
+                  const paid = Number(activeBill.cashAmount || 0) + Number(activeBill.onlineAmount || 0);
+                  const due = activeBill.balanceDue ?? Math.max(0, (activeBill.total || 0) - paid);
+                  const isFullyPaid = due <= 0;
+                  const isPartiallyPaid = paid > 0 && due > 0;
+
+                  return (
+                    <div className={`font-black text-center py-2 rounded-md text-[11px] tracking-wider border shadow-2xs ${
+                      isFullyPaid
+                        ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                        : isPartiallyPaid
+                        ? "bg-amber-50 border-amber-300 text-amber-900"
+                        : "bg-rose-50 border-rose-300 text-rose-800"
+                    }`}>
+                      {isFullyPaid
+                        ? "✓ PAYMENT COMPLETE (SETTLED INVOICE)"
+                        : isPartiallyPaid
+                        ? `⏳ PARTIAL PAYMENT RECEIVED (BALANCE DUE: ${inr(due)})`
+                        : `⚠️ UNPAID INVOICE (BALANCE DUE: ${inr(due)})`}
+                    </div>
+                  );
+                })()}
+
+                {/* Bank Details Box */}
+                <div className="bg-slate-50 border border-slate-200 text-slate-800 text-[10.5px] p-2.5 rounded-md space-y-0.5">
+                  <p className="font-bold text-slate-900">
+                    Bank Transfer Details (NEFT / RTGS):
+                  </p>
+                  <p className="text-slate-600 font-mono text-[10.5px]">
+                    Account Name: <strong className="text-slate-900 font-sans">Ankit Jewellers LLP</strong> · HDFC Bank <br />
+                    A/C No: <strong className="text-slate-900 font-mono">50200012345678</strong> · IFSC Code: <strong className="text-slate-900 font-mono">HDFC0001234</strong>
+                  </p>
+                </div>
+
+                {/* UPI QR Code Box */}
+                <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-md flex items-center gap-3">
+                  <div className="bg-white p-1 border border-slate-300 rounded shrink-0 shadow-2xs">
+                    <svg className="size-10" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <rect width="100" height="100" fill="white" />
+                      <path d="M10 10H40V40H10V10ZM20 20V30H30V20H20Z" fill="black" />
+                      <path d="M60 10H90V40H60V10ZM70 20V30H80V20H70Z" fill="black" />
+                      <path d="M10 60H40V90H10V60ZM20 70V80H30V70H20Z" fill="black" />
+                      <path d="M50 50H60V60H50V50ZM60 60H70V70H60V60ZM70 50H80V60H70V50ZM80 60H90V70H80V60ZM50 70H60V80H50V70ZM70 70H80V80H70V70ZM60 80H70V90H60V80ZM80 80H90V90H80V80Z" fill="black" />
+                    </svg>
+                  </div>
+                  <div className="space-y-0.5 text-slate-700 text-[11px]">
+                    <p className="font-extrabold text-slate-900 uppercase text-[10.5px] tracking-wider">SCAN & PAY VIA UPI</p>
+                    <p className="font-bold text-slate-900 font-mono text-[11px]">9825012345@yb1</p>
+                    <p className="text-[9.5px] text-slate-500 font-medium">Accepts GPay, PhonePe, Paytm & BHIM</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Side: Totals Breakdown */}
+              <div className="sm:col-span-5 space-y-1.5 text-[11px] text-slate-700 font-medium pl-0 sm:pl-3">
+                <div className="flex justify-between items-center py-0.5">
+                  <span>Subtotal</span>
+                  <span className="font-bold font-mono text-slate-900">{inr(activeBill.subtotal ?? activeBill.taxable ?? activeBill.total ?? 0)}</span>
+                </div>
+                {Number(activeBill.discount || 0) > 0 && (
+                  <div className="flex justify-between items-center py-0.5 text-amber-700">
+                    <span>Discount</span>
+                    <span className="font-bold font-mono">-{inr(activeBill.discount || 0)}</span>
+                  </div>
+                )}
+                {Number(activeBill.oldGold || 0) > 0 && (
+                  <div className="flex justify-between items-center py-0.5 text-amber-700">
+                    <span>Old Gold Return</span>
+                    <span className="font-bold font-mono">-{inr(activeBill.oldGold || 0)}</span>
+                  </div>
+                )}
+                {Number(activeBill.roundOff || 0) !== 0 && (
+                  <div className="flex justify-between items-center py-0.5">
+                    <span>Round Off</span>
+                    <span className="font-bold font-mono text-slate-700">{inr(activeBill.roundOff || 0)}</span>
+                  </div>
+                )}
+
+                <div className="pt-1.5 border-t-2 border-slate-900 flex justify-between items-center bg-slate-900 text-white p-2 rounded-md shadow-2xs">
+                  <span className="font-extrabold text-amber-400 tracking-wide text-[11px]">GRAND TOTAL</span>
+                  <span className="font-black text-sm text-amber-400 font-mono">{inr(activeBill.total || 0)}</span>
+                </div>
+
+                {Number(activeBill.cashAmount || 0) > 0 && (
+                  <div className="flex justify-between items-center py-0.5 pt-1 text-emerald-700">
+                    <span>Paid (Cash)</span>
+                    <span className="font-bold font-mono">{inr(activeBill.cashAmount || 0)}</span>
+                  </div>
+                )}
+                {Number(activeBill.onlineAmount || 0) > 0 && (
+                  <div className="flex justify-between items-center py-0.5 text-blue-700">
+                    <span>Paid ({activeBill.onlineType || "Online"})</span>
+                    <span className="font-bold font-mono">{inr(activeBill.onlineAmount || 0)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center py-0.5 text-emerald-800 font-bold border-t border-slate-200 pt-1">
+                  <span>Total Paid</span>
+                  <span className="font-mono">{inr((activeBill.cashAmount || 0) + (activeBill.onlineAmount || 0))}</span>
+                </div>
+
+                <div className="pt-1 border-t border-slate-200 flex justify-between items-center font-black text-rose-600 text-xs">
+                  <span>Balance Due</span>
+                  <span className="font-mono text-sm">{inr(Math.max(0, activeBill.balanceDue ?? ((activeBill.total || 0) - ((activeBill.cashAmount || 0) + (activeBill.onlineAmount || 0)))))}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Terms & Conditions Section */}
+            <div className="pt-2 border-t border-slate-200 space-y-1.5">
+              <div className="space-y-0.5 text-[9.5px] text-slate-500 font-medium leading-tight">
+                <p className="font-bold text-slate-900 uppercase tracking-wider text-[9.5px]">TERMS & CONDITIONS:</p>
+                <p>1. Goods once sold will not be taken back without original tax invoice.</p>
+                <p>2. 100% BIS 916 Hallmarked Gold & Jewellery Authenticity Guarantee.</p>
+                <p>3. Making charges non-refundable on product exchanges.</p>
+                <p>4. Subject to Rajkot (Gujarat) jurisdiction only.</p>
+              </div>
+
+              <div className="flex justify-between items-end pt-2">
+                <p className="font-bold text-[10.5px] text-amber-800 italic">
+                  Thank you for your business! Ankit Jewellers — B2B Jewellery Manufacturers.
+                </p>
+                <div className="text-center text-[9.5px] text-slate-600 font-medium border-t border-slate-400 pt-0.5 w-36">
+                  Authorized Signatory
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Card Footer Actions (Close & Print) */}
+            <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsViewModalOpen(false)}
+                className="h-8 px-4 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300 rounded-lg shadow-2xs"
+              >
+                <X className="size-3.5 mr-1" /> Close Invoice
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => handlePrintInvoice(activeBill)}
+                className="h-8 px-5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs rounded-lg gap-1.5"
+              >
+                <Printer className="size-3.5" /> Print Bill
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

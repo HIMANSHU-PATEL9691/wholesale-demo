@@ -2,38 +2,49 @@ import mongoose from "mongoose";
 import dotenv from "dotenv";
 import Customer from "./src/models/Customer";
 import Invoice from "./src/models/Invoice";
+import LedgerEntry from "./src/models/LedgerEntry";
 
 dotenv.config({ path: "./.env" });
 
 const uri = process.env.MONGODB_URI || process.env.MONGO_URI || "";
 
-async function test() {
+async function syncCustomers() {
   console.log("Connecting to:", uri);
   try {
     await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
     console.log("Connected successfully!");
-    
-    console.log("Testing Customer.find().sort({ createdAt: -1 })...");
-    try {
-      const customers = await Customer.find().sort({ createdAt: -1 }).lean();
-      console.log("Customers count:", customers.length);
-    } catch (e) {
-      console.error("Customer createdAt sort failed:", e);
-    }
 
-    console.log("Testing Invoice.find().sort({ createdAt: -1 })...");
-    try {
-      const invoices = await Invoice.find().sort({ createdAt: -1 }).lean();
-      console.log("Invoices count:", invoices.length);
-    } catch (e) {
-      console.error("Invoice createdAt sort failed:", e);
+    const customers = await Customer.find();
+    for (const cust of customers) {
+      const activeInvoices = await Invoice.find({
+        $or: [
+          { party: cust.name },
+          { partyName: cust.name }
+        ]
+      });
+
+      const custMoneyEntries = await LedgerEntry.find({
+        $or: [{ party: cust.name }, { account: cust.name }],
+        voucherType: { $ne: "Gold Metal Ledger" }
+      });
+
+      let newOutstanding = 0;
+      if (activeInvoices.length > 0) {
+        newOutstanding = activeInvoices.reduce((sum, inv) => sum + (inv.balanceDue || 0), 0);
+      } else if (custMoneyEntries.length > 0) {
+        newOutstanding = Math.max(0, custMoneyEntries.reduce((sum, entry) => sum + Number(entry.debit || 0) - Number(entry.credit || 0), 0));
+      }
+
+      cust.outstanding = newOutstanding;
+      await cust.save();
+      console.log(`Synced customer "${cust.name}": outstanding set to ₹${newOutstanding}`);
     }
 
     process.exit(0);
   } catch (err) {
-    console.error("Test failed with error:", err);
+    console.error("Sync failed with error:", err);
     process.exit(1);
   }
 }
 
-test();
+syncCustomers();

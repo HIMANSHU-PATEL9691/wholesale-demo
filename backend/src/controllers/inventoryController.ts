@@ -33,7 +33,11 @@ export const updateLot = async (req: Request, res: Response): Promise<void> => {
       updated = await InventoryLot.findByIdAndUpdate(id, req.body, { new: true });
     }
     if (!updated) {
-      updated = await InventoryLot.findOneAndUpdate({ lot: id }, req.body, { new: true });
+      updated = await InventoryLot.findOneAndUpdate(
+        { $or: [{ _id: id }, { lot: id }] },
+        req.body,
+        { new: true }
+      );
     }
     res.json(updated);
   } catch (error) {

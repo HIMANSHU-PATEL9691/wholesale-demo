@@ -201,6 +201,58 @@
   h3 {
     letter-spacing: -0.01em;
   }
+
+  /* Custom styling for HTML5 date input fields */
+  input[type="date"] {
+    font-family: inherit;
+    color-scheme: light;
+    position: relative;
+    cursor: pointer;
+  }
+
+  .dark input[type="date"] {
+    color-scheme: dark;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    border-radius: 4px;
+    padding: 2px;
+    opacity: 0.65;
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+    background-color: var(--color-accent);
+  }
+
+  input[type="date"]::-webkit-datetime-edit {
+    padding: 0;
+  }
+
+  input[type="date"]::-webkit-datetime-edit-fields-wrapper {
+    padding: 0;
+  }
+
+  input[type="date"]::-webkit-datetime-edit-text {
+    color: var(--color-muted-foreground);
+    padding: 0 1px;
+  }
+
+  input[type="date"]::-webkit-datetime-edit-month-field,
+  input[type="date"]::-webkit-datetime-edit-day-field,
+  input[type="date"]::-webkit-datetime-edit-year-field {
+    padding: 0 1px;
+    border-radius: 2px;
+  }
+
+  input[type="date"]::-webkit-datetime-edit-month-field:focus,
+  input[type="date"]::-webkit-datetime-edit-day-field:focus,
+  input[type="date"]::-webkit-datetime-edit-year-field:focus {
+    background-color: var(--color-accent);
+    color: var(--color-foreground);
+  }
 }
 
 @layer utilities {

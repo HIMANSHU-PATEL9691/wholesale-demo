@@ -76,13 +76,16 @@ function TopBar({ currentUser }: { currentUser: any }) {
     <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border/80 bg-background/90 px-4 backdrop-blur-md md:px-8">
       <SidebarTrigger />
 
-      <div className="hidden lg:flex items-center gap-2 relative max-w-xs ml-4">
-        <Search className="size-3.5 absolute left-3 text-muted-foreground pointer-events-none" />
+      <div className="hidden sm:flex items-center relative ml-2 md:ml-4 w-72 md:w-80 lg:w-96 transition-all">
+        <Search className="size-4 absolute left-3 text-muted-foreground/80 pointer-events-none" />
         <input
           type="text"
-          placeholder="Search items, invoices, customers… (Ctrl+K)"
-          className="h-8.5 w-64 rounded-full border border-border bg-muted/30 pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground/70 focus:outline-none focus:ring-1 focus:ring-primary focus:bg-background transition-all"
+          placeholder="Search items, invoices, customers..."
+          className="h-9 w-full rounded-full border border-amber-500/20 bg-muted/40 hover:bg-muted/60 pl-9 pr-16 text-xs text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500 focus:bg-background transition-all shadow-2xs"
         />
+        <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 select-none items-center gap-0.5 rounded-md border border-border/80 bg-background/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-muted-foreground shadow-2xs hidden md:inline-flex">
+          <span className="text-[9px]">Ctrl+</span>K
+        </kbd>
       </div>
 
       <div className="ml-auto flex items-center gap-2.5">

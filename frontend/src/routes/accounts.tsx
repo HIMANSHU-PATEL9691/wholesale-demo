@@ -69,7 +69,9 @@ export function AccountsPage() {
       return;
     const id = entry._id || entry.voucher;
     await deleteLedgerEntryApi(id);
-    setLedgerList((prev) => prev.filter((e) => (e._id || e.voucher) !== id));
+    const fresh = await getLedgerEntriesApi();
+    if (fresh) setLedgerList(fresh);
+    else setLedgerList((prev) => prev.filter((e) => (e._id || e.voucher) !== id));
     toast.success(`Voucher "${entry.voucher}" deleted`);
   };
 

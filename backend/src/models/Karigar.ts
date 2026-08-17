@@ -30,6 +30,5 @@ const KarigarSchema: Schema = new Schema(
 );
 
 KarigarSchema.index({ createdAt: -1 });
-KarigarSchema.index({ username: 1 });
 
 export default mongoose.model<IKarigar>("Karigar", KarigarSchema);

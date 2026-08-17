@@ -126,7 +126,9 @@ export function InventoryPage() {
     };
 
     const saved = await createLotApi(newLot);
-    setLotList([saved || newLot, ...lotList]);
+    const freshData = await getLotsApi();
+    if (freshData) setLotList(freshData);
+    else setLotList([saved || newLot, ...lotList]);
 
     toast.success(`Inventory Item "${itemName}" added! Net Wt: ${grams(effectiveNetWt)}`);
 
@@ -162,10 +164,11 @@ export function InventoryPage() {
     };
 
     const id = selectedLot._id || selectedLot.lot;
-    const saved = await updateLotApi(id, updatedLotObj);
-    const updatedItem = saved || updatedLotObj;
+    await updateLotApi(id, updatedLotObj);
 
-    setLotList((prev) => prev.map((l) => ((l._id || l.lot) === id ? updatedItem : l)));
+    const freshData = await getLotsApi();
+    if (freshData) setLotList(freshData);
+
     setIsEditOpen(false);
     toast.success(`Inventory Item updated successfully!`);
   };
@@ -175,7 +178,9 @@ export function InventoryPage() {
     if (!confirm(`Delete item "${lot.itemName || lot.metal}"? This cannot be undone.`)) return;
     const id = lot._id || lot.lot;
     await deleteLotApi(id);
-    setLotList((prev) => prev.filter((l) => (l._id || l.lot) !== id));
+    const freshData = await getLotsApi();
+    if (freshData) setLotList(freshData);
+    else setLotList((prev) => prev.filter((l) => (l._id || l.lot) !== id));
     toast.success(`Item removed from inventory`);
   };
 
@@ -345,10 +350,10 @@ export function InventoryPage() {
 
       {/* Add Inventory Stock Inward Modal Form */}
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="sm:max-w-2xl border-amber-200/50 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-5xl md:max-w-6xl w-[95vw] border-amber-400/50 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
           <form onSubmit={handleAddInventory}>
             <DialogHeader className="border-b border-border pb-3">
-              <DialogTitle className="flex items-center gap-2 text-base font-bold">
+              <DialogTitle className="flex items-center gap-2 text-base font-bold text-amber-950 dark:text-amber-200">
                 <div className="flex size-8 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300">
                   <Gem className="size-4" />
                 </div>
@@ -361,29 +366,30 @@ export function InventoryPage() {
 
             <div className="grid gap-4 py-4 text-xs">
               {/* Primary Stock Fields */}
-              <div className="rounded-xl border border-amber-300/80 bg-amber-50/50 dark:bg-amber-950/30 p-4 space-y-3 shadow-2xs">
+              <div className="rounded-2xl border border-amber-300/80 bg-amber-50/50 dark:bg-amber-950/30 p-4 space-y-4 shadow-2xs">
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-300">
                   Inventory Item Details & Weight Breakdown
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="grid gap-1.5 col-span-1 sm:col-span-2">
-                    <Label htmlFor="i-name" className="font-bold text-foreground">
+                {/* All 6 fields strictly in one single line */}
+                <div className="grid grid-cols-12 gap-3 items-end">
+                  <div className="grid gap-1.5 col-span-12 sm:col-span-4 lg:col-span-3">
+                    <Label htmlFor="i-name" className="font-bold text-foreground text-xs whitespace-nowrap">
                       Item Name <span className="text-destructive">*</span>
                     </Label>
                     <Input
                       id="i-name"
-                      placeholder="e.g. Antique Kundan Necklace / Gold Coin 10g"
+                      placeholder="e.g. Antique Kundan Necklace"
                       value={itemName}
                       onChange={(e) => setItemName(e.target.value)}
-                      className="bg-background font-semibold"
+                      className="bg-background font-semibold text-xs h-9 border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                       required
                     />
                   </div>
 
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="i-pcs" className="font-bold text-foreground">
-                      Pieces (Pcs) <span className="text-destructive">*</span>
+                  <div className="grid gap-1.5 col-span-6 sm:col-span-2 lg:col-span-1">
+                    <Label htmlFor="i-pcs" className="font-bold text-foreground text-xs whitespace-nowrap">
+                      Pcs <span className="text-destructive">*</span>
                     </Label>
                     <Input
                       id="i-pcs"
@@ -392,15 +398,13 @@ export function InventoryPage() {
                       placeholder="1"
                       value={pieces}
                       onChange={(e) => setPieces(e.target.value)}
-                      className="bg-background font-bold text-center"
+                      className="bg-background font-bold text-xs h-9 text-center border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                       required
                     />
                   </div>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="g-wt" className="font-bold text-foreground">
+                  <div className="grid gap-1.5 col-span-6 sm:col-span-2 lg:col-span-2">
+                    <Label htmlFor="g-wt" className="font-bold text-foreground text-xs whitespace-nowrap">
                       Gross Wt (g) <span className="text-destructive">*</span>
                     </Label>
                     <Input
@@ -410,13 +414,13 @@ export function InventoryPage() {
                       placeholder="0.000"
                       value={grossWt}
                       onChange={(e) => setGrossWt(e.target.value)}
-                      className="bg-background font-semibold text-right"
+                      className="bg-background font-semibold text-xs h-9 text-right font-mono border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                       required
                     />
                   </div>
 
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="l-wt" className="font-bold text-foreground">
+                  <div className="grid gap-1.5 col-span-6 sm:col-span-2 lg:col-span-2">
+                    <Label htmlFor="l-wt" className="font-bold text-foreground text-xs whitespace-nowrap">
                       Less Wt (g)
                     </Label>
                     <Input
@@ -426,12 +430,12 @@ export function InventoryPage() {
                       placeholder="0.000"
                       value={lessWt}
                       onChange={(e) => setLessWt(e.target.value)}
-                      className="bg-background text-right text-rose-600 font-semibold"
+                      className="bg-background font-semibold text-xs h-9 text-right font-mono text-rose-600 dark:text-rose-400 border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                     />
                   </div>
 
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="n-wt" className="font-bold text-foreground">
+                  <div className="grid gap-1.5 col-span-6 sm:col-span-2 lg:col-span-2">
+                    <Label htmlFor="n-wt" className="font-bold text-foreground text-xs whitespace-nowrap">
                       Net Wt (g)
                     </Label>
                     <Input
@@ -441,12 +445,12 @@ export function InventoryPage() {
                       placeholder={calculatedNetWt > 0 ? calculatedNetWt.toFixed(3) : "0.000"}
                       value={netWt}
                       onChange={(e) => setNetWt(e.target.value)}
-                      className="bg-background font-extrabold text-amber-800 text-right"
+                      className="bg-amber-50/70 dark:bg-amber-950/40 font-extrabold text-xs h-9 text-right font-mono text-amber-900 dark:text-amber-100 border-amber-300 dark:border-amber-800"
                     />
                   </div>
 
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="tch" className="font-bold text-foreground">
+                  <div className="grid gap-1.5 col-span-6 sm:col-span-2 lg:col-span-2">
+                    <Label htmlFor="tch" className="font-bold text-foreground text-xs whitespace-nowrap">
                       Tunch % <span className="text-destructive">*</span>
                     </Label>
                     <Input
@@ -456,28 +460,35 @@ export function InventoryPage() {
                       placeholder="91.6"
                       value={tunch}
                       onChange={(e) => setTunch(e.target.value)}
-                      className="bg-background text-center font-bold text-amber-900 dark:text-amber-200"
+                      className="bg-background font-bold text-xs h-9 text-center font-mono text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                       required
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  <div className="p-2.5 rounded-lg border border-amber-300 bg-amber-100/90 dark:bg-amber-950/60 flex justify-between items-center font-bold text-xs">
-                    <span>Auto Calculated Net Wt:</span>
-                    <span className="num text-sm text-amber-900 dark:text-amber-300">{effectiveNetWt.toFixed(3)} g</span>
+                {/* Auto Calculated Summary */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+                  <div className="p-3.5 rounded-xl border border-amber-300/80 bg-amber-500/10 dark:bg-amber-950/50 flex justify-between items-center font-bold text-xs shadow-2xs">
+                    <span className="text-amber-900 dark:text-amber-200 flex items-center gap-2">
+                      <div className="size-2 rounded-full bg-amber-500 animate-pulse" />
+                      Auto Calculated Net Wt:
+                    </span>
+                    <span className="num text-base font-black text-amber-950 dark:text-amber-100">{effectiveNetWt.toFixed(3)} g</span>
                   </div>
 
-                  <div className="p-2.5 rounded-lg border border-amber-300 bg-amber-100/90 dark:bg-amber-950/60 flex justify-between items-center font-bold text-xs">
-                    <span>Fine Gold Wt:</span>
-                    <span className="num text-sm text-amber-900 dark:text-amber-300">{fineGoldWt.toFixed(3)} g Fine</span>
+                  <div className="p-3.5 rounded-xl border border-amber-300/80 bg-amber-500/10 dark:bg-amber-950/50 flex justify-between items-center font-bold text-xs shadow-2xs">
+                    <span className="text-amber-900 dark:text-amber-200 flex items-center gap-2">
+                      <div className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+                      Fine Gold Weight:
+                    </span>
+                    <span className="num text-base font-black text-amber-950 dark:text-amber-100">{fineGoldWt.toFixed(3)} g Fine</span>
                   </div>
                 </div>
               </div>
 
               {/* Remark / Notes */}
               <div className="grid gap-1.5">
-                <Label htmlFor="remark" className="font-bold text-foreground">
+                <Label htmlFor="remark" className="font-bold text-foreground text-xs">
                   Remark / Notes
                 </Label>
                 <Input
@@ -485,16 +496,16 @@ export function InventoryPage() {
                   placeholder="e.g. Kundan Meena Work / Special Order Batch"
                   value={remark}
                   onChange={(e) => setRemark(e.target.value)}
-                  className="bg-background"
+                  className="bg-background text-xs h-9 border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                 />
               </div>
             </div>
 
-            <DialogFooter className="border-t border-border pt-3">
-              <Button type="button" variant="outline" onClick={() => setIsOpen(false)}>
+            <DialogFooter className="border-t border-border pt-4 mt-2">
+              <Button type="button" variant="outline" className="h-9 px-4 font-semibold text-xs" onClick={() => setIsOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" className="gap-1.5 font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-xs">
+              <Button type="submit" className="h-9 px-5 gap-2 font-bold text-xs bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white shadow-md transition-all">
                 <Gem className="size-4" /> Save Stock Inward
               </Button>
             </DialogFooter>
@@ -504,10 +515,10 @@ export function InventoryPage() {
 
       {/* Edit Inventory Stock Lot Modal Form */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="sm:max-w-2xl border-amber-300 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-5xl md:max-w-6xl w-[95vw] border-amber-400/50 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
           <form onSubmit={handleUpdateInventory}>
             <DialogHeader className="border-b border-border pb-3">
-              <DialogTitle className="flex items-center gap-2 text-base font-bold text-amber-900 dark:text-amber-300">
+              <DialogTitle className="flex items-center gap-2 text-base font-bold text-amber-950 dark:text-amber-300">
                 <Pencil className="size-4 text-amber-600" />
                 Edit Inventory Item
               </DialogTitle>
@@ -517,14 +528,15 @@ export function InventoryPage() {
             </DialogHeader>
 
             <div className="grid gap-4 py-4 text-xs">
-              <div className="rounded-xl border border-amber-300/80 bg-amber-50/50 dark:bg-amber-950/30 p-4 space-y-3 shadow-2xs">
+              <div className="rounded-2xl border border-amber-300/80 bg-amber-50/50 dark:bg-amber-950/30 p-4 space-y-4 shadow-2xs">
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-300">
                   Inventory Details & Weights
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="grid gap-1.5 col-span-1 sm:col-span-2">
-                    <Label htmlFor="edit-name" className="font-bold text-foreground">
+                {/* All 6 fields strictly in one single line */}
+                <div className="grid grid-cols-12 gap-3 items-end">
+                  <div className="grid gap-1.5 col-span-12 sm:col-span-4 lg:col-span-3">
+                    <Label htmlFor="edit-name" className="font-bold text-foreground text-xs whitespace-nowrap">
                       Item Name <span className="text-destructive">*</span>
                     </Label>
                     <Input
@@ -532,14 +544,14 @@ export function InventoryPage() {
                       placeholder="Item Name"
                       value={editItemName}
                       onChange={(e) => setEditItemName(e.target.value)}
-                      className="bg-background font-semibold"
+                      className="bg-background font-semibold text-xs h-9 border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                       required
                     />
                   </div>
 
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="edit-pcs" className="font-bold text-foreground">
-                      Pieces (Pcs) <span className="text-destructive">*</span>
+                  <div className="grid gap-1.5 col-span-6 sm:col-span-2 lg:col-span-1">
+                    <Label htmlFor="edit-pcs" className="font-bold text-foreground text-xs whitespace-nowrap">
+                      Pcs <span className="text-destructive">*</span>
                     </Label>
                     <Input
                       id="edit-pcs"
@@ -547,58 +559,56 @@ export function InventoryPage() {
                       min="1"
                       value={editPieces}
                       onChange={(e) => setEditPieces(e.target.value)}
-                      className="bg-background font-bold text-center"
+                      className="bg-background font-bold text-xs h-9 text-center border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                       required
                     />
                   </div>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="edit-gross" className="font-bold text-foreground">Gross Wt (g)</Label>
+                  <div className="grid gap-1.5 col-span-6 sm:col-span-2 lg:col-span-2">
+                    <Label htmlFor="edit-gross" className="font-bold text-foreground text-xs whitespace-nowrap">Gross Wt (g)</Label>
                     <Input
                       id="edit-gross"
                       type="number"
                       step="0.001"
                       value={editGrossWt}
                       onChange={(e) => setEditGrossWt(e.target.value)}
-                      className="bg-background font-semibold text-right"
+                      className="bg-background font-semibold text-xs h-9 text-right font-mono border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                     />
                   </div>
 
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="edit-less" className="font-bold text-foreground">Less Wt (g)</Label>
+                  <div className="grid gap-1.5 col-span-6 sm:col-span-2 lg:col-span-2">
+                    <Label htmlFor="edit-less" className="font-bold text-foreground text-xs whitespace-nowrap">Less Wt (g)</Label>
                     <Input
                       id="edit-less"
                       type="number"
                       step="0.001"
                       value={editLessWt}
                       onChange={(e) => setEditLessWt(e.target.value)}
-                      className="bg-background text-right text-rose-600 font-semibold"
+                      className="bg-background font-semibold text-xs h-9 text-right font-mono text-rose-600 dark:text-rose-400 border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                     />
                   </div>
 
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="edit-net" className="font-bold text-foreground">Net Wt (g)</Label>
+                  <div className="grid gap-1.5 col-span-6 sm:col-span-2 lg:col-span-2">
+                    <Label htmlFor="edit-net" className="font-bold text-foreground text-xs whitespace-nowrap">Net Wt (g)</Label>
                     <Input
                       id="edit-net"
                       type="number"
                       step="0.001"
                       value={editNetWt}
                       onChange={(e) => setEditNetWt(e.target.value)}
-                      className="bg-background font-extrabold text-amber-800 text-right"
+                      className="bg-amber-50/70 dark:bg-amber-950/40 font-extrabold text-xs h-9 text-right font-mono text-amber-900 dark:text-amber-100 border-amber-300 dark:border-amber-800"
                     />
                   </div>
 
-                  <div className="grid gap-1.5">
-                    <Label htmlFor="edit-touch" className="font-bold text-foreground">Tunch %</Label>
+                  <div className="grid gap-1.5 col-span-6 sm:col-span-2 lg:col-span-2">
+                    <Label htmlFor="edit-touch" className="font-bold text-foreground text-xs whitespace-nowrap">Tunch %</Label>
                     <Input
                       id="edit-touch"
                       type="number"
                       step="0.1"
                       value={editTunch}
                       onChange={(e) => setEditTunch(e.target.value)}
-                      className="bg-background text-center font-bold text-amber-900 dark:text-amber-200"
+                      className="bg-background font-bold text-xs h-9 text-center font-mono text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                     />
                   </div>
                 </div>
@@ -606,7 +616,7 @@ export function InventoryPage() {
 
               {/* Remark */}
               <div className="grid gap-1.5">
-                <Label htmlFor="edit-remark" className="font-bold text-foreground">
+                <Label htmlFor="edit-remark" className="font-bold text-foreground text-xs">
                   Remark / Notes
                 </Label>
                 <Input
@@ -614,16 +624,16 @@ export function InventoryPage() {
                   placeholder="Remark / Note"
                   value={editRemark}
                   onChange={(e) => setEditRemark(e.target.value)}
-                  className="bg-background"
+                  className="bg-background text-xs h-9 border-amber-200 dark:border-amber-900/50 focus:ring-2 focus:ring-amber-500/30"
                 />
               </div>
             </div>
 
-            <DialogFooter className="border-t border-border pt-3">
-              <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)}>
+            <DialogFooter className="border-t border-border pt-4 mt-2">
+              <Button type="button" variant="outline" className="h-9 px-4 font-semibold text-xs" onClick={() => setIsEditOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" className="gap-1.5 font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-xs">
+              <Button type="submit" className="h-9 px-5 gap-2 font-bold text-xs bg-amber-600 hover:bg-amber-700 active:bg-amber-800 text-white shadow-md transition-all">
                 <Pencil className="size-4" /> Save Changes & Update
               </Button>
             </DialogFooter>

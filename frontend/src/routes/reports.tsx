@@ -14,6 +14,7 @@ import {
   Loader2,
   TrendingUp,
   Search,
+  X,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard, StatusPill } from "@/components/erp/ui";
@@ -160,38 +161,55 @@ export function ReportsPage() {
             subtitle="Itemized invoice statement showing Taxable Value, 3% GST, Bill Total, and Status"
             action={
               <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  placeholder="Search invoice or party..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-8 text-xs w-44"
-                />
-                <div className="flex items-center gap-1 text-xs text-muted-foreground font-medium">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+                  <Input
+                    placeholder="Search invoice or party..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="h-8 text-xs pl-8 w-48 bg-background border-border/80 shadow-2xs focus-visible:ring-amber-500"
+                  />
+                </div>
+
+                {/* Unified Sleek Date Range Picker */}
+                <div className="flex items-center gap-1.5 bg-background border border-border/80 rounded-lg px-2.5 py-1 shadow-2xs hover:border-amber-500/50 transition-colors">
                   <Calendar className="size-3.5 text-amber-600 shrink-0" />
-                  <span>From:</span>
+                  <span className="text-xs font-semibold text-muted-foreground">From</span>
                   <Input
                     type="date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="h-8 text-xs w-32 bg-background rounded-md cursor-pointer"
+                    className="h-6 text-xs w-32 bg-transparent border-0 p-0 shadow-none focus-visible:ring-0 cursor-pointer"
                   />
-                </div>
-                <div className="flex items-center gap-1 text-xs text-muted-foreground font-medium">
-                  <span>To:</span>
+                  <span className="text-xs font-semibold text-muted-foreground px-0.5">To</span>
                   <Input
                     type="date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="h-8 text-xs w-32 bg-background rounded-md cursor-pointer"
+                    className="h-6 text-xs w-32 bg-transparent border-0 p-0 shadow-none focus-visible:ring-0 cursor-pointer"
                   />
+                  {(startDate || endDate) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStartDate("");
+                        setEndDate("");
+                      }}
+                      className="ml-1 text-muted-foreground hover:text-foreground p-0.5 rounded-md hover:bg-muted/80 transition-colors"
+                      title="Clear date filter"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
                 </div>
+
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() => handleExport("Sales Report")}
-                  className="h-8 text-xs gap-1"
+                  className="h-8 text-xs gap-1.5 font-medium border-border/80 shadow-2xs hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:border-amber-500/50"
                 >
-                  <Download className="size-3.5" /> Export Excel
+                  <Download className="size-3.5 text-amber-600" /> Export Excel
                 </Button>
               </div>
             }

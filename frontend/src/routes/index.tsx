@@ -125,7 +125,12 @@ export function Dashboard() {
   }, []);
 
   // Derived Key Metrics
-  const totalReceivables = customers.reduce((s, c) => s + (c.outstanding || 0), 0);
+  const totalReceivables = invoices.reduce((sum, inv) => {
+    if (typeof inv.balanceDue === "number") return sum + inv.balanceDue;
+    const tot = inv.total || inv.subtotal || 0;
+    const paid = (inv.cashAmount || 0) + (inv.onlineAmount || 0);
+    return sum + Math.max(0, tot - paid);
+  }, 0);
 
   // Stock Calculations
   const totalGoldStock = lots
@@ -683,7 +688,7 @@ export function Dashboard() {
                   <Table>
                     <TableHeader className="bg-muted/40">
                       <TableRow>
-                        <TableHead className="font-bold">PO #</TableHead>
+                        <TableHead className="font-bold w-12 text-center">S.No</TableHead>
                         <TableHead className="font-bold">Supplier Vendor</TableHead>
                         <TableHead className="font-bold">Metal Specifications</TableHead>
                         <TableHead className="text-right font-bold">Net Weight</TableHead>
@@ -699,9 +704,9 @@ export function Dashboard() {
                           </TableCell>
                         </TableRow>
                       ) : (
-                        purchaseOrders.slice(0, 5).map((po) => (
+                        purchaseOrders.slice(0, 5).map((po, idx) => (
                           <TableRow key={po._id || po.no} onClick={() => navigate("/purchase")} className="hover:bg-blue-500/10 cursor-pointer transition-colors">
-                            <TableCell className="num font-bold text-blue-700 dark:text-blue-400">{po.no}</TableCell>
+                            <TableCell className="num font-bold text-center text-foreground">{idx + 1}</TableCell>
                             <TableCell className="font-semibold text-foreground">{po.supplier}</TableCell>
                             <TableCell className="font-medium text-xs">{po.metal}</TableCell>
                             <TableCell className="num text-right font-bold">{grams(po.weight || 0)}</TableCell>

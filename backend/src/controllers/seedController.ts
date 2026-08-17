@@ -26,10 +26,10 @@ const initialMetalRates = [
 ];
 
 const initialPurchaseOrders = [
-  { no: "PUR-001", date: "04 Aug 2026", supplier: "Kalyan Bullion Refinery", metal: "Gold 24K Pure Fine Bar", weight: 4200, fineGoldWeight: 4195.8, issuedWeight: 1200, remainingWeight: 2995.8, amount: 38480000, stage: "Received", status: "Approved" },
-  { no: "PUR-002", date: "04 Aug 2026", supplier: "Surat Diamond Syndicate", metal: "Gold 18K Diamond Mount", weight: 410, fineGoldWeight: 307.5, issuedWeight: 150, remainingWeight: 157.5, amount: 12640000, stage: "Quality Check", status: "Approved" },
-  { no: "PUR-003", date: "05 Aug 2026", supplier: "Rajhans Silver Works", metal: "Silver 925 Sterling Bar", weight: 24000, fineGoldWeight: 22200, issuedWeight: 0, remainingWeight: 22200, amount: 2710000, stage: "Hallmark", status: "Pending" },
-  { no: "PUR-004", date: "06 Aug 2026", supplier: "Meena Manufacturing", metal: "Gold 22K Ornaments", weight: 1180, fineGoldWeight: 1080.8, issuedWeight: 0, remainingWeight: 1080.8, amount: 8940000, stage: "Draft", status: "Draft" },
+  { no: "PUR-001", date: "04 Aug 2026", supplier: "Kalyan Bullion Refinery", metal: "Pure Fine Gold 24K (999.9 Bar)", weight: 4200, fineGoldWeight: 4200, issuedWeight: 1200, remainingWeight: 3000, amount: 41328000, stage: "Received", status: "Approved" },
+  { no: "PUR-002", date: "04 Aug 2026", supplier: "Surat Diamond Syndicate", metal: "Pure Fine Gold 24K (999.9 Bar)", weight: 500, fineGoldWeight: 500, issuedWeight: 150, remainingWeight: 350, amount: 4920000, stage: "Quality Check", status: "Approved" },
+  { no: "PUR-003", date: "05 Aug 2026", supplier: "Rajhans Silver Works", metal: "Pure Fine Gold 24K (999.9 Bar)", weight: 2000, fineGoldWeight: 2000, issuedWeight: 0, remainingWeight: 2000, amount: 19680000, stage: "HQ Vault", status: "Pending" },
+  { no: "PUR-004", date: "06 Aug 2026", supplier: "Meena Manufacturing", metal: "Pure Fine Gold 24K (999.9 Bar)", weight: 1000, fineGoldWeight: 1000, issuedWeight: 0, remainingWeight: 1000, amount: 9840000, stage: "Draft", status: "Draft" },
 ];
 
 const initialInvoices = [

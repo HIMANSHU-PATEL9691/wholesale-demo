@@ -12,7 +12,13 @@ export const getLedgerEntries = async (req: Request, res: Response): Promise<voi
 
 export const createLedgerEntry = async (req: Request, res: Response): Promise<void> => {
   try {
-    const entry = await LedgerEntry.create(req.body);
+    const data = { ...req.body };
+    if (!data.voucher && data.vno) data.voucher = data.vno;
+    if (!data.vno && data.voucher) data.vno = data.voucher;
+    if (!data.party && data.account) data.party = data.account;
+    if (!data.account && data.party) data.account = data.party;
+
+    const entry = await LedgerEntry.create(data);
     res.status(201).json(entry);
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });

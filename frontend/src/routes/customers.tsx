@@ -32,6 +32,7 @@ import {
   Wallet,
   Landmark,
   Clock,
+  Smartphone,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -188,37 +189,59 @@ export function CustomersPage() {
     const fineWt = (grossWt * pur) / 100;
 
     const isJama = metalType.includes("Jama");
-    const currentGold = selectedCustomer.goldBalance || 0;
-    const newGoldBal = isJama ? currentGold - fineWt : currentGold + fineWt;
+    const custGoldEntries = ledgerList.filter(
+      (l) =>
+        (l.party || l.account || "").toLowerCase().trim() === selectedCustomer.name.toLowerCase().trim() &&
+        (l.voucherType === "Gold Metal Ledger" || (l.particulars && l.particulars.toLowerCase().includes("gold")))
+    );
+
+    const currentGoldBal = custGoldEntries.length > 0
+      ? custGoldEntries.reduce((s, l) => s + Number(l.debit || 0) - Number(l.credit || 0), 0)
+      : (selectedCustomer.goldBalance || 0);
+
+    const newGoldBal = isJama ? currentGoldBal - fineWt : currentGoldBal + fineWt;
 
     const updatedCust = {
       ...selectedCustomer,
       goldBalance: newGoldBal,
     };
 
-    await updateCustomerApi(selectedCustomer._id || selectedCustomer.code, { goldBalance: newGoldBal });
+    try {
+      await updateCustomerApi(selectedCustomer._id || selectedCustomer.code, { goldBalance: newGoldBal });
 
-    await createLedgerEntryApi({
-      vno: `GLD-${Date.now().toString().slice(-6)}`,
-      date: metalDate || new Date().toISOString().split("T")[0],
-      party: selectedCustomer.name,
-      particulars: `Fine Gold ${isJama ? "Jama (Credit Deposit)" : "Udhar (Debit Issue)"} - ${grossWt}g @ ${pur}% touch (${fineWt.toFixed(3)}g fine) ${metalNotes ? `- ${metalNotes}` : ""}`,
-      debit: isJama ? 0 : fineWt,
-      credit: isJama ? fineWt : 0,
-      balance: newGoldBal,
-      voucherType: "Gold Metal Ledger",
-    });
+      const vnum = `GLD-${Date.now().toString().slice(-6)}`;
+      await createLedgerEntryApi({
+        vno: vnum,
+        voucher: vnum,
+        date: metalDate || new Date().toISOString().split("T")[0],
+        party: selectedCustomer.name,
+        account: selectedCustomer.name,
+        particulars: `Fine Gold ${isJama ? "Jama (Credit Deposit)" : "Udhar (Debit Issue)"} - ${grossWt}g @ ${pur}% touch (${fineWt.toFixed(3)}g fine) ${metalNotes ? `- ${metalNotes}` : ""}`,
+        debit: isJama ? 0 : fineWt,
+        credit: isJama ? fineWt : 0,
+        balance: newGoldBal,
+        voucherType: "Gold Metal Ledger",
+      });
 
-    const [custData, invData, ledData] = await Promise.all([getCustomersApi(), getInvoicesApi(), getLedgerEntriesApi()]);
-    if (custData) setCustomerList(custData);
-    if (invData) setInvoiceList(invData);
-    if (ledData) setLedgerList(ledData);
-
-    setSelectedCustomer(updatedCust);
-    setIsMetalOpen(false);
-    setGrossWeight("");
-    setMetalNotes("");
-    toast.success(`Fine Gold ${isJama ? "Credit (Jama)" : "Debit (Udhar)"} of ${fineWt.toFixed(3)}g recorded for ${selectedCustomer.name}`);
+      const [custData, invData, ledData] = await Promise.all([getCustomersApi(), getInvoicesApi(), getLedgerEntriesApi()]);
+      if (custData) {
+        setCustomerList(custData);
+        const fresh = custData.find((c: any) => (c._id && c._id === selectedCustomer._id) || c.code === selectedCustomer.code);
+        if (fresh) setSelectedCustomer(fresh);
+        else setSelectedCustomer(updatedCust);
+      } else {
+        setSelectedCustomer(updatedCust);
+      }
+      if (invData) setInvoiceList(invData);
+      if (ledData) setLedgerList(ledData);
+      setIsMetalOpen(false);
+      setGrossWeight("");
+      setMetalNotes("");
+      toast.success(`Fine Gold ${isJama ? "Credit (Jama)" : "Udhar (Debit)"} of ${fineWt.toFixed(3)}g recorded for ${selectedCustomer.name}`);
+    } catch (err: any) {
+      console.error("Error saving metal entry:", err);
+      toast.error(`Failed to save Fine Gold entry: ${err?.message || "Unknown error"}`);
+    }
   };
 
   // Submit Money Entry (Cash / Bank Jama / Udhar)
@@ -238,30 +261,96 @@ export function CustomersPage() {
       outstanding: newMoneyBal,
     };
 
-    await updateCustomerApi(selectedCustomer._id || selectedCustomer.code, { outstanding: newMoneyBal });
+    try {
+      await updateCustomerApi(selectedCustomer._id || selectedCustomer.code, { outstanding: newMoneyBal });
 
-    await createLedgerEntryApi({
-      vno: `CSH-${Date.now().toString().slice(-6)}`,
-      date: moneyDate || new Date().toISOString().split("T")[0],
-      party: selectedCustomer.name,
-      particulars: `Money ${isJama ? "Jama (Credit Received)" : "Udhar (Debit Charge)"} via ${moneyMode} ${moneyRef ? `- UTR: ${moneyRef}` : ""} ${moneyNotes ? `(${moneyNotes})` : ""}`,
-      debit: isJama ? 0 : amt,
-      credit: isJama ? amt : 0,
-      balance: newMoneyBal,
-      voucherType: "Cash Money Ledger",
-    });
+      const vnum = `CSH-${Date.now().toString().slice(-6)}`;
+      await createLedgerEntryApi({
+        vno: vnum,
+        voucher: vnum,
+        date: moneyDate || new Date().toISOString().split("T")[0],
+        party: selectedCustomer.name,
+        account: selectedCustomer.name,
+        particulars: `Money ${isJama ? "Jama (Credit Received)" : "Udhar (Debit Charge)"} via ${moneyMode} ${moneyRef ? `- UTR: ${moneyRef}` : ""} ${moneyNotes ? `(${moneyNotes})` : ""}`,
+        debit: isJama ? 0 : amt,
+        credit: isJama ? amt : 0,
+        balance: newMoneyBal,
+        voucherType: "Cash Money Ledger",
+      });
 
-    const [custData, invData, ledData] = await Promise.all([getCustomersApi(), getInvoicesApi(), getLedgerEntriesApi()]);
-    if (custData) setCustomerList(custData);
-    if (invData) setInvoiceList(invData);
-    if (ledData) setLedgerList(ledData);
+      // If Jama money received, allocate payment across open customer invoices (oldest first)
+      if (isJama && amt > 0) {
+        const custInvoices = invoiceList
+          .filter(
+            (inv) =>
+              (inv.party || inv.partyName || "").toLowerCase().trim() === selectedCustomer.name.toLowerCase().trim() ||
+              (inv.phone && selectedCustomer.phone && selectedCustomer.phone !== "—" && inv.phone.replace(/\D/g, "") === selectedCustomer.phone.replace(/\D/g, ""))
+          )
+          .sort((a, b) => new Date(a.createdAt || a.date).getTime() - new Date(b.createdAt || b.date).getTime());
 
-    setSelectedCustomer(updatedCust);
-    setIsMoneyOpen(false);
-    setMoneyAmount("");
-    setMoneyRef("");
-    setMoneyNotes("");
-    toast.success(`Money ${isJama ? "Credit (Jama)" : "Debit (Udhar)"} of ${inr(amt)} recorded for ${selectedCustomer.name}`);
+        let remainingPay = amt;
+        for (const inv of custInvoices) {
+          if (remainingPay <= 0) break;
+          const currentPaid = (inv.cashAmount || 0) + (inv.onlineAmount || 0);
+          const currentDue = inv.balanceDue !== undefined ? inv.balanceDue : Math.max(0, (inv.total || 0) - currentPaid);
+          if (currentDue > 0) {
+            const payToThisInv = Math.min(remainingPay, currentDue);
+            remainingPay -= payToThisInv;
+
+            let newCash = inv.cashAmount || 0;
+            let newOnline = inv.onlineAmount || 0;
+            if (moneyMode.toLowerCase().includes("cash")) {
+              newCash += payToThisInv;
+            } else {
+              newOnline += payToThisInv;
+            }
+            const newBalDue = Math.max(0, (inv.total || 0) - (newCash + newOnline));
+            const newStatus = newBalDue <= 0 ? "Paid" : "Partially Paid";
+
+            const updatedInvObj = {
+              ...inv,
+              cashAmount: newCash,
+              onlineAmount: newOnline,
+              balanceDue: newBalDue,
+              status: newStatus,
+              payments: [
+                ...(inv.payments || []),
+                {
+                  date: moneyDate || new Date().toISOString().split("T")[0],
+                  amount: payToThisInv,
+                  mode: moneyMode,
+                  ref: moneyRef || "",
+                  notes: moneyNotes || "Account Jama Payment",
+                  voucher: vnum,
+                },
+              ],
+            };
+
+            await updateInvoiceApi(inv._id || inv.no || inv.billNo, updatedInvObj);
+          }
+        }
+      }
+
+      const [custData, invData, ledData] = await Promise.all([getCustomersApi(), getInvoicesApi(), getLedgerEntriesApi()]);
+      if (custData) {
+        setCustomerList(custData);
+        const fresh = custData.find((c: any) => (c._id && c._id === selectedCustomer._id) || c.code === selectedCustomer.code);
+        if (fresh) setSelectedCustomer(fresh);
+        else setSelectedCustomer(updatedCust);
+      } else {
+        setSelectedCustomer(updatedCust);
+      }
+      if (invData) setInvoiceList(invData);
+      if (ledData) setLedgerList(ledData);
+      setIsMoneyOpen(false);
+      setMoneyAmount("");
+      setMoneyRef("");
+      setMoneyNotes("");
+      toast.success(`Money ${isJama ? "Credit (Jama)" : "Udhar (Debit)"} of ${inr(amt)} recorded for ${selectedCustomer.name}`);
+    } catch (err: any) {
+      console.error("Error saving money entry:", err);
+      toast.error(`Failed to save Money entry: ${err?.message || "Unknown error"}`);
+    }
   };
 
   // Delete Fine Gold Metal Ledger Entry & Re-adjust Customer Gold Balance
@@ -1007,7 +1096,9 @@ export function CustomersPage() {
                         (l.party || l.account || "").toLowerCase().trim() === c.name.toLowerCase().trim() &&
                         (l.voucherType === "Gold Metal Ledger" || (l.particulars && l.particulars.toLowerCase().includes("gold")))
                     );
-                    const goldBal = custGoldEntries.length > 0 ? (c.goldBalance || 0) : 0;
+                    const goldBal = custGoldEntries.length > 0
+                      ? custGoldEntries.reduce((s, l) => s + Number(l.debit || 0) - Number(l.credit || 0), 0)
+                      : (c.goldBalance || 0);
 
                     return (
                       <TableRow key={c._id || c.code} className="hover:bg-muted/30 transition-colors text-xs">
@@ -1313,8 +1404,13 @@ export function CustomersPage() {
 
                 const totalCustBilled = custInvoices.reduce((s, i) => s + (i.total || i.subtotal || 0), 0);
                 const totalCustPaidFromInvoices = custInvoices.reduce((s, i) => s + ((i.cashAmount || 0) + (i.onlineAmount || 0)), 0);
-                const totalCustPaidFromLedger = custLedgerEntries.reduce((s, l) => s + (l.amount || l.credit || 0), 0);
-                const totalCustPaid = Math.max(totalCustPaidFromInvoices, totalCustPaidFromLedger);
+                const standaloneLedgerPaid = custLedgerEntries
+                  .filter((l: any) => l.voucherType === "Cash Money Ledger" && (l.credit || 0) > 0)
+                  .reduce((s: number, l: any) => s + (l.credit || 0), 0);
+
+                const totalCustPaid = custInvoices.length > 0
+                  ? Math.max(totalCustPaidFromInvoices, standaloneLedgerPaid)
+                  : (selectedCustomer.outstanding && selectedCustomer.outstanding < 0 ? Math.abs(selectedCustomer.outstanding) : 0);
 
                 return (
                   <div className="space-y-4 pt-1">
@@ -1350,9 +1446,29 @@ export function CustomersPage() {
                           <span>Current Money Balance</span>
                           <Receipt className="size-4 text-rose-600" />
                         </div>
-                        <p className="text-2xl font-black text-rose-600 num tracking-tight">
-                          {inr(selectedCustomer.outstanding || 0)}
-                        </p>
+                        {(() => {
+                          const invoicesDue = custInvoices.reduce((sum: number, inv: any) => {
+                            const currentPaid = (inv.cashAmount || 0) + (inv.onlineAmount || 0);
+                            const rawDue = inv.balanceDue !== undefined ? inv.balanceDue : Math.max(0, (inv.total || 0) - currentPaid);
+                            return sum + rawDue;
+                          }, 0);
+
+                          const moneyLedgerEntries = custLedgerEntries.filter(
+                            (l: any) => l.voucherType === "Cash Money Ledger" || (l.particulars && l.particulars.toLowerCase().includes("money"))
+                          );
+
+                          const effectiveMoneyBal = custInvoices.length > 0
+                            ? Math.max(0, invoicesDue)
+                            : moneyLedgerEntries.length > 0
+                            ? Math.max(0, moneyLedgerEntries.reduce((s: number, l: any) => s + Number(l.debit || 0) - Number(l.credit || 0), 0))
+                            : Math.max(0, selectedCustomer.outstanding || 0);
+
+                          return (
+                            <p className="text-2xl font-black text-rose-600 num tracking-tight">
+                              {inr(effectiveMoneyBal)}
+                            </p>
+                          );
+                        })()}
                         <div className="flex items-center gap-1">
                           <Badge variant="outline" className="text-[10px] font-bold bg-amber-100/70 text-amber-900 border-amber-300 px-2 py-0">
                             Money Due (Retailer)
@@ -1365,7 +1481,9 @@ export function CustomersPage() {
                         const custGoldEntries = custLedgerEntries.filter(
                           (l: any) => l.voucherType === "Gold Metal Ledger" || (l.particulars && l.particulars.toLowerCase().includes("gold"))
                         );
-                        const effectiveGoldBal = custGoldEntries.length > 0 ? (selectedCustomer.goldBalance || 0) : 0;
+                        const effectiveGoldBal = custGoldEntries.length > 0
+                          ? custGoldEntries.reduce((s: number, l: any) => s + Number(l.debit || 0) - Number(l.credit || 0), 0)
+                          : (selectedCustomer.goldBalance || 0);
 
                         return (
                           <div className="p-4 rounded-2xl border border-amber-300/80 bg-gradient-to-br from-amber-100/60 via-card to-background space-y-1.5 shadow-2xs">
@@ -1415,9 +1533,9 @@ export function CustomersPage() {
                           </Button>
                         </div>
 
-                        <div className="rounded-2xl border border-amber-200/80 bg-card overflow-hidden text-xs shadow-xs">
+                        <div className="rounded-2xl border border-amber-200/80 bg-card overflow-hidden text-xs shadow-xs max-h-[380px] overflow-y-auto scroll-smooth">
                           <Table>
-                            <TableHeader className="bg-amber-500/5 text-[11px] font-extrabold text-muted-foreground uppercase">
+                            <TableHeader className="bg-amber-50 dark:bg-amber-950 sticky top-0 z-10 text-[11px] font-extrabold text-muted-foreground uppercase shadow-2xs">
                               <TableRow>
                                 <TableHead className="w-28 font-extrabold">INVOICE #</TableHead>
                                 <TableHead className="font-extrabold">DATE</TableHead>
@@ -1441,8 +1559,11 @@ export function CustomersPage() {
                                 custInvoices.map((inv: any) => {
                                   const billNo = inv.no || inv.billNo || "INV-0001";
                                   const totalAmt = inv.total || inv.subtotal || 0;
-                                  const paidAmt = (inv.cashAmount || 0) + (inv.onlineAmount || 0);
-                                  const dueAmt = inv.balanceDue || Math.max(0, totalAmt - paidAmt);
+                                  const rawPaidAmt = (inv.cashAmount || 0) + (inv.onlineAmount || 0);
+                                  const rawDueAmt = inv.balanceDue !== undefined ? inv.balanceDue : Math.max(0, totalAmt - rawPaidAmt);
+
+                                  const dueAmt = Math.min(rawDueAmt, selectedCustomer.outstanding !== undefined ? selectedCustomer.outstanding : rawDueAmt);
+                                  const paidAmt = Math.max(rawPaidAmt, totalAmt - dueAmt);
 
                                   const itemsText = inv.items && inv.items.length > 0
                                     ? inv.items.map((i: any) => i.itemName || i.description || "Jewellery").join(", ")
@@ -1528,9 +1649,9 @@ export function CustomersPage() {
                           </Button>
                         </div>
 
-                        <div className="rounded-2xl border border-amber-200/80 bg-card overflow-hidden text-xs shadow-xs">
+                        <div className="rounded-2xl border border-amber-200/80 bg-card overflow-hidden text-xs shadow-xs max-h-[380px] overflow-y-auto scroll-smooth">
                           <Table>
-                            <TableHeader className="bg-amber-500/5 text-[11px] font-extrabold text-muted-foreground uppercase">
+                            <TableHeader className="bg-amber-50 dark:bg-amber-950 sticky top-0 z-10 text-[11px] font-extrabold text-muted-foreground uppercase shadow-2xs">
                               <TableRow>
                                 <TableHead className="w-24 font-extrabold">DATE</TableHead>
                                 <TableHead className="w-28 font-extrabold">VOUCHER #</TableHead>
@@ -1546,14 +1667,36 @@ export function CustomersPage() {
                                 const goldEntries = custLedgerEntries.filter(
                                   (l) => l.voucherType === "Gold Metal Ledger" || (l.particulars && l.particulars.toLowerCase().includes("gold"))
                                 );
-                                return goldEntries.length === 0 ? (
-                                  <TableRow>
-                                    <TableCell colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
-                                      No fine gold metal transactions recorded yet for {selectedCustomer.name}.
-                                    </TableCell>
-                                  </TableRow>
-                                ) : (
-                                  goldEntries.map((l: any, idx: number) => (
+                                if (goldEntries.length === 0) {
+                                  return (
+                                    <TableRow>
+                                      <TableCell colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
+                                        No fine gold metal transactions recorded yet for {selectedCustomer.name}.
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                }
+
+                                // Compute running balance in chronological order (oldest to newest)
+                                const chronological = [...goldEntries].sort((a, b) => {
+                                  const timeA = new Date(a.createdAt || a.date).getTime() || 0;
+                                  const timeB = new Date(b.createdAt || b.date).getTime() || 0;
+                                  return timeA - timeB;
+                                });
+
+                                let runningBal = 0;
+                                const balanceMap = new Map<string, number>();
+                                chronological.forEach((e) => {
+                                  runningBal += Number(e.debit || 0) - Number(e.credit || 0);
+                                  const key = String(e._id || e.vno || e.voucher);
+                                  balanceMap.set(key, runningBal);
+                                });
+
+                                return goldEntries.map((l: any, idx: number) => {
+                                  const key = String(l._id || l.vno || l.voucher);
+                                  const rowBal = balanceMap.has(key) ? balanceMap.get(key)! : Number(l.balance || 0);
+
+                                  return (
                                     <TableRow key={l._id || idx} className="hover:bg-amber-500/5">
                                       <TableCell className="font-mono text-xs text-muted-foreground">{l.date}</TableCell>
                                       <TableCell className="num font-bold text-amber-800">{l.vno || l.voucher || "GLD"}</TableCell>
@@ -1561,7 +1704,7 @@ export function CustomersPage() {
                                       <TableCell className="num text-right font-black text-emerald-600">{l.credit ? `${Number(l.credit).toFixed(3)}g` : "—"}</TableCell>
                                       <TableCell className="num text-right font-black text-rose-600">{l.debit ? `${Number(l.debit).toFixed(3)}g` : "—"}</TableCell>
                                       <TableCell className="num text-right font-black text-amber-900 dark:text-amber-200">
-                                        {Number(l.balance || 0).toFixed(3)}g
+                                        {rowBal.toFixed(3)}g
                                       </TableCell>
                                       <TableCell className="text-right">
                                         <Button
@@ -1575,8 +1718,8 @@ export function CustomersPage() {
                                         </Button>
                                       </TableCell>
                                     </TableRow>
-                                  ))
-                                );
+                                  );
+                                });
                               })()}
                             </TableBody>
                           </Table>
@@ -1599,9 +1742,9 @@ export function CustomersPage() {
                           </Button>
                         </div>
 
-                        <div className="rounded-2xl border border-emerald-200/80 bg-card overflow-hidden text-xs shadow-xs">
+                        <div className="rounded-2xl border border-emerald-200/80 bg-card overflow-hidden text-xs shadow-xs max-h-[380px] overflow-y-auto scroll-smooth">
                           <Table>
-                            <TableHeader className="bg-emerald-500/5 text-[11px] font-extrabold text-muted-foreground uppercase">
+                            <TableHeader className="bg-emerald-50 dark:bg-emerald-950 sticky top-0 z-10 text-[11px] font-extrabold text-muted-foreground uppercase shadow-2xs">
                               <TableRow>
                                 <TableHead className="w-24 font-extrabold">DATE</TableHead>
                                 <TableHead className="w-28 font-extrabold">VOUCHER #</TableHead>
@@ -1613,35 +1756,61 @@ export function CustomersPage() {
                               </TableRow>
                             </TableHeader>
                             <TableBody>
-                              {custLedgerEntries.length === 0 ? (
-                                <TableRow>
-                                  <TableCell colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
-                                    No cash/bank ledger entries recorded yet for {selectedCustomer.name}.
-                                  </TableCell>
-                                </TableRow>
-                              ) : (
-                                custLedgerEntries.map((l: any, idx: number) => (
-                                  <TableRow key={l._id || idx} className="hover:bg-emerald-500/5">
-                                    <TableCell className="font-mono text-xs text-muted-foreground">{l.date}</TableCell>
-                                    <TableCell className="num font-bold text-emerald-800">{l.vno || l.voucher || "CSH"}</TableCell>
-                                    <TableCell className="font-semibold text-foreground text-xs">{l.particulars}</TableCell>
-                                    <TableCell className="num text-right font-black text-emerald-600">{l.credit ? inr(l.credit) : "—"}</TableCell>
-                                    <TableCell className="num text-right font-black text-rose-600">{l.debit ? inr(l.debit) : "—"}</TableCell>
-                                    <TableCell className="num text-right font-black text-foreground">{inr(l.balance || 0)}</TableCell>
-                                    <TableCell className="text-right">
-                                      <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        className="size-7 text-destructive hover:bg-destructive/10 rounded-lg"
-                                        onClick={() => handleDeleteMoneyLedgerEntry(l)}
-                                        title="Delete Money Entry"
-                                      >
-                                        <Trash2 className="size-3.5" />
-                                      </Button>
-                                    </TableCell>
-                                  </TableRow>
-                                ))
-                              )}
+                              {(() => {
+                                const moneyEntries = custLedgerEntries.filter(
+                                  (l) => l.voucherType !== "Gold Metal Ledger" && !(l.particulars && l.particulars.toLowerCase().includes("fine gold"))
+                                );
+                                if (moneyEntries.length === 0) {
+                                  return (
+                                    <TableRow>
+                                      <TableCell colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
+                                        No cash/bank ledger entries recorded yet for {selectedCustomer.name}.
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                }
+
+                                const chronological = [...moneyEntries].sort((a, b) => {
+                                  const timeA = new Date(a.createdAt || a.date).getTime() || 0;
+                                  const timeB = new Date(b.createdAt || b.date).getTime() || 0;
+                                  return timeA - timeB;
+                                });
+
+                                let runningBal = 0;
+                                const balanceMap = new Map<string, number>();
+                                chronological.forEach((e) => {
+                                  runningBal += Number(e.debit || 0) - Number(e.credit || 0);
+                                  const key = String(e._id || e.vno || e.voucher);
+                                  balanceMap.set(key, runningBal);
+                                });
+
+                                return moneyEntries.map((l: any, idx: number) => {
+                                  const key = String(l._id || l.vno || l.voucher);
+                                  const rowBal = balanceMap.has(key) ? balanceMap.get(key)! : Number(l.balance || 0);
+
+                                  return (
+                                    <TableRow key={l._id || idx} className="hover:bg-emerald-500/5">
+                                      <TableCell className="font-mono text-xs text-muted-foreground">{l.date}</TableCell>
+                                      <TableCell className="num font-bold text-emerald-800">{l.vno || l.voucher || "CSH"}</TableCell>
+                                      <TableCell className="font-semibold text-foreground text-xs">{l.particulars}</TableCell>
+                                      <TableCell className="num text-right font-black text-emerald-600">{l.credit ? inr(l.credit) : "—"}</TableCell>
+                                      <TableCell className="num text-right font-black text-rose-600">{l.debit ? inr(l.debit) : "—"}</TableCell>
+                                      <TableCell className="num text-right font-black text-foreground">{inr(rowBal)}</TableCell>
+                                      <TableCell className="text-right">
+                                        <Button
+                                          size="icon"
+                                          variant="ghost"
+                                          className="size-7 text-destructive hover:bg-destructive/10 rounded-lg"
+                                          onClick={() => handleDeleteMoneyLedgerEntry(l)}
+                                          title="Delete Money Entry"
+                                        >
+                                          <Trash2 className="size-3.5" />
+                                        </Button>
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                });
+                              })()}
                             </TableBody>
                           </Table>
                         </div>
@@ -2165,7 +2334,7 @@ export function CustomersPage() {
       {/* --- PAYMENT REMINDER MODAL DIALOG --- */}
       {selectedCustomer && (
         <Dialog open={isReminderOpen} onOpenChange={setIsReminderOpen}>
-          <DialogContent className="sm:max-w-md border-amber-300/80 shadow-2xl rounded-2xl">
+          <DialogContent className="sm:max-w-xl border-amber-300/80 shadow-2xl rounded-2xl">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-amber-900 dark:text-amber-200">
                 <Bell className="size-5 text-amber-600 animate-pulse" />
@@ -2177,9 +2346,9 @@ export function CustomersPage() {
             </DialogHeader>
 
             <div className="space-y-3.5 py-3 text-xs">
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex justify-between items-center font-bold">
-                <span className="text-amber-900 dark:text-amber-200">Current Outstanding Balance:</span>
-                <span className="num text-base font-black text-amber-900 dark:text-amber-100">{inr(selectedCustomer.outstanding || 0)}</span>
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex justify-between items-center font-bold">
+                <span className="text-amber-900 dark:text-amber-200 text-xs">Current Outstanding Balance:</span>
+                <span className="num text-lg font-black text-amber-900 dark:text-amber-100">{inr(selectedCustomer.outstanding || 0)}</span>
               </div>
 
               <div className="grid gap-1.5">
@@ -2200,7 +2369,7 @@ export function CustomersPage() {
                   rows={5}
                   value={reminderMessage}
                   onChange={(e) => setReminderMessage(e.target.value)}
-                  className="bg-background text-xs rounded-xl p-3 border border-input font-medium focus:ring-1 focus:ring-amber-500 leading-relaxed"
+                  className="bg-background text-xs rounded-xl p-3 border border-input font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/50 leading-relaxed resize-none custom-scrollbar"
                 />
               </div>
 
@@ -2210,68 +2379,70 @@ export function CustomersPage() {
               </div>
             </div>
 
-            <DialogFooter className="flex-col sm:flex-row gap-2 border-t border-border pt-3">
-              <Button type="button" variant="outline" size="sm" onClick={() => setIsReminderOpen(false)}>
+            <DialogFooter className="flex flex-col sm:flex-row items-center justify-between gap-2.5 border-t border-border pt-3.5 mt-1">
+              <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto shrink-0" onClick={() => setIsReminderOpen(false)}>
                 Cancel
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="gap-1.5 font-bold"
-                onClick={handleSendLogReminderOnly}
-              >
-                <Bell className="size-3.5 text-amber-600" /> Log Reminder Only
-              </Button>
-              {getWhatsAppUrls().webUrl ? (
-                <div className="flex items-center gap-1.5">
-                  <a
-                    href={getWhatsAppUrls().webUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() => {
-                      createNotificationApi({
-                        title: "Payment Reminder Sent",
-                        message: `Payment reminder of ${inr(selectedCustomer?.outstanding || 0)} sent to ${selectedCustomer?.name} via WhatsApp Web.`,
-                        type: "Reminder",
-                        date: "Just now",
-                      });
-                      toast.success(`WhatsApp Web chat opened for ${selectedCustomer?.name}!`);
-                      setIsReminderOpen(false);
-                    }}
-                    className="inline-flex items-center justify-center h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 shadow-xs"
-                  >
-                    <MessageSquare className="size-3.5" /> Direct WhatsApp Web
-                  </a>
-                  <a
-                    href={getWhatsAppUrls().appUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() => {
-                      createNotificationApi({
-                        title: "Payment Reminder Sent",
-                        message: `Payment reminder of ${inr(selectedCustomer?.outstanding || 0)} sent to ${selectedCustomer?.name} via WhatsApp App.`,
-                        type: "Reminder",
-                        date: "Just now",
-                      });
-                      toast.success(`WhatsApp App opened for ${selectedCustomer?.name}!`);
-                      setIsReminderOpen(false);
-                    }}
-                    className="inline-flex items-center justify-center h-8 px-2.5 rounded-lg bg-emerald-700/20 hover:bg-emerald-700/30 text-emerald-800 dark:text-emerald-200 border border-emerald-500/40 font-semibold text-[11px]"
-                  >
-                    Mobile App
-                  </a>
-                </div>
-              ) : (
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto justify-end">
                 <Button
                   type="button"
                   size="sm"
-                  className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs"
-                  onClick={() => handleSendWhatsAppReminder(false)}
+                  variant="secondary"
+                  className="gap-1.5 font-semibold text-xs whitespace-nowrap shrink-0"
+                  onClick={handleSendLogReminderOnly}
                 >
-                  <MessageSquare className="size-3.5" /> Send via WhatsApp
+                  <Bell className="size-3.5 text-amber-600 shrink-0" /> Log Reminder Only
                 </Button>
-              )}
+                {getWhatsAppUrls().webUrl ? (
+                  <>
+                    <a
+                      href={getWhatsAppUrls().webUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => {
+                        createNotificationApi({
+                          title: "Payment Reminder Sent",
+                          message: `Payment reminder of ${inr(selectedCustomer?.outstanding || 0)} sent to ${selectedCustomer?.name} via WhatsApp Web.`,
+                          type: "Reminder",
+                          date: "Just now",
+                        });
+                        toast.success(`WhatsApp Web chat opened for ${selectedCustomer?.name}!`);
+                        setIsReminderOpen(false);
+                      }}
+                      className="inline-flex items-center justify-center h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs gap-1.5 shadow-xs whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <MessageSquare className="size-3.5 shrink-0" /> Direct WhatsApp Web
+                    </a>
+                    <a
+                      href={getWhatsAppUrls().appUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => {
+                        createNotificationApi({
+                          title: "Payment Reminder Sent",
+                          message: `Payment reminder of ${inr(selectedCustomer?.outstanding || 0)} sent to ${selectedCustomer?.name} via WhatsApp App.`,
+                          type: "Reminder",
+                          date: "Just now",
+                        });
+                        toast.success(`WhatsApp App opened for ${selectedCustomer?.name}!`);
+                        setIsReminderOpen(false);
+                      }}
+                      className="inline-flex items-center justify-center h-9 px-3 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 active:bg-emerald-500/30 text-emerald-800 dark:text-emerald-200 border border-emerald-500/40 font-semibold text-xs whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <Smartphone className="size-3.5 shrink-0" /> Mobile App
+                    </a>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs whitespace-nowrap shrink-0"
+                    onClick={() => handleSendWhatsAppReminder(false)}
+                  >
+                    <MessageSquare className="size-3.5 shrink-0" /> Send via WhatsApp
+                  </Button>
+                )}
+              </div>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -2394,7 +2565,17 @@ export function CustomersPage() {
                     <span className="text-xs text-muted-foreground">B2B Account Khatta</span>
                   </div>
                   <span className="num text-xl font-black text-amber-900 dark:text-amber-100">
-                    {(selectedCustomer.goldBalance || 0).toFixed(3)} gms
+                    {(() => {
+                      const modalGoldEntries = ledgerList.filter(
+                        (l) =>
+                          (l.party || l.account || "").toLowerCase().trim() === (selectedCustomer?.name || "").toLowerCase().trim() &&
+                          (l.voucherType === "Gold Metal Ledger" || (l.particulars && l.particulars.toLowerCase().includes("gold")))
+                      );
+                      const currentGoldDisplay = modalGoldEntries.length > 0
+                        ? modalGoldEntries.reduce((s, l) => s + Number(l.debit || 0) - Number(l.credit || 0), 0)
+                        : (selectedCustomer?.goldBalance || 0);
+                      return currentGoldDisplay.toFixed(3);
+                    })()} gms
                   </span>
                 </div>
 
