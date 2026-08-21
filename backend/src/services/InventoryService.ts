@@ -1,0 +1,486 @@
+import mongoose from "mongoose";
+import InventoryLot, { IInventoryLot } from "../models/InventoryLot";
+import StockMovement, { MovementType, IStockMovement } from "../models/StockMovement";
+import StockAdjustment from "../models/StockAdjustment";
+import StockTransfer from "../models/StockTransfer";
+import InventoryAuditLog from "../models/InventoryAuditLog";
+
+export interface StockChangeParams {
+  tenantId?: string;
+  productId: string; // Lot number or Mongo ID
+  movementType: MovementType;
+  referenceType?: string;
+  referenceId?: string;
+  date?: Date;
+  quantity: number;
+  grossWeight?: number;
+  netWeight?: number;
+  stoneWeight?: number;
+  rate?: number;
+  unitCost?: number;
+  totalValue?: number;
+  locationId?: string;
+  locationName?: string;
+  batchId?: string;
+  userId?: string;
+  userName?: string;
+  remarks?: string;
+  allowNegativeStock?: boolean;
+}
+
+export class InventoryService {
+  /**
+   * Main Accounting Engine Method: Record a Stock Movement
+   * Every stock change MUST create a StockMovement document.
+   */
+  public static async recordMovement(params: StockChangeParams): Promise<IStockMovement> {
+    const tenantId = params.tenantId || "default-tenant";
+    const qty = Math.max(0, params.quantity || 0);
+    const grossWt = Math.max(0, params.grossWeight || 0);
+    const netWt = Math.max(0, params.netWeight || 0);
+    const stoneWt = Math.max(0, params.stoneWeight || 0);
+    const date = params.date || new Date();
+
+    // Find target InventoryLot
+    let item: IInventoryLot | null = null;
+    if (params.productId.match(/^[0-9a-fA-F]{24}$/)) {
+      item = await InventoryLot.findById(params.productId);
+    }
+    if (!item) {
+      item = await InventoryLot.findOne({
+        $or: [{ _id: params.productId }, { lot: params.productId }, { sku: params.productId }, { barcode: params.productId }],
+      });
+    }
+
+    if (!item) {
+      throw new Error(`Inventory item '${params.productId}' not found.`);
+    }
+
+    const isInbound = [
+      "OPENING",
+      "PURCHASE",
+      "SALE_RETURN",
+      "STOCK_IN",
+      "ADJUSTMENT_IN",
+      "TRANSFER_IN",
+      "FOUND",
+      "PRODUCTION_IN",
+    ].includes(params.movementType);
+
+    const isOutbound = [
+      "SALE",
+      "PURCHASE_RETURN",
+      "STOCK_OUT",
+      "ADJUSTMENT_OUT",
+      "TRANSFER_OUT",
+      "DAMAGE",
+      "LOST",
+      "CONSUMPTION",
+      "PRODUCTION_OUT",
+    ].includes(params.movementType);
+
+    const quantityIn = isInbound ? qty : 0;
+    const quantityOut = isOutbound ? qty : 0;
+    const grossWeightIn = isInbound ? grossWt : 0;
+    const grossWeightOut = isOutbound ? grossWt : 0;
+    const netWeightIn = isInbound ? netWt : 0;
+    const netWeightOut = isOutbound ? netWt : 0;
+    const stoneWeightIn = isInbound ? stoneWt : 0;
+    const stoneWeightOut = isOutbound ? stoneWt : 0;
+
+    // Check stock availability for outbound movements if negative stock is disabled
+    if (isOutbound && !params.allowNegativeStock) {
+      const currentAvailable = item.pieces || 0;
+      if (qty > currentAvailable) {
+        throw new Error(`Insufficient stock available for '${item.itemName || item.lot}'. Requested: ${qty}, Available: ${currentAvailable}.`);
+      }
+    }
+
+    const unitCost = params.unitCost || item.ratePerGram || 0;
+    const totalVal = params.totalValue || (unitCost > 0 ? unitCost * (netWt || qty) : 0);
+
+    const movementId = `MV-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    const movement = await StockMovement.create({
+      movementId,
+      tenantId,
+      productId: String(item._id),
+      productName: item.itemName || item.lot,
+      sku: item.sku || item.lot,
+      barcode: item.barcode || item.lot,
+      movementType: params.movementType,
+      referenceType: params.referenceType || "MANUAL",
+      referenceId: params.referenceId || "",
+      date,
+      quantityIn,
+      quantityOut,
+      grossWeightIn,
+      grossWeightOut,
+      netWeightIn,
+      netWeightOut,
+      stoneWeightIn,
+      stoneWeightOut,
+      rate: params.rate || item.ratePerGram || 0,
+      unitCost,
+      totalValue: totalVal,
+      locationId: params.locationId || item.locationId || "MAIN_VAULT",
+      locationName: params.locationName || item.warehouse || "Main HQ Vault",
+      batchId: params.batchId || item.batchNumber || "",
+      userId: params.userId || "SYSTEM",
+      userName: params.userName || "Admin",
+      remarks: params.remarks || "",
+    });
+
+    // Update Product Stock Summaries atomically
+    if (isInbound) {
+      item.pieces = (item.pieces || 0) + quantityIn;
+      item.currentGrossWeight = (item.currentGrossWeight || 0) + grossWeightIn;
+      item.currentNetWeight = (item.currentNetWeight || 0) + netWeightIn;
+      item.weight = item.currentNetWeight;
+      item.grossWeight = item.currentGrossWeight;
+      item.currentStockValue = (item.currentStockValue || 0) + totalVal;
+      if (params.movementType === "PURCHASE") {
+        item.lastPurchaseDate = date;
+      }
+    } else if (isOutbound) {
+      item.pieces = Math.max(0, (item.pieces || 0) - quantityOut);
+      item.currentGrossWeight = Math.max(0, (item.currentGrossWeight || 0) - grossWeightOut);
+      item.currentNetWeight = Math.max(0, (item.currentNetWeight || 0) - netWeightOut);
+      item.weight = item.currentNetWeight;
+      item.grossWeight = item.currentGrossWeight;
+      item.currentStockValue = Math.max(0, (item.currentStockValue || 0) - totalVal);
+      if (params.movementType === "SALE") {
+        item.lastSaleDate = date;
+      }
+    }
+
+    item.availableQuantity = Math.max(0, item.pieces - (item.reservedQuantity || 0));
+    item.status = item.pieces <= 0 ? "Out of Stock" : item.pieces <= item.reorderLevel ? "Low Stock" : "In Stock";
+    await item.save();
+
+    // Log Audit Trail
+    await InventoryAuditLog.create({
+      tenantId,
+      user: params.userName || "Admin",
+      action: isInbound ? "Stock In" : "Stock Out",
+      productId: String(item._id),
+      productName: item.itemName || item.lot,
+      sku: item.sku || item.lot,
+      previousValue: `Qty: ${item.pieces - (isInbound ? quantityIn : -quantityOut)}`,
+      newValue: `Qty: ${item.pieces}`,
+      quantityDiff: isInbound ? quantityIn : -quantityOut,
+      weightDiff: isInbound ? netWeightIn : -netWeightOut,
+      reference: `${params.movementType} (${params.referenceId || "Direct"})`,
+      date,
+    });
+
+    return movement;
+  }
+
+  /**
+   * Helper: Add Stock (Purchase, Stock In, Sales Return, Found, etc.)
+   */
+  public static async addStock(params: StockChangeParams): Promise<IStockMovement> {
+    return this.recordMovement(params);
+  }
+
+  /**
+   * Helper: Remove Stock (Sale, Purchase Return, Stock Out, Damage, etc.)
+   */
+  public static async removeStock(params: StockChangeParams): Promise<IStockMovement> {
+    return this.recordMovement(params);
+  }
+
+  /**
+   * Helper: Record Stock Adjustment
+   */
+  public static async adjustStock(params: {
+    tenantId?: string;
+    productId: string;
+    locationId?: string;
+    locationName?: string;
+    physicalQuantity: number;
+    physicalGrossWeight?: number;
+    physicalNetWeight?: number;
+    reason: "Physical Count Correction" | "Damage" | "Missing Stock" | "Found Stock" | "Data Correction" | "Opening Correction" | "Other";
+    remarks?: string;
+    userId?: string;
+    userName?: string;
+  }): Promise<{ adjustment: any; movement: IStockMovement }> {
+    let item: IInventoryLot | null = null;
+    if (params.productId.match(/^[0-9a-fA-F]{24}$/)) {
+      item = await InventoryLot.findById(params.productId);
+    }
+    if (!item) {
+      item = await InventoryLot.findOne({ lot: params.productId });
+    }
+    if (!item) throw new Error(`Product '${params.productId}' not found.`);
+
+    const sysQty = item.pieces || 0;
+    const sysGrossWt = item.currentGrossWeight || item.grossWeight || 0;
+    const sysNetWt = item.currentNetWeight || item.weight || 0;
+
+    const qtyDiff = params.physicalQuantity - sysQty;
+    const physGrossWt = params.physicalGrossWeight ?? (sysQty > 0 ? (sysGrossWt / sysQty) * params.physicalQuantity : 0);
+    const physNetWt = params.physicalNetWeight ?? (sysQty > 0 ? (sysNetWt / sysQty) * params.physicalQuantity : 0);
+
+    const grossWtDiff = physGrossWt - sysGrossWt;
+    const netWtDiff = physNetWt - sysNetWt;
+
+    const isIncrease = qtyDiff >= 0;
+    const movementType: MovementType = isIncrease ? "ADJUSTMENT_IN" : "ADJUSTMENT_OUT";
+
+    const adjNumber = `ADJ-${Date.now()}`;
+    const adjustment = await StockAdjustment.create({
+      adjustmentNumber: adjNumber,
+      tenantId: params.tenantId || "default-tenant",
+      productId: String(item._id),
+      productName: item.itemName || item.lot,
+      sku: item.sku || item.lot,
+      barcode: item.barcode || item.lot,
+      locationId: params.locationId || item.locationId || "MAIN_VAULT",
+      locationName: params.locationName || item.warehouse || "Main HQ Vault",
+      adjustmentType: isIncrease ? "INCREASE" : "DECREASE",
+      systemQuantity: sysQty,
+      physicalQuantity: params.physicalQuantity,
+      quantityDiff: qtyDiff,
+      systemGrossWeight: sysGrossWt,
+      physicalGrossWeight: physGrossWt,
+      grossWeightDiff: grossWtDiff,
+      systemNetWeight: sysNetWt,
+      physicalNetWeight: physNetWt,
+      netWeightDiff: netWtDiff,
+      unitCost: item.ratePerGram || 0,
+      totalValueDiff: (item.ratePerGram || 0) * Math.abs(netWtDiff),
+      reason: params.reason,
+      remarks: params.remarks || "",
+      createdBy: params.userName || "Admin",
+      status: "CONFIRMED",
+    });
+
+    const movement = await this.recordMovement({
+      tenantId: params.tenantId,
+      productId: String(item._id),
+      movementType,
+      referenceType: "ADJUSTMENT",
+      referenceId: adjNumber,
+      quantity: Math.abs(qtyDiff),
+      grossWeight: Math.abs(grossWtDiff),
+      netWeight: Math.abs(netWtDiff),
+      rate: item.ratePerGram || 0,
+      locationId: params.locationId,
+      locationName: params.locationName,
+      userId: params.userId,
+      userName: params.userName,
+      remarks: `Adjustment: ${params.reason}. ${params.remarks || ""}`,
+      allowNegativeStock: true,
+    });
+
+    return { adjustment, movement };
+  }
+
+  /**
+   * Helper: Inter-Location Transfer (SENT & RECEIVED)
+   */
+  public static async transferStock(params: {
+    tenantId?: string;
+    fromLocationId: string;
+    fromLocationName: string;
+    toLocationId: string;
+    toLocationName: string;
+    productId: string;
+    quantity: number;
+    grossWeight?: number;
+    netWeight?: number;
+    remarks?: string;
+    userName?: string;
+  }): Promise<{ transfer: any; transferOutMovement: IStockMovement }> {
+    let item: IInventoryLot | null = null;
+    if (params.productId.match(/^[0-9a-fA-F]{24}$/)) {
+      item = await InventoryLot.findById(params.productId);
+    }
+    if (!item) {
+      item = await InventoryLot.findOne({ lot: params.productId });
+    }
+    if (!item) throw new Error(`Product '${params.productId}' not found.`);
+
+    const transferNum = `TRF-${Date.now()}`;
+    const transfer = await StockTransfer.create({
+      transferNumber: transferNum,
+      tenantId: params.tenantId || "default-tenant",
+      fromLocationId: params.fromLocationId,
+      fromLocationName: params.fromLocationName,
+      toLocationId: params.toLocationId,
+      toLocationName: params.toLocationName,
+      items: [
+        {
+          productId: String(item._id),
+          productName: item.itemName || item.lot,
+          sku: item.sku || item.lot,
+          barcode: item.barcode || item.lot,
+          quantity: params.quantity,
+          grossWeight: params.grossWeight || 0,
+          netWeight: params.netWeight || 0,
+          unitCost: item.ratePerGram || 0,
+          totalValue: (item.ratePerGram || 0) * (params.netWeight || params.quantity),
+        },
+      ],
+      totalQuantity: params.quantity,
+      totalGrossWeight: params.grossWeight || 0,
+      totalNetWeight: params.netWeight || 0,
+      totalValue: (item.ratePerGram || 0) * (params.netWeight || params.quantity),
+      status: "SENT",
+      createdBy: params.userName || "Admin",
+      remarks: params.remarks || "",
+    });
+
+    // Record TRANSFER_OUT from source location
+    const transferOutMovement = await this.recordMovement({
+      tenantId: params.tenantId,
+      productId: String(item._id),
+      movementType: "TRANSFER_OUT",
+      referenceType: "TRANSFER",
+      referenceId: transferNum,
+      quantity: params.quantity,
+      grossWeight: params.grossWeight || 0,
+      netWeight: params.netWeight || 0,
+      locationId: params.fromLocationId,
+      locationName: params.fromLocationName,
+      userName: params.userName,
+      remarks: `Transferred to ${params.toLocationName}`,
+    });
+
+    return { transfer, transferOutMovement };
+  }
+
+  /**
+   * Receive Inter-Location Transfer
+   */
+  public static async receiveTransfer(transferId: string, userName?: string): Promise<IStockMovement> {
+    const transfer = await StockTransfer.findOne({
+      $or: [{ _id: transferId }, { transferNumber: transferId }],
+    });
+    if (!transfer) throw new Error("Stock Transfer record not found.");
+    if (transfer.status === "RECEIVED") throw new Error("Transfer has already been received.");
+
+    transfer.status = "RECEIVED";
+    transfer.approvedBy = userName || "Admin";
+    await transfer.save();
+
+    const itemObj = transfer.items[0];
+    const transferInMovement = await this.recordMovement({
+      tenantId: transfer.tenantId,
+      productId: itemObj.productId,
+      movementType: "TRANSFER_IN",
+      referenceType: "TRANSFER",
+      referenceId: transfer.transferNumber,
+      quantity: itemObj.quantity,
+      grossWeight: itemObj.grossWeight,
+      netWeight: itemObj.netWeight,
+      locationId: transfer.toLocationId,
+      locationName: transfer.toLocationName,
+      userName: userName || "Admin",
+      remarks: `Received from ${transfer.fromLocationName}`,
+    });
+
+    return transferInMovement;
+  }
+
+  /**
+   * Reverse / Cancel Movement (Cancellation Accounting Logic)
+   */
+  public static async reverseMovement(referenceType: string, referenceId: string, remarks?: string): Promise<IStockMovement[]> {
+    const movements = await StockMovement.find({ referenceType, referenceId });
+    const reversals: IStockMovement[] = [];
+
+    for (const mov of movements) {
+      let reverseType: MovementType;
+
+      if (mov.movementType === "PURCHASE") reverseType = "PURCHASE_RETURN";
+      else if (mov.movementType === "SALE") reverseType = "SALE_RETURN";
+      else if (mov.movementType === "PURCHASE_RETURN") reverseType = "PURCHASE";
+      else if (mov.movementType === "SALE_RETURN") reverseType = "SALE";
+      else if (mov.movementType === "STOCK_IN") reverseType = "STOCK_OUT";
+      else if (mov.movementType === "STOCK_OUT") reverseType = "STOCK_IN";
+      else if (mov.movementType === "ADJUSTMENT_IN") reverseType = "ADJUSTMENT_OUT";
+      else if (mov.movementType === "ADJUSTMENT_OUT") reverseType = "ADJUSTMENT_IN";
+      else if (mov.movementType === "TRANSFER_IN") reverseType = "TRANSFER_OUT";
+      else if (mov.movementType === "TRANSFER_OUT") reverseType = "TRANSFER_IN";
+      else reverseType = "STOCK_IN";
+
+      const qty = mov.quantityIn || mov.quantityOut;
+      const grossWt = mov.grossWeightIn || mov.grossWeightOut;
+      const netWt = mov.netWeightIn || mov.netWeightOut;
+
+      const rev = await this.recordMovement({
+        tenantId: mov.tenantId,
+        productId: mov.productId,
+        movementType: reverseType,
+        referenceType: `CANCEL_${referenceType}`,
+        referenceId: mov.referenceId,
+        quantity: qty,
+        grossWeight: grossWt,
+        netWeight: netWt,
+        rate: mov.rate,
+        unitCost: mov.unitCost,
+        totalValue: mov.totalValue,
+        locationId: mov.locationId,
+        locationName: mov.locationName,
+        remarks: `Reversal of ${mov.movementId}. ${remarks || ""}`,
+        allowNegativeStock: true,
+      });
+
+      reversals.push(rev);
+    }
+
+    return reversals;
+  }
+
+  /**
+   * Recalculate Inventory Balances from StockMovement Ledger
+   */
+  public static async recalculateInventory(productId?: string, tenantId = "default-tenant"): Promise<{ processed: number }> {
+    const filter: any = { tenantId };
+    if (productId) {
+      filter.$or = [{ _id: productId }, { lot: productId }, { sku: productId }];
+    }
+
+    const items = await InventoryLot.find(filter);
+    let count = 0;
+
+    for (const item of items) {
+      const movements = await StockMovement.find({ tenantId, productId: String(item._id) }).sort({ date: 1, _id: 1 });
+
+      let currentQty = item.openingQuantity || 0;
+      let currentGrossWt = item.openingGrossWeight || 0;
+      let currentNetWt = item.openingNetWeight || 0;
+      let currentVal = item.openingValue || 0;
+
+      for (const m of movements) {
+        currentQty += (m.quantityIn || 0) - (m.quantityOut || 0);
+        currentGrossWt += (m.grossWeightIn || 0) - (m.grossWeightOut || 0);
+        currentNetWt += (m.netWeightIn || 0) - (m.netWeightOut || 0);
+        
+        if (m.movementType === "OPENING" || m.movementType === "PURCHASE" || m.movementType === "STOCK_IN" || m.movementType === "SALE_RETURN" || m.movementType === "ADJUSTMENT_IN") {
+          currentVal += m.totalValue || 0;
+        } else {
+          currentVal = Math.max(0, currentVal - (m.totalValue || 0));
+        }
+      }
+
+      item.pieces = Math.max(0, currentQty);
+      item.currentGrossWeight = Math.max(0, currentGrossWt);
+      item.currentNetWeight = Math.max(0, currentNetWt);
+      item.weight = item.currentNetWeight;
+      item.grossWeight = item.currentGrossWeight;
+      item.currentStockValue = Math.max(0, currentVal);
+      item.availableQuantity = Math.max(0, item.pieces - (item.reservedQuantity || 0));
+      item.status = item.pieces <= 0 ? "Out of Stock" : item.pieces <= item.reorderLevel ? "Low Stock" : "In Stock";
+
+      await item.save();
+      count++;
+    }
+
+    return { processed: count };
+  }
+}
