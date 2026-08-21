@@ -10,30 +10,32 @@ export function PageHeader({
   description,
   actions,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   description?: string;
   actions?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border/80 pb-5">
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3">
       <div>
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse shadow-xs" />
-          <p className="text-[11px] font-extrabold tracking-[0.2em] text-amber-700 dark:text-amber-400 uppercase">
-            {eyebrow}
-          </p>
-        </div>
-        <h1 className="mt-1 font-display text-2xl md:text-3xl leading-tight font-bold tracking-tight text-foreground flex items-center gap-2">
+        {eyebrow ? (
+          <div className="flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shadow-xs" />
+            <p className="text-[10px] font-black tracking-widest text-amber-700 dark:text-amber-400 uppercase">
+              {eyebrow}
+            </p>
+          </div>
+        ) : null}
+        <h1 className="font-sans text-xl md:text-2xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
           {title}
         </h1>
         {description ? (
-          <p className="mt-1 max-w-3xl text-xs md:text-sm text-muted-foreground leading-relaxed">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             {description}
           </p>
         ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
   );
 }
@@ -70,26 +72,26 @@ export function StatCard({
   }[tone];
 
   return (
-    <div className="panel relative overflow-hidden p-5 rounded-2xl border border-border/80 bg-gradient-to-br from-card via-card/95 to-amber-500/[0.02] shadow-xs backdrop-blur-xs transition-all duration-300 hover:shadow-xl hover:border-amber-500/40 hover:-translate-y-1.5 group cursor-pointer">
+    <div className="panel relative overflow-hidden p-3.5 md:p-4 rounded-xl border border-border/80 bg-gradient-to-br from-card via-card/95 to-amber-500/[0.02] shadow-xs backdrop-blur-xs transition-all duration-200 hover:shadow-md hover:border-amber-500/40 group cursor-pointer">
       <span className={cn("absolute inset-x-0 top-0 h-1 transition-all duration-300 group-hover:h-1.5", bar)} />
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] font-extrabold tracking-[0.14em] text-muted-foreground uppercase truncate">{label}</p>
+      <div className="flex items-center justify-between gap-1.5">
+        <p className="text-[10px] font-black tracking-wider text-muted-foreground uppercase truncate">{label}</p>
         {Icon ? (
-          <div className={cn("grid size-9 place-items-center rounded-xl text-xs shrink-0 transition-transform duration-300 group-hover:scale-110", iconBg)}>
-            <Icon className="size-4.5" />
+          <div className={cn("grid size-7.5 place-items-center rounded-lg text-xs shrink-0 transition-transform duration-200 group-hover:scale-105", iconBg)}>
+            <Icon className="size-3.5" />
           </div>
         ) : (
-          <Sparkles className="size-4 text-amber-500/60" />
+          <Sparkles className="size-3.5 text-amber-500/60" />
         )}
       </div>
-      <p className="num mt-3 font-display text-2xl md:text-3xl leading-none font-black text-foreground tracking-tight group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+      <p className="num mt-2 text-lg md:text-xl leading-none font-extrabold text-foreground tracking-tight group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
         {value}
       </p>
-      <div className="mt-3.5 flex items-center gap-2 text-xs text-muted-foreground font-medium">
+      <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground font-medium">
         {typeof delta === "number" ? (
           <span
             className={cn(
-              "num inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[11px] font-extrabold shadow-2xs",
+              "num inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[10px] font-extrabold shadow-2xs",
               delta >= 0
                 ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40"
                 : "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-400/40"
@@ -98,7 +100,7 @@ export function StatCard({
             {delta >= 0 ? "↑" : "↓"} {Math.abs(delta).toFixed(1)}%
           </span>
         ) : null}
-        {sub ? <span className="truncate text-[11px] text-muted-foreground/90 font-medium">{sub}</span> : null}
+        {sub ? <span className="truncate text-[10px] text-muted-foreground/90 font-medium">{sub}</span> : null}
       </div>
     </div>
   );
@@ -119,16 +121,16 @@ export function Panel({
 }) {
   return (
     <section className={cn("panel bg-card border border-border/80 shadow-xs rounded-xl overflow-hidden transition-all duration-200 hover:border-border/90", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5 bg-muted/20">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5 bg-muted/20">
         <div>
-          <h2 className="text-sm font-bold tracking-tight text-foreground flex items-center gap-2">
+          <h2 className="text-xs md:text-sm font-bold tracking-tight text-foreground flex items-center gap-1.5">
             {title}
           </h2>
-          {subtitle ? <p className="text-xs text-muted-foreground mt-0.5 leading-normal">{subtitle}</p> : null}
+          {subtitle ? <p className="text-[11px] text-muted-foreground mt-0.5 leading-normal">{subtitle}</p> : null}
         </div>
         {action}
       </div>
-      <div className="p-4 md:p-5">{children}</div>
+      <div className="p-3 md:p-4">{children}</div>
     </section>
   );
 }
@@ -178,6 +180,47 @@ export function StatusPill({ status }: { status: string }) {
   );
 }
 
+export function JamaNamiBadge({ type, value, unit = "g" }: { type: "jama" | "nami"; value: number | string; unit?: string }) {
+  const isJama = type === "jama";
+  return (
+    <span
+      className={cn(
+        "num inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border shadow-2xs whitespace-nowrap",
+        isJama ? "jama-badge" : "nami-badge"
+      )}
+    >
+      <span className="text-[10px] font-extrabold uppercase">{isJama ? "JAMA (CR)" : "NAMI (DR)"}</span>
+      <span>{typeof value === "number" ? (unit === "₹" ? `₹${value.toLocaleString("en-IN")}` : `${value.toFixed(2)} ${unit}`) : value}</span>
+    </span>
+  );
+}
+
+export function PurityBadge({ purity }: { purity: string | number }) {
+  const pStr = String(purity);
+  const color = pStr.includes("24") || pStr.includes("99")
+    ? "bg-amber-500 text-white border-amber-600"
+    : pStr.includes("22") || pStr.includes("916")
+    ? "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-300"
+    : pStr.includes("18") || pStr.includes("750")
+    ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-400"
+    : "bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-200";
+
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold border shadow-2xs font-mono", color)}>
+      ✨ {purity}
+    </span>
+  );
+}
+
+export function HUIDBadge({ code }: { code?: string }) {
+  if (!code) return <span className="text-[10px] text-muted-foreground italic">No HUID</span>;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 px-1.5 py-0.5 text-[10px] font-mono font-extrabold shadow-2xs">
+      🛡️ BIS HUID: {code}
+    </span>
+  );
+}
+
 export function StageFlow({ stages, current }: { stages: string[]; current: number }) {
   return (
     <ol className="flex flex-wrap items-center gap-1.5">
@@ -200,3 +243,4 @@ export function StageFlow({ stages, current }: { stages: string[]; current: numb
     </ol>
   );
 }
+

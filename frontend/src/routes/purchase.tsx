@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import {
   ShoppingCart,
@@ -111,9 +112,23 @@ export function PurchasePage() {
     if (jData) setJobworkList(jData);
   };
 
+  const location = useLocation();
+
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    const handleCustomOpen = (e: any) => {
+      if (e.detail === "new_po") setIsOpen(true);
+    };
+    window.addEventListener("open-app-form", handleCustomOpen);
+
+    if (location.search.includes("new=1")) {
+      setIsOpen(true);
+    }
+    return () => window.removeEventListener("open-app-form", handleCustomOpen);
+  }, [location.search]);
 
   // Calculations for New Pure Gold PO
   const wtVal = Number(pureGoldWeight) || 0;
@@ -362,10 +377,9 @@ export function PurchasePage() {
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       <PageHeader
-        eyebrow="Direct Gold Procurement"
-        title="Pure Fine Gold Purchases & Karigar Allocation"
-        description="Purchase 100% Pure Fine Gold 24K (999.9) directly from Bullion Refineries to give straight to Karigars for work."
+        title="Inward Purchase & Lot Management"
         actions={
+
           <Button
             size="sm"
             onClick={() => setIsOpen(true)}

@@ -132,14 +132,22 @@ export function LoginPage() {
       <div className="w-full max-w-md space-y-6 relative z-10">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <img src="/logo.png" className="h-20 w-auto mx-auto object-contain rounded-2xl shadow-md border border-amber-200" alt="Ankit Jewellers Logo" />
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 font-display">
-            Ankit Jewellers ERP Software
-          </h1>
+          <div className="grid size-16 mx-auto place-items-center rounded-2xl bg-gradient-to-br from-amber-400 via-amber-500 to-amber-600 text-white font-extrabold shadow-lg border border-amber-300/40 text-2xl">
+            ✨
+          </div>
+          <div className="flex items-center justify-center gap-2">
+            <h1 className="text-2xl font-black tracking-tight text-slate-900 font-display">
+              Jewellarify ERP Software
+            </h1>
+            <span className="rounded-md bg-amber-500 text-white text-[10px] font-extrabold px-2 py-0.5 shadow-2xs">
+              PRO
+            </span>
+          </div>
           <p className="text-xs text-amber-900/80 font-bold uppercase tracking-wider">
-            Manufacturer & Trader of Gold Jewellery · Indore
+            Ankit Jewellers · Govt. Approved BIS Wholesale Jewellery ERP
           </p>
         </div>
+
 
         {/* Login Box */}
         <div className="rounded-2xl border border-amber-200 bg-white p-6 shadow-xl shadow-amber-900/5 space-y-6">

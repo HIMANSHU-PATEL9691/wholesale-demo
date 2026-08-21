@@ -99,6 +99,10 @@ export function Dashboard() {
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [jobworks, setJobworks] = useState<any[]>([]);
 
+  const sessionStr = typeof window !== "undefined" ? localStorage.getItem("aurum_user") : null;
+  const user = sessionStr ? JSON.parse(sessionStr) : null;
+  const userName = user?.name || "Rakesh Mehta";
+
   const loadData = async () => {
     setLoading(true);
     const [c, po, inv, lot, kar, led, jw] = await Promise.all([
@@ -267,54 +271,62 @@ export function Dashboard() {
   })();
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-8 pb-12">
-      {/* Luxury Jewellery ERP Executive Hero Header */}
-      <div className="relative overflow-hidden rounded-3xl border border-amber-500/25 bg-gradient-to-r from-amber-500/10 via-amber-600/5 to-background p-6 md:p-8 shadow-lg backdrop-blur-md">
-        <div className="absolute top-0 right-0 -mt-8 -mr-8 size-48 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2.5">
-              <Badge variant="outline" className="text-amber-800 dark:text-amber-300 bg-amber-500/15 border-amber-500/35 text-[11px] font-extrabold px-3 py-0.5 rounded-full shadow-2xs tracking-wider uppercase">
-                👑 Arrian Jewellers ERP
-              </Badge>
-            </div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-foreground">
-              {greetingTime}, <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-600 via-amber-500 to-amber-700 dark:from-amber-400 dark:to-amber-200">Executive Admin</span>
+    <div className="mx-auto max-w-[1600px] space-y-4 pb-8">
+      {/* Executive Hero Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-card to-card p-3.5 md:p-4 shadow-2xs backdrop-blur-md">
+        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-foreground">
+              {greetingTime}, <span className="text-amber-600 dark:text-amber-400">{userName}</span>
             </h1>
-            <p className="text-xs md:text-sm text-muted-foreground font-medium">
-              Real-time wholesale sales, bullion purchases, vault stock, artisan jobworks & party ledgers.
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <Button asChild size="sm" className="bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white font-bold text-xs shadow-md rounded-xl px-4 py-2 transition-all hover:scale-105">
-              <Link to="/billing">
-                <Plus className="size-4 mr-1.5" /> Create Wholesale Bill
+          {/* Quick MMI Voucher Shortcut Ribbon */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button asChild size="sm" className="bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white font-extrabold text-xs shadow-xs rounded-lg px-3 py-1.5 transition-all hover:scale-[1.02] cursor-pointer">
+              <Link to="/billing" className="flex items-center gap-1.5">
+                <span className="mmi-shortcut-key">F1</span>
+                <span>POS Billing</span>
               </Link>
             </Button>
-            <Button asChild size="sm" variant="outline" className="font-bold text-xs rounded-xl border-amber-500/35 hover:bg-amber-500/10 transition-all hover:scale-105">
-              <Link to="/purchase">
-                <ShoppingCart className="size-4 mr-1.5 text-amber-600" /> Purchase Order
+            <Button asChild size="sm" variant="outline" className="font-extrabold text-xs rounded-lg border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-950 dark:text-amber-100 shadow-2xs cursor-pointer px-3 py-1.5">
+              <Link to="/inventory" className="flex items-center gap-1.5">
+                <span className="mmi-shortcut-key">F2</span>
+                <span>Stock Tagging</span>
               </Link>
             </Button>
-            <Button asChild size="sm" variant="ghost" className="font-semibold text-xs rounded-xl hover:bg-muted">
-              <Link to="/inventory">
-                <Boxes className="size-4 mr-1.5 text-purple-600" /> Vault Stock
+            <Button asChild size="sm" variant="outline" className="font-extrabold text-xs rounded-lg border-border/80 bg-background hover:bg-muted text-foreground shadow-2xs cursor-pointer px-3 py-1.5">
+              <Link to="/karigars" className="flex items-center gap-1.5">
+                <span className="mmi-shortcut-key">F3</span>
+                <span>Karigar Hub</span>
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="font-extrabold text-xs rounded-lg border-border/80 bg-background hover:bg-muted text-foreground shadow-2xs cursor-pointer px-3 py-1.5">
+              <Link to="/purchase" className="flex items-center gap-1.5">
+                <span className="mmi-shortcut-key">F4</span>
+                <span>Inward Purchase</span>
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="font-extrabold text-xs rounded-lg border-border/80 bg-background hover:bg-muted text-foreground shadow-2xs cursor-pointer px-3 py-1.5">
+              <Link to="/accounts" className="flex items-center gap-1.5">
+                <span className="mmi-shortcut-key">F5</span>
+                <span>Metal Passbook</span>
               </Link>
             </Button>
           </div>
         </div>
       </div>
 
+
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-32 gap-4 text-muted-foreground font-medium bg-card/60 backdrop-blur-md rounded-3xl border border-border/80 shadow-inner">
-          <Loader2 className="size-9 animate-spin text-amber-600" />
+        <div className="flex flex-col items-center justify-center py-24 gap-3 text-muted-foreground font-medium bg-card/60 backdrop-blur-md rounded-2xl border border-border/80 shadow-inner">
+          <Loader2 className="size-8 animate-spin text-amber-600" />
           <p className="text-xs font-bold uppercase tracking-widest text-amber-700 dark:text-amber-400">Loading live ERP database records...</p>
         </div>
       ) : (
         <>
           {/* Executive 18 Live Stat Cards Grid (3 Rows of 6 Columns) */}
-          <div className="grid gap-3.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+          <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
             {/* ROW 1 */}
             <Link to="/billing" className="block transition-all hover:scale-[1.01]">
               <StatCard

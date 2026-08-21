@@ -91,10 +91,9 @@ export function ReportsPage() {
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       <PageHeader
-        eyebrow="Reports & BI"
-        title="Live Business Intelligence & Trade Reports"
-        description="View real-time wholesale sales analytics, stock valuation ledgers, GST summaries, and party outstandings."
+        title="MIS Analytics & Tax Reports"
         actions={
+
           <div className="flex items-center gap-2">
             <Button
               size="sm"

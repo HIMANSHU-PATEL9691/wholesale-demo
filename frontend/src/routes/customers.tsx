@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import {
   Users,
   Plus,
@@ -33,6 +34,7 @@ import {
   Landmark,
   Clock,
   Smartphone,
+  Boxes,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -103,15 +105,29 @@ export function CustomersPage() {
       getInvoicesApi(),
       getLedgerEntriesApi(),
     ]);
-    if (custData && custData.length > 0) setCustomerList(custData);
-    if (invData && invData.length > 0) setInvoiceList(invData);
-    if (ledData && ledData.length > 0) setLedgerList(ledData);
+    setCustomerList(custData || []);
+    setInvoiceList(invData || []);
+    setLedgerList(ledData || []);
     setLoading(false);
   };
+
+  const location = useLocation();
 
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    const handleCustomOpen = (e: any) => {
+      if (e.detail === "new_customer") setIsAddOpen(true);
+    };
+    window.addEventListener("open-app-form", handleCustomOpen);
+
+    if (location.search.includes("new=1")) {
+      setIsAddOpen(true);
+    }
+    return () => window.removeEventListener("open-app-form", handleCustomOpen);
+  }, [location.search]);
 
   const handleDeleteCustomer = async (cust: any) => {
     if (!confirm(`Are you sure you want to delete customer "${cust.name}"?`)) return;
@@ -914,10 +930,9 @@ export function CustomersPage() {
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       <PageHeader
-        eyebrow="Customer Management Master"
-        title="Customer Accounts & Directory"
-        description="Manage customer firm profiles, contact details, outstanding balances, and step payment ledgers."
+        title="Customers & Ledger"
         actions={
+
           <Button
             onClick={() => setIsAddOpen(true)}
             size="sm"
@@ -1508,6 +1523,9 @@ export function CustomersPage() {
                         <TabsTrigger value="billing" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 data-[state=active]:bg-amber-600 data-[state=active]:text-white">
                           Wholesale Sales Bills <Badge className="ml-1 bg-amber-700 text-white font-mono text-[10px] px-1.5 py-0">{custInvoices.length}</Badge>
                         </TabsTrigger>
+                        <TabsTrigger value="items-taken" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
+                          Items Taken Ledger (Products & Weights)
+                        </TabsTrigger>
                         <TabsTrigger value="gold-ledger" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
                           Fine Gold Metal Ledger (Khatta)
                         </TabsTrigger>
@@ -1628,6 +1646,84 @@ export function CustomersPage() {
                                   );
                                 })
                               )}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      </TabsContent>
+
+                      {/* 1.5. Items Taken Ledger (Products & Weights) Tab */}
+                      <TabsContent value="items-taken" className="mt-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h4 className="font-extrabold text-sm text-amber-950 dark:text-amber-200 flex items-center gap-2">
+                            <Boxes className="size-4 text-amber-600" />
+                            Itemized Stock Purchase Ledger (What Items & Quantities Taken)
+                          </h4>
+                        </div>
+
+                        <div className="rounded-2xl border border-amber-200/80 bg-card overflow-hidden text-xs shadow-xs max-h-[380px] overflow-y-auto scroll-smooth">
+                          <Table>
+                            <TableHeader className="bg-amber-50 dark:bg-amber-950 sticky top-0 z-10 text-[11px] font-extrabold text-muted-foreground uppercase shadow-2xs">
+                              <TableRow>
+                                <TableHead className="w-24 font-extrabold">DATE</TableHead>
+                                <TableHead className="w-28 font-extrabold">INVOICE #</TableHead>
+                                <TableHead className="font-extrabold">ITEM NAME / DESCRIPTION</TableHead>
+                                <TableHead className="font-extrabold">PURITY / STAMP</TableHead>
+                                <TableHead className="text-right font-extrabold">QUANTITY</TableHead>
+                                <TableHead className="text-right font-extrabold">GROSS WT (g)</TableHead>
+                                <TableHead className="text-right font-extrabold">LESS WT (g)</TableHead>
+                                <TableHead className="text-right font-extrabold">NET WT (g)</TableHead>
+                                <TableHead className="text-right font-extrabold">FINE GOLD (g)</TableHead>
+                                <TableHead className="text-right font-extrabold">TOTAL AMOUNT (₹)</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {(() => {
+                                const allItemsTaken: any[] = [];
+                                custInvoices.forEach((inv: any) => {
+                                  const billNo = inv.no || inv.billNo || "INV-0001";
+                                  const date = inv.date || "—";
+                                  const itemsArr = inv.items && inv.items.length > 0 ? inv.items : [];
+                                  itemsArr.forEach((item: any) => {
+                                    allItemsTaken.push({
+                                      billNo,
+                                      date,
+                                      itemName: item.description || item.itemName || "Gold Jewellery",
+                                      purity: item.stamp || item.type || (item.touch ? `${item.touch}%` : "22K (916)"),
+                                      pieces: item.pieces || item.pcs || 1,
+                                      grossWeight: Number(item.grossWeight || item.gross || item.netWt || 0),
+                                      lessWeight: Number(item.lessWeight || item.stone || 0),
+                                      netWeight: Number(item.netWt || item.net || item.grossWeight || 0),
+                                      fineGold: Number(item.fineGold || (item.netWt && item.touch ? (item.netWt * item.touch) / 100 : 0)),
+                                      amount: Number(item.amount || item.total || 0),
+                                    });
+                                  });
+                                });
+
+                                if (allItemsTaken.length === 0) {
+                                  return (
+                                    <TableRow>
+                                      <TableCell colSpan={10} className="py-8 text-center text-xs text-muted-foreground">
+                                        No individual jewellery items or products recorded for {selectedCustomer.name} yet.
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                }
+
+                                return allItemsTaken.map((item, idx) => (
+                                  <TableRow key={idx} className="hover:bg-amber-500/5 transition-colors">
+                                    <TableCell className="text-muted-foreground text-xs font-mono">{item.date}</TableCell>
+                                    <TableCell className="num font-black text-amber-900 dark:text-amber-300">{item.billNo}</TableCell>
+                                    <TableCell className="font-bold text-foreground">{item.itemName}</TableCell>
+                                    <TableCell className="font-semibold text-amber-700 dark:text-amber-400">{item.purity}</TableCell>
+                                    <TableCell className="num text-right font-extrabold text-foreground">{item.pieces} pcs</TableCell>
+                                    <TableCell className="num text-right font-medium">{item.grossWeight.toFixed(2)} g</TableCell>
+                                    <TableCell className="num text-right text-muted-foreground">{item.lessWeight.toFixed(2)} g</TableCell>
+                                    <TableCell className="num text-right font-bold text-foreground">{item.netWeight.toFixed(2)} g</TableCell>
+                                    <TableCell className="num text-right font-bold text-amber-700">{item.fineGold.toFixed(3)} g</TableCell>
+                                    <TableCell className="num text-right font-black text-emerald-600">{inr(item.amount)}</TableCell>
+                                  </TableRow>
+                                ));
+                              })()}
                             </TableBody>
                           </Table>
                         </div>

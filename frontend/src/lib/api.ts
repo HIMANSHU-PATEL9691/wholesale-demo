@@ -157,9 +157,13 @@ export async function deleteNotificationApi(id: string) {
   return fetchApi<any>(`/notifications/${id}`, { method: "DELETE" });
 }
 
-// Inventory Lots API
-export async function getLotsApi() {
-  return fetchApi<any[]>("/inventory");
+// Inventory Lots & Accounting Ledger API
+export async function getLotsApi(params?: Record<string, string>) {
+  const query = params ? "?" + new URLSearchParams(params).toString() : "";
+  return fetchApi<any[]>(`/inventory${query}`);
+}
+export async function getLotByIdApi(id: string) {
+  return fetchApi<any>(`/inventory/${id}`);
 }
 export async function createLotApi(lot: any) {
   return fetchApi<any>("/inventory", {
@@ -175,6 +179,67 @@ export async function updateLotApi(id: string, lot: any) {
 }
 export async function deleteLotApi(id: string) {
   return fetchApi<any>(`/inventory/${id}`, { method: "DELETE" });
+}
+
+export async function getInventoryLedgerApi(params?: Record<string, string>) {
+  const query = params ? "?" + new URLSearchParams(params).toString() : "";
+  return fetchApi<any[]>(`/inventory/ledger${query}`);
+}
+export async function getProductStockLedgerApi(id: string) {
+  return fetchApi<any>(`/inventory/${id}/ledger`);
+}
+export async function createStockAdjustmentApi(adjustment: any) {
+  return fetchApi<any>("/inventory/adjustment", {
+    method: "POST",
+    body: JSON.stringify(adjustment),
+  });
+}
+export async function createStockTransferApi(transfer: any) {
+  return fetchApi<any>("/inventory/transfer", {
+    method: "POST",
+    body: JSON.stringify(transfer),
+  });
+}
+export async function getStockTransfersApi() {
+  return fetchApi<any[]>("/inventory/transfers");
+}
+export async function receiveStockTransferApi(transferId: string) {
+  return fetchApi<any>(`/inventory/transfers/${transferId}/receive`, {
+    method: "POST",
+  });
+}
+export async function getStockValuationApi() {
+  return fetchApi<any>("/inventory/valuation");
+}
+export async function getLowStockItemsApi() {
+  return fetchApi<any[]>("/inventory/low-stock");
+}
+export async function getDeadStockItemsApi(days = 90) {
+  return fetchApi<any[]>(`/inventory/dead-stock?days=${days}`);
+}
+export async function getLocationsApi() {
+  return fetchApi<any[]>("/inventory/locations");
+}
+export async function createLocationApi(location: any) {
+  return fetchApi<any>("/inventory/locations", {
+    method: "POST",
+    body: JSON.stringify(location),
+  });
+}
+export async function recalculateInventoryApi(productId?: string) {
+  return fetchApi<any>("/inventory/recalculate", {
+    method: "POST",
+    body: JSON.stringify({ productId }),
+  });
+}
+export async function importOpeningStockApi(items: any[]) {
+  return fetchApi<any>("/inventory/import", {
+    method: "POST",
+    body: JSON.stringify({ items }),
+  });
+}
+export async function getAuditLogApi() {
+  return fetchApi<any[]>("/inventory/audit-log");
 }
 
 // Ledger Entries API

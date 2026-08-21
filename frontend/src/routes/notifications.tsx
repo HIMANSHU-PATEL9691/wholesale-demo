@@ -336,11 +336,9 @@ export function NotificationsPage() {
   const stockAlertCount = list.filter((n) => n.category === "Stock").length;
 
   return (
-    <div className="mx-auto max-w-[1500px] space-y-6 pb-12">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <PageHeader
-        eyebrow="Operations & Risk Management"
-        title="Notifications & Live Alerts Feed"
-        description="Real-time operational alerts for unpaid customer dues, Karigar jobworks & fine gold balances, and vault low stock warnings."
+        title="Notifications & System Alerts"
         actions={
           <div className="flex items-center gap-2">
             <Button

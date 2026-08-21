@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import {
   UserCheck,
@@ -148,9 +148,26 @@ export function KarigarsPage() {
     setLoading(false);
   };
 
+  const location = useLocation();
+
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    const handleCustomOpen = (e: any) => {
+      if (e.detail === "new_jobwork") setIsIssueGoldOpen(true);
+      else if (e.detail === "new_karigar") setIsCredentialOpen(true);
+    };
+    window.addEventListener("open-app-form", handleCustomOpen);
+
+    if (location.search.includes("new_job=1")) {
+      setIsIssueGoldOpen(true);
+    } else if (location.search.includes("new=1")) {
+      setIsCredentialOpen(true);
+    }
+    return () => window.removeEventListener("open-app-form", handleCustomOpen);
+  }, [location.search]);
 
   const togglePassword = (id: string) => {
     setVisiblePasswords((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -422,10 +439,9 @@ export function KarigarsPage() {
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       <PageHeader
-        eyebrow={isKarigarUser ? `Personal Artisan Portal · Code: ${currentUser?.code || "KRG"}` : "Operations & Manufacturing"}
-        title={isKarigarUser ? `Welcome, ${loggedKarigarName}!` : "Karigar Manufacturing & Jobwork Portal"}
-        description="Complete 3-Step B2B Wholesaler Flow: 1. Purchase Fine Gold Bullion → 2. Issue Gold to Karigar for 18K/20K/22K/24K Making → 3. Receive Finished Items & Auto-Save to Inventory Stock."
+        title={isKarigarUser ? `Artisan Portal — ${loggedKarigarName}` : "Karigar Artisans & Jobworks"}
         actions={
+
           !isKarigarUser && (
             <div className="flex flex-wrap items-center gap-2">
               <Button asChild size="sm" variant="outline" className="font-semibold text-xs border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950 dark:text-amber-300">
