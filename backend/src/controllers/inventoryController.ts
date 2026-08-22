@@ -6,6 +6,7 @@ import StockLocation from "../models/StockLocation";
 import StockTransfer from "../models/StockTransfer";
 import StockAdjustment from "../models/StockAdjustment";
 import InventoryAuditLog from "../models/InventoryAuditLog";
+import Invoice from "../models/Invoice";
 import { InventoryService } from "../services/InventoryService";
 
 // GET /api/inventory (Current Stock Table & Filter)
@@ -15,14 +16,15 @@ export const getLots = async (req: Request, res: Response): Promise<void> => {
       res.json([]);
       return;
     }
-    const tenantId = (req.query.tenantId as string) || "default-tenant";
     const locationId = req.query.locationId as string;
     const category = req.query.category as string;
     const status = req.query.status as string;
     const search = req.query.search as string;
 
     const query: any = {};
-    if (tenantId) query.tenantId = tenantId;
+    if (req.query.tenantId) {
+      query.tenantId = req.query.tenantId;
+    }
     if (locationId && locationId !== "ALL") query.locationId = locationId;
     if (category && category !== "ALL") query.category = category;
     if (status && status !== "ALL") query.status = status;
@@ -75,8 +77,12 @@ export const getLotById = async (req: Request, res: Response): Promise<void> => 
 export const createLot = async (req: Request, res: Response): Promise<void> => {
   try {
     const body = req.body;
+    if (!body.tenantId) {
+      body.tenantId = "default-tenant";
+    }
+    const timestamp = Date.now() + Math.floor(Math.random() * 1000);
     if (!body.lot) {
-      body.lot = `LOT-${Date.now()}`;
+      body.lot = `LOT-${timestamp}`;
     }
     if (!body.sku) {
       body.sku = body.lot;
@@ -84,9 +90,12 @@ export const createLot = async (req: Request, res: Response): Promise<void> => {
     if (!body.barcode) {
       body.barcode = body.lot;
     }
+    if (!body.itemName) {
+      body.itemName = body.lot;
+    }
 
-    body.pieces = Number(body.pieces || body.openingQuantity || 0);
-    body.openingQuantity = Number(body.openingQuantity || body.pieces || 0);
+    body.pieces = Number(body.pieces || body.openingQuantity || 1);
+    body.openingQuantity = Number(body.openingQuantity || body.pieces || 1);
     body.grossWeight = Number(body.grossWeight || body.openingGrossWeight || 0);
     body.openingGrossWeight = Number(body.openingGrossWeight || body.grossWeight || 0);
     body.weight = Number(body.weight || body.openingNetWeight || 0);
@@ -95,31 +104,48 @@ export const createLot = async (req: Request, res: Response): Promise<void> => {
     body.currentNetWeight = body.weight;
     body.availableQuantity = Math.max(0, body.pieces - (body.reservedQuantity || 0));
 
-    const lot = await InventoryLot.create(body);
+    let lot;
+    try {
+      lot = await InventoryLot.create(body);
+    } catch (err: any) {
+      if (err.code === 11000 || err.message?.includes("duplicate")) {
+        body.lot = `${body.lot}-${Math.floor(Math.random() * 10000)}`;
+        body.sku = body.lot;
+        body.barcode = body.lot;
+        lot = await InventoryLot.create(body);
+      } else {
+        throw err;
+      }
+    }
 
     // Record Opening Stock Movement if quantity/weight > 0
     if (body.pieces > 0 || body.weight > 0) {
-      await InventoryService.recordMovement({
-        tenantId: body.tenantId || "default-tenant",
-        productId: String(lot._id),
-        movementType: "OPENING",
-        referenceType: "OPENING",
-        referenceId: lot.lot,
-        quantity: body.pieces,
-        grossWeight: body.grossWeight,
-        netWeight: body.weight,
-        stoneWeight: body.stoneWeight || 0,
-        rate: body.ratePerGram || 0,
-        totalValue: body.openingValue || (body.ratePerGram ? body.ratePerGram * body.weight : 0),
-        locationId: body.locationId || "MAIN_VAULT",
-        locationName: body.warehouse || "Main HQ Vault",
-        batchId: body.batchNumber || "",
-        remarks: body.remark || "Opening Stock Entry",
-      });
+      try {
+        await InventoryService.recordMovement({
+          tenantId: body.tenantId || "default-tenant",
+          productId: String(lot._id),
+          movementType: "OPENING",
+          referenceType: "OPENING",
+          referenceId: lot.lot,
+          quantity: body.pieces,
+          grossWeight: body.grossWeight,
+          netWeight: body.weight,
+          stoneWeight: body.stoneWeight || 0,
+          rate: body.ratePerGram || 0,
+          totalValue: body.openingValue || (body.ratePerGram ? body.ratePerGram * body.weight : 0),
+          locationId: body.locationId || "MAIN_VAULT",
+          locationName: body.warehouse || "Main HQ Vault",
+          batchId: body.batchNumber || "",
+          remarks: body.remark || "Opening Stock Entry",
+        });
+      } catch (movErr) {
+        console.warn("[recordMovement Warning]", movErr);
+      }
     }
 
     res.status(201).json(lot);
   } catch (error) {
+    console.error("[createLot Error]", error);
     res.status(400).json({ error: (error as Error).message });
   }
 };
@@ -185,7 +211,21 @@ export const getInventoryLedger = async (req: Request, res: Response): Promise<v
       if (dateTo) filter.date.$lte = new Date(dateTo);
     }
 
-    const movements = await StockMovement.find(filter).sort({ date: 1, _id: 1 }).lean();
+    const rawMovements = await StockMovement.find(filter).sort({ date: 1, _id: 1 }).lean();
+
+    // Clean up & filter out movements for deleted invoices
+    const activeInvoices = await Invoice.find().select("no billNo").lean();
+    const activeInvNumbers = new Set(
+      activeInvoices.flatMap((i: any) => [i.no, i.billNo, String(i._id)]).filter(Boolean)
+    );
+
+    const movements = rawMovements.filter((m: any) => {
+      // If movement reference is an invoice, ensure the invoice is currently active
+      if (m.referenceType === "INVOICE" || m.referenceType === "CANCEL_INVOICE" || (m.referenceId && m.referenceId.startsWith("INV-"))) {
+        return activeInvNumbers.has(m.referenceId);
+      }
+      return true;
+    });
 
     // Calculate Chronological Running Balances
     let runningQty = 0;

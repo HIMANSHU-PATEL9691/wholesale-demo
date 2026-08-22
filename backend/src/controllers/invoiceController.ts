@@ -4,6 +4,8 @@ import Invoice from "../models/Invoice";
 import InventoryLot from "../models/InventoryLot";
 import LedgerEntry from "../models/LedgerEntry";
 import Customer from "../models/Customer";
+import StockMovement from "../models/StockMovement";
+import InventoryAuditLog from "../models/InventoryAuditLog";
 import { InventoryService } from "../services/InventoryService";
 
 export const getInvoices = async (req: Request, res: Response): Promise<void> => {
@@ -25,6 +27,50 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
     const newInvoice = new Invoice(req.body);
     const saved = await newInvoice.save();
     const invNo = saved.no || saved.billNo || String(saved._id);
+
+    // Calculate Net Gold Fine & Cash Changes for Customer Khata
+    let netGoldFineChange = 0;
+    let netSilverFineChange = 0;
+
+    if (saved && saved.items && Array.isArray(saved.items)) {
+      for (const item of saved.items) {
+        const tch = Number(item.touch ?? item.tunch ?? 91.6);
+        const wst = Number(item.wstg ?? item.wastage ?? 0);
+        const nw = Number(item.netWt ?? item.netWeight ?? 0);
+        const fine = Number(item.fineGold ?? item.fine ?? (nw * (tch + wst)) / 100);
+        const isSilver = (item.unit || "").toLowerCase().includes("silv") || (item.itemName || item.description || "").toLowerCase().includes("silver");
+        if (isSilver) {
+          netSilverFineChange += fine;
+        } else {
+          netGoldFineChange += fine;
+        }
+      }
+    }
+
+    const netCashChange = (saved.total || 0) - (saved.cashAmount || 0) - (saved.onlineAmount || 0);
+    const partyName = (saved.party || saved.partyName || "").trim();
+
+    // Update Customer Khata Running Balance in Database
+    if (partyName) {
+      const customerDoc = await Customer.findOne({
+        $or: [
+          { name: { $regex: new RegExp(`^${partyName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") } },
+          { code: partyName }
+        ],
+      });
+
+      if (customerDoc) {
+        if (!customerDoc.runningBalance) {
+          customerDoc.runningBalance = { goldFine: 0, silverFine: 0, amount: 0 };
+        }
+        customerDoc.runningBalance.goldFine = (customerDoc.runningBalance.goldFine || 0) + netGoldFineChange;
+        customerDoc.runningBalance.silverFine = (customerDoc.runningBalance.silverFine || 0) + netSilverFineChange;
+        customerDoc.runningBalance.amount = (customerDoc.runningBalance.amount || 0) + netCashChange;
+        customerDoc.outstanding = customerDoc.runningBalance.amount;
+        customerDoc.goldBalance = customerDoc.runningBalance.goldFine;
+        await customerDoc.save();
+      }
+    }
 
     // Auto-deduct inventory & record SALE Stock Movement
     if (saved && saved.items && Array.isArray(saved.items)) {
@@ -107,12 +153,25 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
       const invNo = deleted.no || deleted.billNo || id;
       const partyName = deleted.party || deleted.partyName;
 
-      // 1. Reversal logic for cancelled invoice
-      await InventoryService.reverseMovement("INVOICE", invNo, "Sales Invoice Deleted/Cancelled");
-
-      // 2. Delete all associated ledger entries for this invoice
+      // 1. Delete all associated StockMovements & Audit Logs completely from history
       if (invNo) {
         const regex = new RegExp(invNo.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'), "i");
+        await StockMovement.deleteMany({
+          $or: [
+            { referenceId: invNo },
+            { referenceId: regex },
+            { remarks: regex },
+          ],
+        });
+
+        await InventoryAuditLog.deleteMany({
+          $or: [
+            { reference: regex },
+            { reference: { $regex: invNo, $options: "i" } },
+          ],
+        });
+
+        // 2. Delete all associated financial ledger entries for this invoice
         await LedgerEntry.deleteMany({
           $or: [
             { voucher: regex },

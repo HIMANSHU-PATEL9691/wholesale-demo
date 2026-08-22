@@ -28,7 +28,11 @@ export interface IInventoryLot extends Document {
   // Jewellery Specific Fields
   metal: string;
   purity: string;
+  stamp?: string; // e.g. 22K, 24K, 18K
   tunch: number;
+  wstg?: number; // Wastage %
+  goldFineWeight?: number; // Calculated Gold Fine Wt = Net.Wt * (Tunch + Wstg) / 100
+  silverFineWeight?: number; // Calculated Silver Fine Wt
   grossWeight: number;
   weight: number; // Net Weight
   lessWeight: number;
@@ -38,11 +42,28 @@ export interface IInventoryLot extends Document {
   makingCharge: number;
   makingChargeType: "Per Gram" | "Per Piece" | "Percentage" | "Flat";
   ratePerGram: number;
+  labourRate?: number;
+  labourOn?: string; // "Wt" | "Pc"
+  otherCharges?: number;
   size: string;
   color: string;
   finish: string;
   gender: string;
   occasion: string;
+
+  // Item Master Config Flags (MMI Items Master Screenshot 3)
+  itemType?: string; // "General" | "Studded" | "Bullion" | "Serial Bar"
+  stockMethod?: string; // "Default" | "Barcode / Tag Wise" | "Batch Wise" | "Gross Weight Basis"
+  usedInStuding?: boolean;
+  allowedLossPercent?: number;
+  maintainPcStock?: boolean;
+  lessDetails?: boolean;
+  addWstgPolish?: boolean;
+  polishPercent?: number;
+  displayInSale?: boolean;
+  displayInPurchase?: boolean;
+  displayInKarigar?: boolean;
+  displayInReports?: boolean;
 
   // Imitation Jewellery Specific Fields
   material: string;
@@ -103,7 +124,11 @@ const InventoryLotSchema = new Schema<IInventoryLot>(
     // Jewellery Fields
     metal:               { type: String, default: "Gold" },
     purity:              { type: String, default: "916 (22K)" },
+    stamp:               { type: String, default: "22K" },
     tunch:               { type: Number, default: 91.6 },
+    wstg:                { type: Number, default: 0 },
+    goldFineWeight:      { type: Number, default: 0 },
+    silverFineWeight:    { type: Number, default: 0 },
     grossWeight:         { type: Number, default: 0 },
     weight:              { type: Number, default: 0 }, // Net weight
     lessWeight:          { type: Number, default: 0 },
@@ -113,11 +138,28 @@ const InventoryLotSchema = new Schema<IInventoryLot>(
     makingCharge:        { type: Number, default: 0 },
     makingChargeType:    { type: String, default: "Per Gram" },
     ratePerGram:         { type: Number, default: 0 },
+    labourRate:          { type: Number, default: 0 },
+    labourOn:            { type: String, default: "Wt" },
+    otherCharges:        { type: Number, default: 0 },
     size:                { type: String, default: "" },
     color:               { type: String, default: "Yellow Gold" },
     finish:              { type: String, default: "Glossy" },
     gender:              { type: String, default: "Unisex" },
     occasion:            { type: String, default: "Bridal/Wedding" },
+
+    // Item Master Config Flags
+    itemType:            { type: String, default: "General" },
+    stockMethod:         { type: String, default: "Default" },
+    usedInStuding:       { type: Boolean, default: false },
+    allowedLossPercent:  { type: Number, default: 0 },
+    maintainPcStock:     { type: Boolean, default: true },
+    lessDetails:         { type: Boolean, default: true },
+    addWstgPolish:       { type: Boolean, default: true },
+    polishPercent:       { type: Number, default: 0 },
+    displayInSale:       { type: Boolean, default: true },
+    displayInPurchase:   { type: Boolean, default: true },
+    displayInKarigar:    { type: Boolean, default: true },
+    displayInReports:    { type: Boolean, default: true },
 
     // Imitation Fields
     material:            { type: String, default: "" },
