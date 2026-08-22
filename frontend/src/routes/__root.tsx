@@ -104,21 +104,24 @@ function TopBar({ currentUser }: { currentUser: any }) {
         if (k === "6" || k === "k") { e.preventDefault(); triggerFormOpen("/karigars?new=1", "new_karigar"); }
         if (k === "j") { e.preventDefault(); triggerFormOpen("/karigars?new_job=1", "new_jobwork"); }
         if (k === "7" || k === "l") { e.preventDefault(); triggerFormOpen("/accounts?new=1", "new_voucher"); }
+        if (k === "s") { e.preventDefault(); triggerFormOpen("/inventory?open_stock=1", "open_stock"); }
         if (k === "a") { e.preventDefault(); triggerFormOpen("/inventory?action=adjustment", "new_adjustment"); }
         if (k === "t") { e.preventDefault(); triggerFormOpen("/inventory?action=transfer", "new_transfer"); }
         if (k === "8") { e.preventDefault(); navigate("/reports"); }
         if (k === "9") { e.preventDefault(); navigate("/notifications"); }
       }
 
-      // 4. Function Key Navigation & Direct Form Open
+      // 4. Function Key Navigation & Direct Open (MMI Standard)
       if (e.key === "F1") { e.preventDefault(); triggerFormOpen("/billing?new=1", "new_invoice"); }
       if (e.key === "F2") { e.preventDefault(); triggerFormOpen("/inventory?new=1", "new_product"); }
       if (e.key === "F3") { e.preventDefault(); triggerFormOpen("/karigars?new=1", "new_karigar"); }
-      if (e.key === "F4") { e.preventDefault(); triggerFormOpen("/accounts?new=1", "new_voucher"); }
-      if (e.key === "F5") { e.preventDefault(); triggerFormOpen("/purchase?new=1", "new_po"); }
-      if (e.key === "F6") { e.preventDefault(); navigate("/reports"); }
+      if (e.key === "F4") { e.preventDefault(); triggerFormOpen("/purchase?new=1", "new_po"); }
+      if (e.key === "F5") { e.preventDefault(); triggerFormOpen("/accounts?new=1", "new_voucher"); }
+      if (e.key === "F6") { e.preventDefault(); triggerFormOpen("/suppliers?new=1", "new_supplier"); }
       if (e.key === "F7") { e.preventDefault(); triggerFormOpen("/customers?new=1", "new_customer"); }
-      if (e.key === "F8") { e.preventDefault(); navigate("/notifications"); }
+      if (e.key === "F8") { e.preventDefault(); triggerFormOpen("/expenses?new=1", "new_expense"); }
+      if (e.key === "F9") { e.preventDefault(); navigate("/reports"); }
+      if (e.key === "F10") { e.preventDefault(); navigate("/notifications"); }
     };
 
     window.addEventListener("keydown", handleKeyDown, true);
@@ -346,6 +349,10 @@ function TopBar({ currentUser }: { currentUser: any }) {
                     <kbd className="font-mono bg-background border border-border px-2 py-0.5 rounded font-bold text-amber-700 dark:text-amber-300 text-[11px] whitespace-nowrap shrink-0">F4 or Alt + L</kbd>
                   </div>
                   <div className="flex items-center justify-between bg-muted/40 p-2.5 rounded-lg border border-border/60">
+                    <span className="font-medium text-foreground">OPEN.STOCK Entry Voucher</span>
+                    <kbd className="font-mono bg-background border border-border px-2 py-0.5 rounded font-bold text-amber-700 dark:text-amber-300 text-[11px] whitespace-nowrap shrink-0">Alt + S</kbd>
+                  </div>
+                  <div className="flex items-center justify-between bg-muted/40 p-2.5 rounded-lg border border-border/60">
                     <span className="font-medium text-foreground">Stock Audit Adjustment</span>
                     <kbd className="font-mono bg-background border border-border px-2 py-0.5 rounded font-bold text-amber-700 dark:text-amber-300 text-[11px] whitespace-nowrap shrink-0">Alt + A</kbd>
                   </div>
@@ -381,7 +388,32 @@ function TopBar({ currentUser }: { currentUser: any }) {
                 </div>
               </div>
 
-              {/* Section 3: Universal Form Actions */}
+              {/* Section 3: OPEN.STOCK & Table Grid Navigation */}
+              <div>
+                <h4 className="font-bold text-amber-600 dark:text-amber-400 uppercase text-[11px] tracking-wider mb-2.5 flex items-center gap-1.5">
+                  <span>⌨️</span> OPEN.STOCK & Table Grid Navigation (Counter Mode)
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  <div className="flex items-center justify-between bg-muted/40 p-2.5 rounded-lg border border-border/60">
+                    <span className="font-medium text-foreground">Next Field / Auto Add New Row</span>
+                    <kbd className="font-mono bg-background border border-border px-2 py-0.5 rounded font-bold text-amber-700 dark:text-amber-300 text-[11px] whitespace-nowrap shrink-0">Enter</kbd>
+                  </div>
+                  <div className="flex items-center justify-between bg-muted/40 p-2.5 rounded-lg border border-border/60">
+                    <span className="font-medium text-foreground">Move Up / Down Cell</span>
+                    <kbd className="font-mono bg-background border border-border px-2 py-0.5 rounded font-bold text-amber-700 dark:text-amber-300 text-[11px] whitespace-nowrap shrink-0">↑ / ↓ Arrow Keys</kbd>
+                  </div>
+                  <div className="flex items-center justify-between bg-muted/40 p-2.5 rounded-lg border border-border/60">
+                    <span className="font-medium text-foreground">Add New Item Row</span>
+                    <kbd className="font-mono bg-background border border-border px-2 py-0.5 rounded font-bold text-amber-700 dark:text-amber-300 text-[11px] whitespace-nowrap shrink-0">Alt + A or Insert</kbd>
+                  </div>
+                  <div className="flex items-center justify-between bg-muted/40 p-2.5 rounded-lg border border-border/60">
+                    <span className="font-medium text-foreground">Save Opening Stock Voucher</span>
+                    <kbd className="font-mono bg-background border border-border px-2 py-0.5 rounded font-bold text-emerald-600 dark:text-emerald-400 text-[11px] whitespace-nowrap shrink-0">Ctrl + S</kbd>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 4: Universal Form Actions */}
               <div>
                 <h4 className="font-bold text-amber-600 dark:text-amber-400 uppercase text-[11px] tracking-wider mb-2.5">
                   Universal Form & Modal Actions

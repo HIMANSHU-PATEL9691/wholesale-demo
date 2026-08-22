@@ -85,139 +85,131 @@ export function NotificationsPage() {
 
   const fetchLiveAlerts = async () => {
     setLoading(true);
-    const [c, inv, lots, k, jw, dbNotifs, mRates] = await Promise.all([
-      getCustomersApi(),
-      getInvoicesApi(),
-      getLotsApi(),
-      getKarigarsApi(),
-      getJobworksApi(),
-      getNotificationsApi(),
-      getMetalRatesApi(),
-    ]);
+    try {
+      const [c, inv, lots, k, jw, dbNotifs, mRates] = await Promise.all([
+        getCustomersApi(),
+        getInvoicesApi(),
+        getLotsApi(),
+        getKarigarsApi(),
+        getJobworksApi(),
+        getNotificationsApi(),
+        getMetalRatesApi(),
+      ]);
 
-    if (mRates && Array.isArray(mRates)) setMetalRates(mRates);
+      if (mRates && Array.isArray(mRates)) setMetalRates(mRates);
 
-    const systemAlerts: NotificationItem[] = [];
+      const systemAlerts: NotificationItem[] = [];
 
-    // 1. All Due / Outstanding Receivables Alerts
-    if (c && Array.isArray(c)) {
-      c.filter((cust: any) => (cust.outstanding || 0) > 0).forEach((cust: any) => {
-        const dueAmt = Number(cust.outstanding || 0);
-        systemAlerts.push({
-          id: `due-c-${cust._id || cust.code}`,
-          category: "Credit",
-          title: `Customer Outstanding Due: ${cust.name}`,
-          message: `${cust.name} (${cust.city || "Rajkot"}) has an unpaid outstanding balance of ₹${dueAmt.toLocaleString("en-IN")}. Contact Phone: ${cust.phone || "N/A"}.`,
-          time: "Live Account Balance",
-          read: false,
-          priority: dueAmt > 100000 ? "High" : "Medium",
-          actionText: "View Customer Profile",
-          actionRoute: "/customers",
+      // 1. CUSTOMER OUTSTANDING DUES ALERTS
+      if (c && Array.isArray(c)) {
+        c.filter((cust: any) => (cust.outstanding || 0) > 0).forEach((cust: any) => {
+          const dueAmt = Number(cust.outstanding || 0);
+          systemAlerts.push({
+            id: `due-c-${cust._id || cust.code}`,
+            category: "Credit",
+            title: `Customer Outstanding Due: ${cust.name}`,
+            message: `${cust.name} (${cust.city || "Rajkot"}) has an unpaid outstanding balance of ₹${dueAmt.toLocaleString("en-IN")}. Contact: ${cust.phone || "N/A"}.`,
+            time: "Live Account Balance",
+            read: false,
+            priority: dueAmt > 100000 ? "High" : "Medium",
+            actionText: "View Customer Profile",
+            actionRoute: "/customers",
+          });
         });
-      });
-    }
+      }
 
-    if (inv && Array.isArray(inv)) {
-      inv.filter((i: any) => (i.balanceDue || 0) > 0).slice(0, 10).forEach((invoice: any) => {
-        const bal = Number(invoice.balanceDue || 0);
-        systemAlerts.push({
-          id: `due-inv-${invoice._id || invoice.no || invoice.billNo}`,
-          category: "Credit",
-          title: `Unpaid Wholesale Bill: ${invoice.no || invoice.billNo}`,
-          message: `Bill ${invoice.no || invoice.billNo} generated for ${invoice.party || invoice.partyName} has pending due balance of ₹${bal.toLocaleString("en-IN")}.`,
-          time: invoice.date || "Recent Bill",
-          read: false,
-          priority: bal > 50000 ? "High" : "Medium",
-          actionText: "Open Billing Page",
-          actionRoute: "/billing",
+      if (inv && Array.isArray(inv)) {
+        inv.filter((i: any) => (i.balanceDue || 0) > 0).slice(0, 15).forEach((invoice: any) => {
+          const bal = Number(invoice.balanceDue || 0);
+          systemAlerts.push({
+            id: `due-inv-${invoice._id || invoice.no || invoice.billNo}`,
+            category: "Credit",
+            title: `Unpaid Invoice Due: Bill #${invoice.no || invoice.billNo}`,
+            message: `Invoice #${invoice.no || invoice.billNo} for ${invoice.party || invoice.partyName || "Buyer"} has pending balance of ₹${bal.toLocaleString("en-IN")}.`,
+            time: invoice.date || "Recent Bill",
+            read: false,
+            priority: bal > 50000 ? "High" : "Medium",
+            actionText: "Open Billing POS",
+            actionRoute: "/billing",
+          });
         });
-      });
-    }
+      }
 
-    // 2. Karigar Work / Jobwork & Fine Gold Balance Alerts
-    if (k && Array.isArray(k)) {
-      k.filter((kar: any) => (kar.fineGoldBalance || kar.fineBalance || 0) > 0).forEach((kar: any) => {
-        const fineG = Number(kar.fineGoldBalance || kar.fineBalance || 0);
-        systemAlerts.push({
-          id: `kar-${kar._id || kar.name}`,
-          category: "Payment",
-          title: `Karigar Fine Gold Balance: ${kar.name}`,
-          message: `Artisan ${kar.name} (${kar.craft || kar.specialty || "Jobwork"}) holds ${fineG.toFixed(3)} g fine gold balance in workshop (${kar.location || "Soni Bazar, Rajkot"}).`,
-          time: "Artisan Ledger Balance",
-          read: false,
-          priority: fineG > 50 ? "High" : "Normal",
-          actionText: "Inspect Karigar",
-          actionRoute: "/karigars",
+      // 2. KARIGAR WORK STATUS & FINE GOLD BALANCE ALERTS
+      if (k && Array.isArray(k)) {
+        k.filter((kar: any) => (kar.fineGoldBalance || kar.fineBalance || 0) > 0).forEach((kar: any) => {
+          const fineG = Number(kar.fineGoldBalance || kar.fineBalance || 0);
+          systemAlerts.push({
+            id: `kar-${kar._id || kar.name}`,
+            category: "Payment",
+            title: `Karigar Work Status: ${kar.name}`,
+            message: `Artisan ${kar.name} (${kar.craft || kar.specialty || "Goldsmith"}) currently holds ${fineG.toFixed(3)} g fine gold in workshop.`,
+            time: "Artisan Ledger Balance",
+            read: false,
+            priority: fineG > 50 ? "High" : "Normal",
+            actionText: "Inspect Karigar Ledger",
+            actionRoute: "/karigars",
+          });
         });
-      });
-    }
+      }
 
-    if (jw && Array.isArray(jw)) {
-      jw.filter((j: any) => j.status === "In Progress" || j.status === "Pending").slice(0, 10).forEach((job: any) => {
-        systemAlerts.push({
-          id: `jw-${job._id || job.id || job.orderNo}`,
-          category: "Payment",
-          title: `Karigar Jobwork Status: ${job.orderNo || job.id || "Jobwork"}`,
-          message: `Order for ${job.karigarName || job.artisan || "Karigar"} (${job.itemType || "Jewellery Design"}) is ${job.status} with target weight ${job.givenWeight || 0} g.`,
-          time: job.issueDate || "Active Jobwork",
-          read: false,
-          priority: "Normal",
-          actionText: "Track Jobwork Order",
-          actionRoute: "/karigars",
+      if (jw && Array.isArray(jw)) {
+        jw.filter((j: any) => j.status === "In Progress" || j.status === "Pending" || j.status === "Assigned").slice(0, 15).forEach((job: any) => {
+          systemAlerts.push({
+            id: `jw-${job._id || job.id || job.orderNo}`,
+            category: "Payment",
+            title: `Karigar Work Status: Job #${job.orderNo || job.id || "Jobwork"}`,
+            message: `Order for ${job.karigarName || job.artisan || "Karigar"} (${job.itemType || "Jewellery"}) is ${job.status} with target weight ${job.givenWeight || 0} g.`,
+            time: job.issueDate || "Active Jobwork",
+            read: false,
+            priority: job.status === "Delayed" ? "High" : "Normal",
+            actionText: "Track Jobwork Order",
+            actionRoute: "/karigars",
+          });
         });
-      });
-    }
+      }
 
-    // 3. Inventory Low Stock Alerts
-    if (lots && Array.isArray(lots)) {
-      lots.filter((lot: any) => (lot.pieces || 1) <= 2).forEach((lot: any) => {
-        const pcs = lot.pieces || 1;
-        const netW = lot.weight || lot.netWt || 0;
-        systemAlerts.push({
-          id: `stock-${lot._id || lot.lot}`,
-          category: "Stock",
-          title: `Vault Inventory Low Stock: Lot ${lot.lot}`,
-          message: `Stock item "${lot.itemName || lot.metal}" (Lot ${lot.lot}) has low vault inventory of only ${pcs} piece(s) remaining (Net Wt: ${netW} g).`,
-          time: "Vault Alert",
-          read: false,
-          priority: "High",
-          actionText: "Refill Stock Lot",
-          actionRoute: "/inventory",
+      // 3. LOW STOCK INVENTORY ALERTS
+      if (lots && Array.isArray(lots)) {
+        lots.filter((lot: any) => (lot.pieces || 1) <= 5 || (lot.weight || lot.netWt || 0) <= 20).forEach((lot: any) => {
+          const pcs = lot.pieces || 1;
+          const netW = lot.weight || lot.netWt || 0;
+          systemAlerts.push({
+            id: `stock-${lot._id || lot.lot}`,
+            category: "Stock",
+            title: `Low Stock Alert: Lot ${lot.lot}`,
+            message: `Inventory lot "${lot.itemName || lot.metal}" (Lot ${lot.lot}) has low stock of only ${pcs} piece(s) remaining (Net Wt: ${netW} g).`,
+            time: "Vault Stock Alert",
+            read: false,
+            priority: pcs <= 2 ? "High" : "Medium",
+            actionText: "Refill Stock Lot",
+            actionRoute: "/inventory",
+          });
         });
-      });
-    }
+      }
 
-    // 4. Manual / Broadcast System Notifications from Database
-    if (dbNotifs && Array.isArray(dbNotifs)) {
-      dbNotifs
-        .filter((n: any) => {
-          const title = (n.title || "").toLowerCase();
-          const body = (n.body || n.message || "").toLowerCase();
-          return (
-            !title.includes("rate locked") &&
-            !title.includes("hallmark returned") &&
-            !title.includes("payment overdue") &&
-            !body.includes("zaveri exports until") &&
-            !body.includes("lakshmi gold house") &&
-            !body.includes("18k casting stock below reorder")
-          );
-        })
-        .forEach((n: any) => {
+      // 4. Custom Broadcast Announcements
+      if (dbNotifs && Array.isArray(dbNotifs)) {
+        dbNotifs.forEach((n: any) => {
           systemAlerts.push({
             id: n._id || `n-${Date.now()}`,
-            category: n.category || "Rate",
-            title: n.title || "System Announcement",
+            category: n.category || "System",
+            title: n.title || "Announcement",
             message: n.body || n.message || "",
             time: n.createdAt ? new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Broadcast",
             read: false,
-            priority: n.tone === "destructive" ? "High" : n.priority || "Normal",
+            priority: n.priority || "Normal",
             isDbNotification: true,
           });
         });
-    }
+      }
 
-    setList(systemAlerts);
-    setLoading(false);
+      setList(systemAlerts);
+    } catch (err) {
+      console.error("[Notifications Fetch Error]", err);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {

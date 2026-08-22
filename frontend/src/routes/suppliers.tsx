@@ -1,0 +1,1169 @@
+import { useState, useEffect, useMemo } from "react";
+import { useLocation } from "react-router-dom";
+import { toast } from "sonner";
+import {
+  Truck,
+  Plus,
+  Search,
+  Eye,
+  Pencil,
+  Trash2,
+  Building2,
+  Phone,
+  FileText,
+  DollarSign,
+  Scale,
+  CheckCircle2,
+  Calendar,
+  Layers,
+  Printer,
+  X,
+} from "lucide-react";
+
+import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  getCustomersApi,
+  createCustomerApi,
+  updateCustomerApi,
+  deleteCustomerApi,
+  getPurchaseOrdersApi,
+} from "@/lib/api";
+
+const inr = (v: number) =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(v || 0);
+
+const grams = (v: number) => `${(v || 0).toFixed(3)} g`;
+
+const ACCOUNT_GROUPS = [
+  "SUPPLIER",
+  "CUSTOMER",
+  "ADVANCES & RECEIVABLES",
+  "BANK",
+  "BANK OCC A/C",
+  "BRANCH/DIVISION",
+  "CAPITAL",
+  "CASH",
+  "CURRENT ASSETS",
+  "CURRENT LIABILITIES",
+  "DEPOSITS (ASSETS)",
+  "DEPOSITS (LIABILITIES)",
+  "DUTIES & TAXES",
+  "EXPENSES (DIRECT)",
+  "EXPENSES (INDIRECT)",
+  "FIXED ASSETS",
+  "INCOMES (DIRECT)",
+];
+
+export function SuppliersPage() {
+  const location = useLocation();
+  const [loading, setLoading] = useState(true);
+  const [suppliers, setSuppliers] = useState<any[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<any[]>([]);
+
+  // Search & Filter States
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+
+  // Selected Supplier for Profile / Ledger View
+  const [selectedSupplier, setSelectedSupplier] = useState<any>(null);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+
+  // Dialog States
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
+  const [isCashVoucherOpen, setIsCashVoucherOpen] = useState(false);
+  const [isGoldVoucherOpen, setIsGoldVoucherOpen] = useState(false);
+
+  // MMI Accounts Info — Create Account Master Form State (Matching Screenshot)
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [firmName, setFirmName] = useState("");
+  const [group, setGroup] = useState("SUPPLIER");
+  const [acNo, setAcNo] = useState("1002");
+  const [type, setType] = useState("Bullion Dealer");
+
+  // Triple Balances & Date
+  const [goldFineOpening, setGoldFineOpening] = useState("0.000");
+  const [goldFineType, setGoldFineType] = useState<"Dr" | "Cr">("Dr");
+  const [silverFineOpening, setSilverFineOpening] = useState("0.000");
+  const [silverFineType, setSilverFineType] = useState<"Dr" | "Cr">("Dr");
+  const [cashAmountOpening, setCashAmountOpening] = useState("0.00");
+  const [cashAmountType, setCashAmountType] = useState<"Dr" | "Cr">("Dr");
+  const [balDate, setBalDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [profitPercent, setProfitPercent] = useState("0.00");
+
+  // Tabbed Sub-Details
+  const [address, setAddress] = useState("");
+  const [city, setCity] = useState("Rajkot");
+  const [state, setState] = useState("Gujarat");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [gstin, setGstin] = useState("");
+  const [pan, setPan] = useState("");
+  const [bankDetails, setBankDetails] = useState("");
+  const [remarks, setRemarks] = useState("");
+
+  // Quick Settlement Forms
+  const [cashVoucher, setCashVoucher] = useState({
+    amount: 0,
+    type: "PAYMENT",
+    mode: "Cash",
+    date: new Date().toISOString().split("T")[0],
+    narration: "Cash settlement paid to supplier",
+  });
+
+  const [goldVoucher, setGoldVoucher] = useState({
+    fineGoldWeight: 0,
+    type: "ISSUE",
+    touch: 99.9,
+    date: new Date().toISOString().split("T")[0],
+    narration: "Fine gold metal transferred to supplier",
+  });
+
+  // Fetch Data
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const [allParties, pos] = await Promise.all([getCustomersApi(), getPurchaseOrdersApi()]);
+
+      // Filter Supplier accounts
+      const supplierList = (allParties || []).filter((p) => {
+        const groupUpper = (p.group || "").toUpperCase();
+        const typeUpper = (p.type || "").toUpperCase();
+        const nameUpper = (p.name || "").toUpperCase();
+        return (
+          groupUpper.includes("SUPPLIER") ||
+          typeUpper.includes("SUPPLIER") ||
+          typeUpper.includes("DEALER") ||
+          typeUpper.includes("REFINER") ||
+          typeUpper.includes("MANUFACTURER") ||
+          nameUpper.includes("REFINERY") ||
+          nameUpper.includes("BULLION")
+        );
+      });
+
+      setSuppliers(supplierList);
+      setPurchaseOrders(pos || []);
+    } catch (err) {
+      console.error("[Suppliers Fetch Error]", err);
+      toast.error("Failed to load suppliers data");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  useEffect(() => {
+    const handleCustomOpen = (e: any) => {
+      if (e.detail === "new_supplier" || e.detail === "new_account") {
+        handleOpenAdd();
+      }
+    };
+    window.addEventListener("open-app-form", handleCustomOpen);
+
+    if (location.search.includes("new=1") || location.search.includes("action=add")) {
+      handleOpenAdd();
+    }
+
+    return () => window.removeEventListener("open-app-form", handleCustomOpen);
+  }, [location.search, suppliers.length]);
+
+  // Open Add Account Master Modal
+  const handleOpenAdd = () => {
+    setEditingId(null);
+    const nextAcNo = String(1001 + suppliers.length);
+    setName("");
+    setFirmName("");
+    setGroup("SUPPLIER");
+    setAcNo(nextAcNo);
+    setType("Bullion Dealer");
+    setGoldFineOpening("0.000");
+    setGoldFineType("Dr");
+    setSilverFineOpening("0.000");
+    setSilverFineType("Dr");
+    setCashAmountOpening("0.00");
+    setCashAmountType("Dr");
+    setBalDate(new Date().toISOString().split("T")[0]);
+    setProfitPercent("0.00");
+    setAddress("");
+    setCity("Rajkot");
+    setState("Gujarat");
+    setPhone("");
+    setEmail("");
+    setGstin("");
+    setPan("");
+    setBankDetails("");
+    setRemarks("");
+    setIsAccountModalOpen(true);
+  };
+
+  // Open Edit Supplier Master Modal
+  const handleOpenEdit = (sup: any) => {
+    setEditingId(sup._id);
+    setName(sup.name || "");
+    setFirmName(sup.firmName || sup.name || "");
+    setGroup(sup.group || "SUPPLIER");
+    setAcNo(sup.code || sup.acNo || "1002");
+    setType(sup.type || "Bullion Dealer");
+    setGoldFineOpening(String(sup.openingGold || sup.goldFineOpening || 0));
+    setGoldFineType(sup.goldFineType || sup.openingGoldType || "Dr");
+    setSilverFineOpening(String(sup.silverFineOpening || 0));
+    setSilverFineType(sup.silverFineType || "Dr");
+    setCashAmountOpening(String(sup.openingCash || sup.cashAmountOpening || sup.outstanding || 0));
+    setCashAmountType(sup.cashAmountType || sup.openingCashType || "Dr");
+    setBalDate(sup.balDate || new Date().toISOString().split("T")[0]);
+    setProfitPercent(String(sup.profitPercent || 0));
+    setAddress(sup.address || "");
+    setCity(sup.city || "Rajkot");
+    setState(sup.state || "Gujarat");
+    setPhone(sup.phone || "");
+    setEmail(sup.email || "");
+    setGstin(sup.gstin || "");
+    setPan(sup.pan || "");
+    setBankDetails(sup.bankDetails || "");
+    setRemarks(sup.remarks || "");
+    setIsAccountModalOpen(true);
+  };
+
+  // Save Account Master
+  const handleSaveAccountMaster = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      toast.error("Please enter Account Name");
+      return;
+    }
+
+    try {
+      const goldWt = Number(goldFineOpening) || 0;
+      const cashAmt = Number(cashAmountOpening) || 0;
+      const signedCash = cashAmountType === "Dr" ? cashAmt : -cashAmt;
+      const signedGold = goldFineType === "Dr" ? goldWt : -goldWt;
+
+      const payload = {
+        name: name.trim(),
+        firmName: firmName.trim() || name.trim(),
+        code: acNo || `SUP-${String(suppliers.length + 1).padStart(3, "0")}`,
+        acNo: acNo || "1002",
+        group,
+        type,
+        openingCash: cashAmt,
+        openingCashType: cashAmountType,
+        outstanding: signedCash,
+        openingGold: goldWt,
+        openingGoldType: goldFineType,
+        fineGoldBalance: signedGold,
+        goldFineOpening: goldWt,
+        goldFineType,
+        silverFineOpening: Number(silverFineOpening) || 0,
+        silverFineType,
+        cashAmountOpening: cashAmt,
+        cashAmountType,
+        balDate,
+        profitPercent: Number(profitPercent) || 0,
+        address,
+        city,
+        state,
+        phone,
+        email,
+        gstin: gstin.toUpperCase(),
+        pan: pan.toUpperCase(),
+        bankDetails,
+        remarks,
+      };
+
+      if (editingId) {
+        await updateCustomerApi(editingId, payload);
+        toast.success(`Supplier Master "${name}" updated successfully!`);
+      } else {
+        await createCustomerApi(payload);
+        toast.success(`Supplier Master "${name}" created successfully!`);
+      }
+
+      setIsAccountModalOpen(false);
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save Account Master");
+    }
+  };
+
+  // Delete Supplier
+  const handleDeleteSupplier = async (id: string, supName: string) => {
+    if (!confirm(`Are you sure you want to delete supplier "${supName}"?`)) return;
+    try {
+      await deleteCustomerApi(id);
+      toast.success(`Supplier "${supName}" deleted`);
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete supplier");
+    }
+  };
+
+  // Open Profile & Ledger
+  const handleOpenProfile = (sup: any) => {
+    setSelectedSupplier(sup);
+    setIsProfileOpen(true);
+  };
+
+  // Save Cash Settlement
+  const handleSaveCashVoucher = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cashVoucher.amount || cashVoucher.amount <= 0) {
+      toast.error("Please enter valid cash amount");
+      return;
+    }
+    const amt = Number(cashVoucher.amount);
+    const isPay = cashVoucher.type === "PAYMENT";
+    const delta = isPay ? -amt : amt;
+
+    setSelectedSupplier((prev: any) => ({
+      ...prev,
+      outstanding: (prev.outstanding || 0) + delta,
+    }));
+
+    toast.success(`Cash ${isPay ? "Payment" : "Receipt"} of ${inr(amt)} logged for ${selectedSupplier.name}!`);
+    setIsCashVoucherOpen(false);
+  };
+
+  // Save Gold Settlement
+  const handleSaveGoldVoucher = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!goldVoucher.fineGoldWeight || goldVoucher.fineGoldWeight <= 0) {
+      toast.error("Please enter valid fine gold weight");
+      return;
+    }
+    const wt = Number(goldVoucher.fineGoldWeight);
+    const isIssue = goldVoucher.type === "ISSUE";
+    const delta = isIssue ? -wt : wt;
+
+    setSelectedSupplier((prev: any) => ({
+      ...prev,
+      fineGoldBalance: (prev.fineGoldBalance || 0) + delta,
+    }));
+
+    toast.success(`Fine Gold ${isIssue ? "Issued" : "Received"} of ${grams(wt)} logged for ${selectedSupplier.name}!`);
+    setIsGoldVoucherOpen(false);
+  };
+
+  // Filtered Suppliers List
+  const filteredSuppliers = useMemo(() => {
+    return suppliers.filter((s) => {
+      const q = searchQuery.toLowerCase().trim();
+      const matchesSearch =
+        !q ||
+        (s.name && s.name.toLowerCase().includes(q)) ||
+        (s.firmName && s.firmName.toLowerCase().includes(q)) ||
+        (s.code && s.code.toLowerCase().includes(q)) ||
+        (s.phone && s.phone.toLowerCase().includes(q)) ||
+        (s.city && s.city.toLowerCase().includes(q)) ||
+        (s.gstin && s.gstin.toLowerCase().includes(q));
+
+      const matchesCat = categoryFilter === "ALL" || s.type === categoryFilter || s.group === categoryFilter;
+
+      return matchesSearch && matchesCat;
+    });
+  }, [suppliers, searchQuery, categoryFilter]);
+
+  // Aggregate Summary Metrics
+  const totalPayableCash = suppliers.reduce((sum, s) => sum + (Number(s.outstanding || s.cashAmountOpening) || 0), 0);
+  const totalPayableGold = suppliers.reduce((sum, s) => sum + (Number(s.fineGoldBalance || s.goldFineOpening) || 0), 0);
+
+  return (
+    <div className="mx-auto max-w-[1600px] space-y-6">
+      {/* Page Header */}
+      <PageHeader
+        title="Supplier Masters & Accounts Ledger"
+        description="Complete Supplier Account Masters with Triple Balances (Gold Fine, Silver Fine, Cash Amount) & Khata Statements."
+        actions={
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              onClick={handleOpenAdd}
+              className="gap-1.5 font-extrabold bg-amber-600 hover:bg-amber-700 text-white shadow-sm text-xs"
+            >
+              <Plus className="size-4" /> + Add Supplier Master
+            </Button>
+          </div>
+        }
+      />
+
+      {/* KPI Stats Cards */}
+      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Total Payable Cash Balance"
+          value={inr(totalPayableCash)}
+          sub="net outstanding payable to suppliers"
+          tone="gold"
+          icon={DollarSign}
+        />
+        <StatCard
+          label="Total Payable Fine Gold"
+          value={grams(totalPayableGold)}
+          sub="fine gold metal payable (24K)"
+          tone="gold"
+          icon={Scale}
+        />
+        <StatCard
+          label="Active Suppliers Count"
+          value={String(suppliers.length)}
+          sub="registered dealers & refiners"
+          tone="silver"
+          icon={Truck}
+        />
+        <StatCard
+          label="Total Purchase Vouchers"
+          value={String(purchaseOrders.length)}
+          sub="inward procurement records"
+          tone="gold"
+          icon={FileText}
+        />
+      </div>
+
+      {/* Main Panel: Supplier Accounts Directory Table */}
+      <Panel title="Supplier Accounts Directory" subtitle="Manage bullion traders, refiners, and jewellery vendors.">
+        {/* Search & Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative w-full sm:w-80">
+              <Search className="size-4 absolute left-3 top-2.5 text-muted-foreground" />
+              <Input
+                placeholder="Search supplier, firm, phone, GSTIN, city..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 h-9 text-xs bg-background border-border/80 focus-visible:ring-amber-500"
+              />
+            </div>
+            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+              <SelectTrigger className="h-9 text-xs bg-background w-48 font-semibold">
+                <SelectValue placeholder="Category / Group" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Groups</SelectItem>
+                <SelectItem value="SUPPLIER">SUPPLIER</SelectItem>
+                <SelectItem value="Bullion Dealer">Bullion Dealer</SelectItem>
+                <SelectItem value="Refiner">Gold Refiner</SelectItem>
+                <SelectItem value="Jewellery Manufacturer">Jewellery Manufacturer</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="text-xs text-muted-foreground font-medium">
+            Showing <strong className="text-foreground">{filteredSuppliers.length}</strong> of {suppliers.length} suppliers
+          </div>
+        </div>
+
+        {/* Supplier Master Table */}
+        <div className="overflow-x-auto rounded-xl border border-border/80 shadow-xs">
+          <Table className="w-full text-xs min-w-[1200px]">
+            <TableHeader className="bg-amber-500/10 dark:bg-amber-950/30">
+              <TableRow className="border-b border-border/80">
+                <TableHead className="w-12 text-center font-bold">S.No</TableHead>
+                <TableHead className="font-bold">Supplier / Account Name</TableHead>
+                <TableHead className="font-bold">Group / Type</TableHead>
+                <TableHead className="font-bold">Contact & GSTIN</TableHead>
+                <TableHead className="text-right font-bold">Opening Cash (₹)</TableHead>
+                <TableHead className="text-right font-bold">Opening Gold (g)</TableHead>
+                <TableHead className="text-right font-extrabold text-foreground">Current Cash Bal (₹)</TableHead>
+                <TableHead className="text-right font-extrabold text-amber-800 dark:text-amber-300">Gold Fine Bal (g)</TableHead>
+                <TableHead className="text-right font-bold">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredSuppliers.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={9} className="text-center py-10 text-muted-foreground">
+                    No supplier accounts found. Click <strong>"+ Add Supplier Master"</strong> to register one.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filteredSuppliers.map((sup, idx) => {
+                  const cashBal = Number(sup.outstanding || sup.cashAmountOpening) || 0;
+                  const goldBal = Number(sup.fineGoldBalance || sup.goldFineOpening) || 0;
+
+                  return (
+                    <TableRow key={sup._id || sup.code} className="hover:bg-muted/40 transition-colors border-b border-border/40">
+                      <TableCell className="text-center font-bold text-xs text-muted-foreground">{idx + 1}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-col">
+                          <span className="font-extrabold text-foreground text-xs">{sup.name}</span>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span className="text-[11px] text-muted-foreground">{sup.firmName || sup.name}</span>
+                            <Badge variant="outline" className="text-[9px] px-1 py-0 bg-amber-50 text-amber-900 border-amber-300 font-bold">
+                              {sup.code || sup.acNo || "SUP"}
+                            </Badge>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-bold text-xs text-amber-900 dark:text-amber-300">{sup.group || "SUPPLIER"}</span>
+                          <span className="text-[11px] text-muted-foreground">{sup.city || "Rajkot"}, {sup.state || "Gujarat"}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col text-xs">
+                          <span className="font-semibold text-foreground">{sup.phone || "—"}</span>
+                          <span className="text-[11px] text-muted-foreground font-mono">{sup.gstin || "URD (Unregistered)"}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="num text-right font-medium text-xs">
+                        {inr(sup.openingCash || sup.cashAmountOpening || 0)} {sup.cashAmountType || "Dr"}
+                      </TableCell>
+                      <TableCell className="num text-right font-medium text-xs">
+                        {grams(sup.openingGold || sup.goldFineOpening || 0)} {sup.goldFineType || "Dr"}
+                      </TableCell>
+                      <TableCell className="num text-right font-extrabold text-xs text-foreground">
+                        <span className={cashBal >= 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}>
+                          {inr(Math.abs(cashBal))} {cashBal >= 0 ? "Dr" : "Cr"}
+                        </span>
+                      </TableCell>
+                      <TableCell className="num text-right font-extrabold text-xs text-amber-900 dark:text-amber-300">
+                        {grams(Math.abs(goldBal))} {goldBal >= 0 ? "Dr" : "Cr"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 text-xs font-bold text-amber-800 hover:bg-amber-50 dark:hover:bg-slate-800"
+                            onClick={() => handleOpenProfile(sup)}
+                          >
+                            <Eye className="size-3.5 mr-1" /> Profile & Khata
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 text-xs font-bold text-blue-700 hover:bg-blue-50 dark:hover:bg-slate-800"
+                            onClick={() => handleOpenEdit(sup)}
+                          >
+                            <Pencil className="size-3.5 mr-1" /> Edit
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="size-7 text-muted-foreground hover:text-destructive"
+                            onClick={() => handleDeleteSupplier(sup._id, sup.name)}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </Panel>
+
+      {/* ========================================================================= */}
+      {/* MODAL: ACCOUNTS INFO — CREATE / EDIT ACCOUNT MASTER (MATCHES SCREENSHOT)   */}
+      {/* ========================================================================= */}
+      <Dialog open={isAccountModalOpen} onOpenChange={setIsAccountModalOpen}>
+        <DialogContent className="sm:max-w-3xl border-amber-400 rounded-2xl p-6 text-xs max-h-[92vh] overflow-y-auto">
+          <DialogHeader className="border-b border-border pb-3">
+            <DialogTitle className="font-extrabold text-lg text-amber-950 dark:text-amber-300 flex items-center gap-2">
+              <Building2 className="size-5 text-amber-600" />
+              {editingId ? "Accounts Info — Edit Account Master" : "Accounts Info — Create Account Master"}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Customer & Supplier Account Master with Triple Balances (Gold Fine, Silver Fine, Cash Amount).
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveAccountMaster} className="space-y-4 pt-2">
+            {/* Row 1: Account Name, Group, A/c No */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-muted/40 p-3 rounded-xl border border-border/80">
+              <div className="sm:col-span-6 grid gap-1">
+                <Label className="font-extrabold text-foreground">
+                  Account Name <span className="text-amber-500 font-bold">*</span>
+                </Label>
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. SANMATI JEWELLRS or RS GOLD"
+                  className="bg-background font-bold text-xs h-9"
+                  required
+                />
+              </div>
+
+              <div className="sm:col-span-4 grid gap-1">
+                <Label className="font-extrabold text-foreground">
+                  Group <span className="text-amber-500 font-bold">*</span>
+                </Label>
+                <Select value={group} onValueChange={setGroup}>
+                  <SelectTrigger className="bg-background font-bold text-xs h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ACCOUNT_GROUPS.map((g) => (
+                      <SelectItem key={g} value={g}>
+                        {g}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="sm:col-span-2 grid gap-1">
+                <Label className="font-extrabold text-foreground">A/c No</Label>
+                <Input
+                  value={acNo}
+                  onChange={(e) => setAcNo(e.target.value)}
+                  placeholder="1002"
+                  className="bg-background font-bold text-xs h-9"
+                />
+              </div>
+            </div>
+
+            {/* TRIPLE OPENING BALANCE BOX (Matching Screenshot) */}
+            <div className="p-3.5 rounded-xl border-2 border-amber-300 bg-amber-50/70 dark:bg-amber-950/40 space-y-3">
+              <span className="font-extrabold text-amber-900 dark:text-amber-200 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                <Scale className="size-4 text-amber-600" /> Opening Balance & Fine Gold Settings
+              </span>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* Gold Fine Balance */}
+                <div className="bg-background p-2.5 rounded-lg border border-amber-200 space-y-1">
+                  <Label className="font-bold text-amber-900 dark:text-amber-200">Gold Fine (Grams)</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      type="number"
+                      step="0.001"
+                      value={goldFineOpening}
+                      onChange={(e) => setGoldFineOpening(e.target.value)}
+                      className="h-8 text-xs font-extrabold bg-background text-amber-800"
+                      placeholder="0.000"
+                    />
+                    <div className="flex items-center gap-1">
+                      <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
+                        <input
+                          type="radio"
+                          name="gType"
+                          checked={goldFineType === "Dr"}
+                          onChange={() => setGoldFineType("Dr")}
+                        />
+                        Dr
+                      </label>
+                      <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
+                        <input
+                          type="radio"
+                          name="gType"
+                          checked={goldFineType === "Cr"}
+                          onChange={() => setGoldFineType("Cr")}
+                        />
+                        Cr
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Silver Fine Balance */}
+                <div className="bg-background p-2.5 rounded-lg border border-border space-y-1">
+                  <Label className="font-bold text-foreground">Silver Fine (Grams)</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      type="number"
+                      step="0.001"
+                      value={silverFineOpening}
+                      onChange={(e) => setSilverFineOpening(e.target.value)}
+                      className="h-8 text-xs font-bold bg-background"
+                      placeholder="0.000"
+                    />
+                    <div className="flex items-center gap-1">
+                      <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
+                        <input
+                          type="radio"
+                          name="sType"
+                          checked={silverFineType === "Dr"}
+                          onChange={() => setSilverFineType("Dr")}
+                        />
+                        Dr
+                      </label>
+                      <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
+                        <input
+                          type="radio"
+                          name="sType"
+                          checked={silverFineType === "Cr"}
+                          onChange={() => setSilverFineType("Cr")}
+                        />
+                        Cr
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Cash Amount Balance */}
+                <div className="bg-background p-2.5 rounded-lg border border-border space-y-1">
+                  <Label className="font-bold text-foreground">Cash Amount (₹)</Label>
+                  <div className="flex gap-2 items-center">
+                    <Input
+                      type="number"
+                      value={cashAmountOpening}
+                      onChange={(e) => setCashAmountOpening(e.target.value)}
+                      className="h-8 text-xs font-bold bg-background"
+                      placeholder="0.00"
+                    />
+                    <div className="flex items-center gap-1">
+                      <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
+                        <input
+                          type="radio"
+                          name="cType"
+                          checked={cashAmountType === "Dr"}
+                          onChange={() => setCashAmountType("Dr")}
+                        />
+                        Dr
+                      </label>
+                      <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
+                        <input
+                          type="radio"
+                          name="cType"
+                          checked={cashAmountType === "Cr"}
+                          onChange={() => setCashAmountType("Cr")}
+                        />
+                        Cr
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs pt-1">
+                <div>
+                  <Label className="font-semibold text-foreground">Bal Date</Label>
+                  <Input
+                    type="date"
+                    value={balDate}
+                    onChange={(e) => setBalDate(e.target.value)}
+                    className="h-7 text-xs bg-background cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <Label className="font-semibold text-foreground">Profit %</Label>
+                  <Input
+                    type="number"
+                    value={profitPercent}
+                    onChange={(e) => setProfitPercent(e.target.value)}
+                    className="h-7 text-xs bg-background"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Sub-Details Tabs */}
+            <Tabs defaultValue="detail" className="w-full">
+              <TabsList className="bg-muted/50 p-1 border border-border/60">
+                <TabsTrigger value="detail" className="text-xs font-semibold">A/c Detail</TabsTrigger>
+                <TabsTrigger value="tax" className="text-xs font-semibold">Tax Details</TabsTrigger>
+                <TabsTrigger value="personal" className="text-xs font-semibold">Personal Details</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="detail" className="mt-3 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Address</Label>
+                    <Input
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="Street address..."
+                      className="bg-background"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">City</Label>
+                    <Input
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="Rajkot"
+                      className="bg-background"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Phone / Mobile</Label>
+                    <Input
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="Phone / Mobile..."
+                      className="bg-background"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Email</Label>
+                    <Input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="supplier@example.com"
+                      className="bg-background"
+                    />
+                  </div>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="tax" className="mt-3 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">GSTIN</Label>
+                    <Input
+                      value={gstin}
+                      onChange={(e) => setGstin(e.target.value)}
+                      placeholder="24AAAAA0000A1Z5"
+                      className="bg-background font-mono text-xs uppercase"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">PAN</Label>
+                    <Input
+                      value={pan}
+                      onChange={(e) => setPan(e.target.value)}
+                      placeholder="ABCDE1234F"
+                      className="bg-background font-mono text-xs uppercase"
+                    />
+                  </div>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="personal" className="mt-3 space-y-3">
+                <div className="grid gap-2">
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Bank Account Details</Label>
+                    <Input
+                      value={bankDetails}
+                      onChange={(e) => setBankDetails(e.target.value)}
+                      placeholder="Bank Name, A/c No, IFSC Code..."
+                      className="bg-background"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Remarks / Notes</Label>
+                    <Input
+                      value={remarks}
+                      onChange={(e) => setRemarks(e.target.value)}
+                      placeholder="Special instructions or supplier remarks..."
+                      className="bg-background"
+                    />
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsAccountModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="font-extrabold bg-amber-600 hover:bg-amber-700 text-white">
+                <CheckCircle2 className="size-4 mr-1" /> {editingId ? "Update Account Master" : "Save Account Master"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* ========================================================================= */}
+      {/* MODAL: SUPPLIER PROFILE & KHATA LEDGER VIEW                               */}
+      {/* ========================================================================= */}
+      <Dialog open={isProfileOpen} onOpenChange={setIsProfileOpen}>
+        {selectedSupplier && (
+          <DialogContent className="sm:max-w-4xl border-amber-400 rounded-2xl p-6 text-xs max-h-[92vh] overflow-y-auto">
+            <DialogHeader className="border-b border-border pb-3 flex flex-row items-center justify-between">
+              <div>
+                <DialogTitle className="font-extrabold text-lg text-amber-950 dark:text-amber-300 flex items-center gap-2">
+                  <Truck className="size-5 text-amber-600" /> {selectedSupplier.name}
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground">
+                  Firm: <strong className="text-foreground">{selectedSupplier.firmName || selectedSupplier.name}</strong> | Code: {selectedSupplier.code || selectedSupplier.acNo} | GSTIN: {selectedSupplier.gstin || "URD"}
+                </DialogDescription>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => setIsCashVoucherOpen(true)}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1"
+                >
+                  <DollarSign className="size-3.5" /> Pay Cash (₹)
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => setIsGoldVoucherOpen(true)}
+                  className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs gap-1"
+                >
+                  <Scale className="size-3.5" /> Issue Gold (g)
+                </Button>
+              </div>
+            </DialogHeader>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 my-3">
+              <div className="bg-amber-500/10 border border-amber-300/60 p-3 rounded-xl">
+                <span className="text-[11px] text-muted-foreground font-semibold block">Outstanding Cash Balance</span>
+                <span className="text-base font-black text-amber-950 dark:text-amber-200">
+                  {inr(Math.abs(selectedSupplier.outstanding || selectedSupplier.cashAmountOpening || 0))} {(selectedSupplier.outstanding || 0) >= 0 ? "Dr (Payable)" : "Cr (Advance)"}
+                </span>
+              </div>
+
+              <div className="bg-amber-500/10 border border-amber-300/60 p-3 rounded-xl">
+                <span className="text-[11px] text-muted-foreground font-semibold block">Fine Gold Balance (24K)</span>
+                <span className="text-base font-black text-amber-900 dark:text-amber-300">
+                  {grams(Math.abs(selectedSupplier.fineGoldBalance || selectedSupplier.goldFineOpening || 0))} {(selectedSupplier.fineGoldBalance || 0) >= 0 ? "Dr (Payable)" : "Cr (Advance)"}
+                </span>
+              </div>
+
+              <div className="bg-muted/40 border border-border p-3 rounded-xl">
+                <span className="text-[11px] text-muted-foreground font-semibold block">Contact Info</span>
+                <span className="text-xs font-bold text-foreground block">{selectedSupplier.phone || "No phone registered"}</span>
+                <span className="text-[11px] text-muted-foreground">{selectedSupplier.city || "Rajkot"}, {selectedSupplier.state || "Gujarat"}</span>
+              </div>
+            </div>
+
+            <Tabs defaultValue="ledger" className="w-full mt-2">
+              <TabsList className="bg-muted/60 p-1 border border-border/60">
+                <TabsTrigger value="ledger" className="text-xs font-semibold">Khata Ledger Statement</TabsTrigger>
+                <TabsTrigger value="purchases" className="text-xs font-semibold">
+                  Purchase Invoices ({purchaseOrders.filter((p) => p.supplier === selectedSupplier.name).length})
+                </TabsTrigger>
+                <TabsTrigger value="master" className="text-xs font-semibold">Supplier Master Specs</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="ledger" className="mt-3 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-foreground text-xs">Combined Cash & Metal Account Statement</span>
+                  <Button size="sm" variant="outline" onClick={() => window.print()} className="h-7 text-xs font-bold gap-1">
+                    <Printer className="size-3.5" /> Print Statement
+                  </Button>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-border">
+                  <Table className="w-full text-xs">
+                    <TableHeader className="bg-muted/40">
+                      <TableRow>
+                        <TableHead className="w-24 font-bold">Date</TableHead>
+                        <TableHead className="font-bold">Type & Ref</TableHead>
+                        <TableHead className="text-right font-bold">Cash Dr (₹)</TableHead>
+                        <TableHead className="text-right font-bold">Cash Cr (₹)</TableHead>
+                        <TableHead className="text-right font-bold">Gold Dr (g)</TableHead>
+                        <TableHead className="text-right font-bold">Gold Cr (g)</TableHead>
+                        <TableHead className="font-bold">Narration</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow className="bg-amber-50/50 dark:bg-amber-950/20 font-bold">
+                        <TableCell>Opening</TableCell>
+                        <TableCell>Opening Balance</TableCell>
+                        <TableCell className="text-right">{inr(selectedSupplier.cashAmountOpening || selectedSupplier.openingCash || 0)}</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="text-right">{grams(selectedSupplier.goldFineOpening || selectedSupplier.openingGold || 0)}</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="text-muted-foreground">Opening Ledger Balance</TableCell>
+                      </TableRow>
+
+                      {purchaseOrders
+                        .filter((p) => p.supplier === selectedSupplier.name)
+                        .map((po, pIdx) => (
+                          <TableRow key={pIdx}>
+                            <TableCell className="font-medium">{po.date}</TableCell>
+                            <TableCell>
+                              <div className="flex flex-col">
+                                <span className="font-bold">{po.no}</span>
+                                <span className="text-[10px] text-muted-foreground">{po.series || "PURCHASE"}</span>
+                              </div>
+                            </TableCell>
+                            <TableCell className="num text-right font-bold text-amber-900">{inr(po.amount)}</TableCell>
+                            <TableCell className="num text-right text-muted-foreground">—</TableCell>
+                            <TableCell className="num text-right font-bold text-amber-900">{grams(po.fineGoldWeight || 0)}</TableCell>
+                            <TableCell className="num text-right text-muted-foreground">—</TableCell>
+                            <TableCell className="text-muted-foreground text-[11px]">Inward Purchase Invoice #{po.billNo || po.no}</TableCell>
+                          </TableRow>
+                        ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="purchases" className="mt-3">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Voucher No</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Bill No</TableHead>
+                      <TableHead className="text-right">Gold Fine (g)</TableHead>
+                      <TableHead className="text-right">Total Amount (₹)</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {purchaseOrders
+                      .filter((p) => p.supplier === selectedSupplier.name)
+                      .map((po, pIdx) => (
+                        <TableRow key={pIdx}>
+                          <TableCell className="font-bold">{po.no}</TableCell>
+                          <TableCell>{po.date}</TableCell>
+                          <TableCell>{po.billNo || "N/A"}</TableCell>
+                          <TableCell className="num text-right font-bold text-amber-800">{grams(po.fineGoldWeight || 0)}</TableCell>
+                          <TableCell className="num text-right font-extrabold">{inr(po.amount)}</TableCell>
+                        </TableRow>
+                      ))}
+                  </TableBody>
+                </Table>
+              </TabsContent>
+
+              <TabsContent value="master" className="mt-3">
+                <div className="grid grid-cols-2 gap-3 bg-muted/30 p-4 rounded-xl border border-border">
+                  <div>
+                    <p className="text-muted-foreground">Supplier Code:</p>
+                    <p className="font-bold text-foreground">{selectedSupplier.code || selectedSupplier.acNo}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Group / Category:</p>
+                    <p className="font-bold text-foreground">{selectedSupplier.group} ({selectedSupplier.type})</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">City & State:</p>
+                    <p className="font-bold text-foreground">{selectedSupplier.city || "Rajkot"}, {selectedSupplier.state || "Gujarat"}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">GSTIN:</p>
+                    <p className="font-bold text-foreground font-mono">{selectedSupplier.gstin || "URD"}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">PAN:</p>
+                    <p className="font-bold text-foreground font-mono">{selectedSupplier.pan || "—"}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Bank Account Details:</p>
+                    <p className="font-bold text-foreground">{selectedSupplier.bankDetails || "Not registered"}</p>
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
+
+            <DialogFooter className="border-t border-border pt-3">
+              <Button size="sm" onClick={() => setIsProfileOpen(false)}>Close Profile</Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      {/* MODAL: PAY CASH VOUCHER */}
+      <Dialog open={isCashVoucherOpen} onOpenChange={setIsCashVoucherOpen}>
+        <DialogContent className="sm:max-w-md border-emerald-400 rounded-2xl p-5 text-xs">
+          <DialogHeader className="border-b border-border pb-2">
+            <DialogTitle className="font-bold text-base text-emerald-950 dark:text-emerald-300">
+              Record Supplier Cash Settlement
+            </DialogTitle>
+            <DialogDescription>Supplier: <strong>{selectedSupplier?.name}</strong></DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveCashVoucher} className="space-y-3 pt-2">
+            <div className="space-y-1">
+              <Label className="font-bold">Cash Amount (₹) *</Label>
+              <Input
+                type="number"
+                required
+                value={cashVoucher.amount || ""}
+                onChange={(e) => setCashVoucher({ ...cashVoucher, amount: Number(e.target.value) })}
+                placeholder="Enter cash payment amount"
+                className="h-9 text-sm font-extrabold"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="font-bold">Voucher Type</Label>
+              <Select value={cashVoucher.type} onValueChange={(val) => setCashVoucher({ ...cashVoucher, type: val })}>
+                <SelectTrigger className="h-8 text-xs font-semibold">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PAYMENT">Cash Paid (Reduces Balance)</SelectItem>
+                  <SelectItem value="RECEIPT">Cash Received (Increases Balance)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3">
+              <Button type="button" variant="outline" onClick={() => setIsCashVoucherOpen(false)}>Cancel</Button>
+              <Button type="submit" className="font-bold bg-emerald-600 hover:bg-emerald-700 text-white">Save Cash Settlement</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL: ISSUE GOLD VOUCHER */}
+      <Dialog open={isGoldVoucherOpen} onOpenChange={setIsGoldVoucherOpen}>
+        <DialogContent className="sm:max-w-md border-amber-400 rounded-2xl p-5 text-xs">
+          <DialogHeader className="border-b border-border pb-2">
+            <DialogTitle className="font-bold text-base text-amber-950 dark:text-amber-300">
+              Record Fine Gold Metal Settlement
+            </DialogTitle>
+            <DialogDescription>Supplier: <strong>{selectedSupplier?.name}</strong></DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveGoldVoucher} className="space-y-3 pt-2">
+            <div className="space-y-1">
+              <Label className="font-bold">Fine Gold Weight (g) *</Label>
+              <Input
+                type="number"
+                step="0.001"
+                required
+                value={goldVoucher.fineGoldWeight || ""}
+                onChange={(e) => setGoldVoucher({ ...goldVoucher, fineGoldWeight: Number(e.target.value) })}
+                placeholder="0.000"
+                className="h-9 text-sm font-extrabold"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="font-bold">Voucher Type</Label>
+              <Select value={goldVoucher.type} onValueChange={(val) => setGoldVoucher({ ...goldVoucher, type: val })}>
+                <SelectTrigger className="h-8 text-xs font-semibold">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ISSUE">Gold Metal Issued / Paid (Reduces Balance)</SelectItem>
+                  <SelectItem value="RECEIVE">Gold Metal Received (Increases Balance)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3">
+              <Button type="button" variant="outline" onClick={() => setIsGoldVoucherOpen(false)}>Cancel</Button>
+              <Button type="submit" className="font-bold bg-amber-600 hover:bg-amber-700 text-white">Save Metal Settlement</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export default SuppliersPage;

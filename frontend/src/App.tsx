@@ -11,6 +11,8 @@ import { AccountsPage } from "./routes/accounts";
 import { ReportsPage } from "./routes/reports";
 import { NotificationsPage } from "./routes/notifications";
 import { KarigarsPage } from "./routes/karigars";
+import { SuppliersPage } from "./routes/suppliers";
+import { ExpensesPage } from "./routes/expenses";
 
 export function App() {
   return (
@@ -20,11 +22,13 @@ export function App() {
         <Route element={<RootLayout />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/customers" element={<CustomersPage />} />
+          <Route path="/suppliers" element={<SuppliersPage />} />
           <Route path="/purchase" element={<PurchasePage />} />
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/karigars" element={<KarigarsPage />} />
           <Route path="/billing" element={<BillingPage />} />
           <Route path="/accounts" element={<AccountsPage />} />
+          <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
         </Route>

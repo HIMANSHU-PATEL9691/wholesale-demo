@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import { FileText, Plus, Trash2, Printer, Share2, Check, Eye, X, Boxes, Sparkles, User, MapPin, Phone, FileCheck, Search, UserPlus, Pencil, Calculator, Calendar } from "lucide-react";
+import { FileText, Plus, Trash2, Printer, Share2, Check, Eye, X, Boxes, Sparkles, User, MapPin, Phone, FileCheck, Search, UserPlus, Pencil, Calculator, Calendar, CreditCard, CheckCircle2 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard, StatusPill } from "@/components/erp/ui";
 import { Button } from "@/components/ui/button";
@@ -218,6 +218,18 @@ export function BillingPage() {
   // Customer Search Term inside Modal
   const [customerSearchTerm, setCustomerSearchTerm] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const customerSearchRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (customerSearchRef.current && !customerSearchRef.current.contains(e.target as Node)) {
+        setIsSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   // Table Live Search Query
   const [tableSearchQuery, setTableSearchQuery] = useState("");
 
@@ -242,6 +254,72 @@ export function BillingPage() {
   const [formGoodsDeliver, setFormGoodsDeliver] = useState(true);
   const [formFinalVoucher, setFormFinalVoucher] = useState(true);
   const [formNarration, setFormNarration] = useState("");
+
+  // Selected Customer Khata State
+  const [selectedCustomerKhata, setSelectedCustomerKhata] = useState<{
+    goldFine: number;
+    silverFine: number;
+    cashAmount: number;
+    dueAmount: number;
+    group: string;
+  }>({ goldFine: 0, silverFine: 0, cashAmount: 0, dueAmount: 0, group: "CUSTOMER" });
+
+  // MMI Settlement Dock State & Actions
+  const [activeDockAction, setActiveDockAction] = useState<"1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "0" | null>(null);
+
+  // 10 Settlement Action State Lists
+  const [receiptList, setReceiptList] = useState<any[]>([]);
+  const [paymentList, setPaymentList] = useState<any[]>([]);
+  const [adjustList, setAdjustList] = useState<any[]>([]);
+  const [metalRcptList, setMetalRcptList] = useState<any[]>([]);
+  const [metalPaidList, setMetalPaidList] = useState<any[]>([]);
+  const [goldBhavList, setGoldBhavList] = useState<any[]>([]);
+  const [silvBhavList, setSilvBhavList] = useState<any[]>([]);
+  const [transferList, setTransferList] = useState<any[]>([]);
+  const [balAdjustList, setBalAdjustList] = useState<any[]>([]);
+  const [commisionList, setCommisionList] = useState<any[]>([]);
+
+  // Sundry Grid Rows State
+  const [addSundryAmount, setAddSundryAmount] = useState<number>(0);
+  const [lessSundryAmount, setLessSundryAmount] = useState<number>(0);
+  const [rateDiffSundryAmount, setRateDiffSundryAmount] = useState<number>(0);
+  const [roundOffSundryAmount, setRoundOffSundryAmount] = useState<number>(0);
+
+  // 4-Metal Rcpt & 5-Metal Paid Form Detailed State
+  const [metalFormMode, setMetalFormMode] = useState<"Receipt" | "Payment">("Receipt");
+  const [metalFormItem, setMetalFormItem] = useState("GOLD");
+  const [metalFormGross, setMetalFormGross] = useState("80.000");
+  const [metalFormTouch, setMetalFormTouch] = useState("100.00");
+  const [metalFormRate, setMetalFormRate] = useState("0.00");
+  const [metalFormPcs, setMetalFormPcs] = useState("1");
+  const [metalFormNarration, setMetalFormNarration] = useState("");
+
+  // 6-Gold Bhav & 7-Silv Bhav Form Detailed State
+  const [bhavFormMode, setBhavFormMode] = useState<"1.Sale" | "2.Purchase">("2.Purchase");
+  const [bhavFormWeight, setBhavFormWeight] = useState("2.350");
+  const [bhavFormTouch1, setBhavFormTouch1] = useState("0.00");
+  const [bhavFormRate, setBhavFormRate] = useState("6400.00");
+  const [bhavFormTouch2, setBhavFormTouch2] = useState("0.00");
+  const [bhavFormNarration, setBhavFormNarration] = useState("");
+
+  // 8-Transfer Form State
+  const [transferFormFrom, setTransferFormFrom] = useState("COUNTER CASH");
+  const [transferFormTo, setTransferFormTo] = useState("");
+  const [transferFormGoldFine, setTransferFormGoldFine] = useState("0.000");
+  const [transferFormAmount, setTransferFormAmount] = useState("0");
+  const [transferFormNarration, setTransferFormNarration] = useState("");
+
+  // 9-Bal Adjust Form State
+  const [adjustGoldFine, setAdjustGoldFine] = useState("0.000");
+  const [adjustSilverFine, setAdjustSilverFine] = useState("0.000");
+  const [adjustCashAmount, setAdjustCashAmount] = useState("0");
+  const [adjustNarration, setAdjustNarration] = useState("");
+
+  // 0-Commission Form State
+  const [agentName, setAgentName] = useState("");
+  const [agentCommRate, setAgentCommRate] = useState("1.0");
+  const [agentCommAmount, setAgentCommAmount] = useState("0");
+  const [agentNarration, setAgentNarration] = useState("");
 
   // Voucher Breakdown States
   const [formDiaVal, setFormDiaVal] = useState("0");
@@ -350,6 +428,22 @@ export function BillingPage() {
     setOnlineType(fullInv.onlineType || inv.onlineType || "UPI");
     setOnlineAmountInput(String(fullInv.onlineAmount ?? inv.onlineAmount ?? 0));
 
+    // Restore settlements & sundry inputs from saved invoice data
+    setReceiptList(fullInv.receipts || inv.receipts || []);
+    setPaymentList(fullInv.payments || inv.payments || []);
+    setMetalRcptList(fullInv.metalReceipts || inv.metalReceipts || []);
+    setMetalPaidList(fullInv.metalPaids || inv.metalPaids || []);
+    setGoldBhavList(fullInv.goldBhavs || inv.goldBhavs || []);
+    setSilvBhavList(fullInv.silvBhavs || inv.silvBhavs || []);
+    setAdjustList(fullInv.adjustments || inv.adjustments || []);
+    setBalAdjustList(fullInv.balAdjustments || inv.balAdjustments || []);
+    setCommisionList(fullInv.commisions || inv.commisions || []);
+
+    setAddSundryAmount(Number(fullInv.addSundryAmount ?? inv.addSundryAmount ?? 0));
+    setLessSundryAmount(Number(fullInv.lessSundryAmount ?? inv.lessSundryAmount ?? 0));
+    setRateDiffSundryAmount(Number(fullInv.rateDiffSundryAmount ?? inv.rateDiffSundryAmount ?? 0));
+    setRoundOffSundryAmount(Number(fullInv.roundOffSundryAmount ?? inv.roundOffSundryAmount ?? 0));
+
     if (isViewModalOpen) setIsViewModalOpen(false);
     setIsFormOpen(true);
     toast.info(`Editing Wholesale Bill #${rawNo}`);
@@ -376,6 +470,23 @@ export function BillingPage() {
     setOnlineType("UPI");
     setOnlineAmountInput("0");
 
+    // Reset all settlement lists and sundry inputs for clean new bill
+    setReceiptList([]);
+    setPaymentList([]);
+    setMetalRcptList([]);
+    setMetalPaidList([]);
+    setGoldBhavList([]);
+    setSilvBhavList([]);
+    setAdjustList([]);
+    setBalAdjustList([]);
+    setCommisionList([]);
+    setActiveDockAction(null);
+
+    setAddSundryAmount(0);
+    setLessSundryAmount(0);
+    setRateDiffSundryAmount(0);
+    setRoundOffSundryAmount(0);
+
     setLineItems([
       { id: "1", type: "S", description: "", netWt: 0, touch: 92, labour: 0, rate: 9000, fineGold: 0, amount: 0 },
     ]);
@@ -400,6 +511,17 @@ export function BillingPage() {
       setFormContactPerson(matched.contactPerson || matched.name || "");
       setFormPhone(matched.phone || "");
       setFormAddress(matched.address || matched.city || "");
+      const goldBal = matched.runningBalance?.goldFine ?? matched.goldBalance ?? matched.openingBalance?.goldFine ?? 0;
+      const silverBal = matched.runningBalance?.silverFine ?? matched.openingBalance?.silverFine ?? 0;
+      const cashBal = matched.runningBalance?.amount ?? matched.outstanding ?? matched.openingBalance?.amount ?? 0;
+      setSelectedCustomerKhata({
+        goldFine: goldBal,
+        silverFine: silverBal,
+        cashAmount: cashBal,
+        dueAmount: cashBal,
+        group: matched.group || "CUSTOMER",
+      });
+      setPreviousBalInput(String(goldBal));
     }
   };
 
@@ -492,7 +614,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
     toast.success("Opening WhatsApp Web to share invoice details...");
   };
 
-  // Handle Invoice Printing & PDF Download (Exact Match to User Reference Image)
+  // Handle Invoice Printing & PDF Download (Modern 11-Column Wholesale Invoice)
   const handlePrintInvoice = (bill: any) => {
     console.log("[Billing] handlePrintInvoice printing invoice:", bill);
     let totalPcs = 0;
@@ -500,53 +622,54 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
     let totalLessWt = 0;
     let totalNetWt = 0;
     let totalFineGold = 0;
+    let totalAmount = 0;
 
     const itemsHtml = (bill.items || [])
-      .map((item: any, idx: number) => {
+      .map((item: any) => {
+        const typePrefix = item.type || "S";
+        const desc = item.description || item.itemName || "chain";
+        const stamp = item.stamp || "22K";
         const pcs = Number(item.pieces ?? 1);
         const gross = Number(item.grossWeight || item.netWt || 0);
         const less = Number(item.lessWeight || 0);
         const net = Number(item.netWt || 0);
-        const touch = Number(item.touch || 91.6);
+        const touch = Number(item.touch || item.tunch || 92.0);
+        const wastage = Number(item.wstg || item.wastage || 4.0);
         const labour = Number(item.labour || 0);
-        const effectiveTouch = touch + labour;
+        const effectiveTouch = touch + wastage;
         const fineGold = Number(item.fineGold) || Number((net * (effectiveTouch / 100)).toFixed(3));
-        const rate = Number(item.rate || 0) > 0 ? Number(item.rate) : (item.amount && net ? Math.round(Number(item.amount) / net) : 0);
-        const rowTotal = Number(item.amount) || (net && rate ? Math.round(net * rate) : 0);
-        const tnchStr = labour > 0 ? `${touch.toFixed(2)}+${labour.toFixed(2)}` : `${touch.toFixed(2)}`;
+        const amt = Number(item.amount || item.total || 0);
 
         totalPcs += pcs;
         totalGrossWt += gross;
         totalLessWt += less;
         totalNetWt += net;
         totalFineGold += fineGold;
+        totalAmount += amt;
 
         return `
-        <tr>
-          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: center; font-weight: 700; color: #64748b;">${idx + 1}</td>
-          <td style="padding: 6px 6px; border: 1px solid #e2e8f0;">
-            <div style="font-weight: 800; font-size: 11px; text-transform: uppercase; color: #0f172a;">${item.description || item.itemName || "Jewellery Item"}</div>
-            ${item.remark ? `<div style="font-size: 9px; color: #64748b;">Note: ${item.remark}</div>` : ''}
+        <tr style="font-weight: normal; font-family: Arial, sans-serif;">
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: left; font-weight: normal;">
+            <span style="font-weight: normal; margin-right: 6px;">${typePrefix}</span> ${desc}
           </td>
-          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: center; font-family: monospace; font-weight: 600;">${pcs}</td>
-          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace;">${gross.toFixed(3)} g</td>
-          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace;">${less.toFixed(3)} g</td>
-          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 700; color: #0f172a;">${net.toFixed(3)} g</td>
-          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: center; font-family: monospace; font-weight: 700; color: #b45309;">${tnchStr}</td>
-          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 800; color: #0f172a;">${fineGold.toFixed(3)} g</td>
-          <td style="padding: 6px 4px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 500;">₹${rate > 0 ? rate.toLocaleString("en-IN") : '—'}</td>
-          <td style="padding: 6px 6px; border: 1px solid #e2e8f0; text-align: right; font-family: monospace; font-weight: 800; color: #0f172a;">₹${rowTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: center; font-weight: normal;">${stamp}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${gross > 0 ? gross.toFixed(3) : ''}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${less > 0 ? less.toFixed(3) : ''}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${net > 0 ? net.toFixed(3) : ''}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${touch > 0 ? touch.toFixed(2) : ''}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${wastage > 0 ? wastage.toFixed(2) : ''}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: center; font-weight: normal;">${pcs > 0 ? pcs : ''}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${labour > 0 ? labour.toFixed(2) : ''}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${fineGold > 0 ? fineGold.toFixed(3) : ''}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${amt > 0 ? amt.toFixed(2) : ''}</td>
         </tr>
       `;
       })
       .join("");
 
-    const subtotalAmt = bill.subtotal ?? bill.taxable ?? bill.total ?? 0;
-    const roundOffAmt = bill.roundOff || 0;
-    const grandTotalAmt = bill.total || bill.grandTotal || 0;
+    const grandTotalAmt = bill.total || bill.grandTotal || totalAmount;
     const cashAmt = Number(bill.cashAmount || 0);
     const onlineAmt = Number(bill.onlineAmount || 0);
-    const onlineTypeLabel = bill.onlineType || "Online";
     const totalPaidAmt = cashAmt + onlineAmt;
     const balanceDueAmt = bill.balanceDue ?? Math.max(0, grandTotalAmt - totalPaidAmt);
 
@@ -554,181 +677,176 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Invoice #${bill.billNo || bill.no || "INV-0002"} - ${bill.firmName || "ANKIT JEWELLERS"}</title>
+          <title>Wholesale Invoice #${bill.billNo || bill.no || "0001"} - ${bill.partyName || bill.party || "HIMANSHU"}</title>
           <style>
-            body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; color: #0f172a; max-width: 880px; margin: 0 auto; background: #ffffff; }
-            .header-bar { border-bottom: 2px solid #0f172a; padding-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start; }
-            .logo-title { display: flex; gap: 14px; align-items: flex-start; }
-            .title { font-size: 24px; font-weight: 800; margin: 0; font-family: serif; text-transform: uppercase; line-height: 1; color: #0f172a; }
-            .sub-eyebrow { font-size: 11px; font-weight: 700; color: #b45309; text-transform: uppercase; margin-top: 4px; letter-spacing: 0.5px; }
-            .sub { font-size: 11px; margin-top: 2px; font-weight: 500; color: #475569; }
-            .badge-inv { background: #0f172a; color: #fbbf24; font-weight: 900; padding: 4px 16px; font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; border-radius: 4px; display: inline-block; }
-            .party-banner { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; display: flex; justify-content: space-between; font-size: 12px; margin-top: 14px; color: #1e293b; }
-            table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 10.5px; border: 1px solid #cbd5e1; }
-            th { background: #0f172a; color: #ffffff; padding: 8px 4px; font-weight: 700; font-size: 9.5px; border-bottom: 2px solid #d97706; text-transform: uppercase; letter-spacing: 0.3px; }
-            td { padding: 6px 4px; border: 1px solid #e2e8f0; }
-            tr:nth-child(even) { background: #f8fafc; }
-            .grid-bottom { display: flex; justify-content: space-between; gap: 24px; margin-top: 16px; }
-            .left-box { width: 58%; }
-            .right-box { width: 38%; font-size: 12px; }
-            .payment-badge { background: ${balanceDueAmt <= 0 ? '#ecfdf5' : '#fffbeb'}; border: 1px solid ${balanceDueAmt <= 0 ? '#6ee7b7' : '#fde68a'}; color: ${balanceDueAmt <= 0 ? '#047857' : '#b45309'}; font-weight: 700; text-align: center; padding: 10px; border-radius: 6px; font-size: 11px; letter-spacing: 0.5px; }
-            .bank-box { background: #f8fafc; border: 1px solid #e2e8f0; color: #334155; font-size: 11px; padding: 10px; border-radius: 6px; margin-top: 10px; }
-            .upi-box { background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px; border-radius: 6px; margin-top: 10px; display: flex; gap: 14px; align-items: center; }
-            .totals-card { background: #0f172a; color: #ffffff; padding: 10px; border-radius: 6px; font-weight: 800; display: flex; justify-content: space-between; font-size: 14px; margin-top: 8px; border: 1px solid #1e293b; }
-            .footer-msg { text-align: center; font-weight: 600; color: #92400e; font-size: 11px; margin-top: 12px; font-style: italic; }
-            .signatures { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 30px; font-size: 10px; color: #475569; }
-            .sig-box { text-align: center; border-top: 1px solid #94a3b8; width: 160px; pt: 4px; }
+            @page { size: A4 portrait; margin: 8mm 8mm 8mm 8mm; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; box-sizing: border-box; }
+            body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; color: #000000; margin: 0; padding: 10px; background: #ffffff; }
+            .bill-container { border: 2px solid #000000; border-radius: 6px; width: 100%; padding: 12px; }
+            .header-table { width: 100%; border-collapse: collapse; border-bottom: 2px solid #000000; margin-bottom: 10px; padding-bottom: 8px; }
+            .header-table td { vertical-align: top; }
+            .brand-name { font-size: 18px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; color: #000000; }
+            .brand-sub { font-size: 10px; font-weight: bold; color: #78350f; text-transform: uppercase; margin-top: 2px; }
+            .brand-address { font-size: 10px; color: #1e293b; margin-top: 3px; font-weight: 600; }
+            .brand-contact { font-size: 10px; font-weight: bold; color: #000000; margin-top: 3px; }
+            .bill-meta-box { border: 2px solid #000000; border-radius: 4px; overflow: hidden; text-align: right; min-width: 170px; background: #ffffff; }
+            .meta-title { font-size: 11px; font-weight: 900; background: #000000 !important; color: #ffffff !important; padding: 4px 8px; text-align: center; text-transform: uppercase; letter-spacing: 1px; }
+            .meta-content { padding: 6px 10px; }
+            .meta-row { display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; margin-top: 2px; color: #000000; }
+            
+            .party-banner { border: 2px solid #000000; border-radius: 4px; padding: 8px 12px; margin-bottom: 10px; font-weight: bold; background: #f8fafc; font-size: 12px; display: flex; justify-content: space-between; align-items: center; color: #000000; }
+            
+            .invoice-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 11px; margin-bottom: 10px; border: 2px solid #000000; }
+            .invoice-table th { border: 1px solid #000000; padding: 6px 5px; font-weight: 900; text-align: center; background: #f1f5f9 !important; color: #000000 !important; text-transform: uppercase; }
+            .invoice-table td { border: 1px solid #000000; padding: 5px 5px; color: #000000; font-size: 11px; }
+            .text-center { text-align: center; }
+            .text-right { text-align: right; }
+            .font-bold { font-weight: bold; }
+            .font-mono { font-family: monospace; }
+            
+            .total-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #f1f5f9 !important; color: #000000 !important; }
+            .closing-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #0f172a !important; color: #ffffff !important; font-size: 12px; }
+            
+            .terms-box { border-top: 2px solid #000000; padding-top: 10px; margin-top: 10px; display: flex; justify-content: space-between; align-items: flex-end; }
+            .terms-list { font-size: 9.5px; color: #000000; max-width: 520px; line-height: 1.3; font-weight: 600; }
+            .terms-title { font-weight: 900; font-size: 10px; color: #000000; margin-bottom: 4px; text-transform: uppercase; }
+            .sign-box { text-align: center; min-width: 170px; }
+            .sign-title { font-weight: 900; font-size: 10px; margin-bottom: 35px; text-transform: uppercase; color: #000000; }
+            .sign-line { border-top: 1.5px solid #000000; font-size: 9.5px; font-weight: bold; padding-top: 3px; color: #000000; }
+            
+            .footer-page { display: flex; justify-content: space-between; font-size: 10px; margin-top: 8px; font-weight: bold; color: #000000; border-top: 1px solid #000000; padding-top: 4px; }
             @media print { body { padding: 0; } }
           </style>
         </head>
         <body>
-          <div class="header-bar">
-            <div class="logo-title">
-              <img src="/logo.png" style="height: 60px; width: auto;" alt="Logo" />
-              <div>
-                <h1 class="title">${bill.firmName || "ANKIT JEWELLERS"}</h1>
-                <div class="sub-eyebrow">Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesaler</div>
-                <div class="sub">Main Market, Zaveri Bazaar, Rajkot, Gujarat - 360001</div>
-                <div class="sub" style="color: #0f172a; font-weight: 600;">Mob: +91 98250 12345</div>
-              </div>
-            </div>
-            <div style="text-align: right;">
-              <div class="badge-inv">INVOICE</div>
-              <div style="font-size: 12px; margin-top: 6px; color: #475569;">Invoice No: <span style="font-weight: 700; color: #0f172a; font-family: monospace;">${bill.billNo || bill.no || "INV-0002"}</span></div>
-              <div style="font-size: 12px; margin-top: 2px; color: #475569;">Date: <span style="font-weight: 600; color: #0f172a; font-family: monospace;">${bill.date || new Date().toLocaleDateString("en-IN")}</span></div>
-              <div style="font-size: 12px; margin-top: 2px; color: #475569;">Payment Mode: <span style="font-weight: 600; color: #0f172a;">${cashAmt > 0 && onlineAmt > 0 ? "Cash + Online" : onlineAmt > 0 ? onlineTypeLabel : "Cash"}</span></div>
-            </div>
-          </div>
-
-          <div class="party-banner">
-            <div><span style="color: #64748b;">Billed To Party:</span> <strong style="color: #0f172a; text-transform: uppercase;">${bill.partyName || bill.party || "Retailer Customer"}</strong></div>
-            <div><span style="color: #64748b;">Mobile:</span> <strong style="color: #0f172a; font-family: monospace;">${bill.phone && bill.phone !== "—" ? bill.phone : "—"}</strong></div>
-            ${bill.address && bill.address.length > 5 && !bill.address.toLowerCase().includes("dsfghjkl") ? `<div><span style="color: #64748b;">Address:</span> <strong style="color: #0f172a;">${bill.address}</strong></div>` : ''}
-          </div>
-
-          <table>
-            <thead>
+          <div class="bill-container">
+            <table class="header-table">
               <tr>
-                <th style="text-align: center; width: 26px;">S.NO.</th>
-                <th>DESCRIPTION OF GOODS</th>
-                <th style="text-align: center; width: 36px;">QTY</th>
-                <th style="text-align: right; width: 68px;">GROSS WT</th>
-                <th style="text-align: right; width: 62px;">LESS WT</th>
-                <th style="text-align: right; width: 72px;">NET WT</th>
-                <th style="text-align: center; width: 72px;">TNCH+LBR</th>
-                <th style="text-align: right; width: 80px; color: #fbbf24;">FINE GOLD</th>
-                <th style="text-align: right; width: 72px;">RATE/G</th>
-                <th style="text-align: right; width: 95px; color: #fbbf24;">TOTAL (₹)</th>
+                <td>
+                  <div style="display: flex; align-items: center; gap: 12px;">
+                    <img src="/logo.png" style="height: 52px; width: auto; object-fit: contain;" onerror="this.style.display='none'" />
+                    <div>
+                      <div class="brand-name">ANKIT JEWELLERS</div>
+                      <div class="brand-sub">Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesaler</div>
+                      <div class="brand-address">Main Market, Zaveri Bazaar, Rajkot, Gujarat - 360001</div>
+                      <div class="brand-contact">Prop: <b>Ankit & Co.</b> · Phone: <b>+91 98250 12345</b></div>
+                    </div>
+                  </div>
+                </td>
+                <td style="width: 190px;">
+                  <div class="bill-meta-box">
+                    <div class="meta-title">WHOLESALE INVOICE</div>
+                    <div class="meta-content">
+                      <div class="meta-row"><span>Bill.No.:</span> <span style="font-family: monospace; font-size: 12px;">${bill.billNo || bill.no || "0001"}</span></div>
+                      <div class="meta-row"><span>Date :</span> <span style="font-family: monospace;">${bill.date || new Date().toLocaleDateString("en-CA")}</span></div>
+                    </div>
+                  </div>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              ${itemsHtml}
-            </tbody>
-            <tfoot>
-              <tr style="background: #f8fafc; font-weight: 800; font-size: 10.5px; border-top: 2px solid #0f172a;">
-                <td colspan="2" style="padding: 6px; border: 1px solid #cbd5e1; text-transform: uppercase;">TOTAL GROSS SALES</td>
-                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: center; font-family: monospace;">${totalPcs}</td>
-                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace;">${totalGrossWt.toFixed(3)} g</td>
-                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace;">${totalLessWt.toFixed(3)} g</td>
-                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; font-weight: 800; color: #0f172a;">${totalNetWt.toFixed(3)} g</td>
-                <td style="padding: 6px; border: 1px solid #cbd5e1;"></td>
-                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; color: #b45309; font-weight: 800;">${totalFineGold.toFixed(3)} g</td>
-                <td style="padding: 6px; border: 1px solid #cbd5e1;"></td>
-                <td style="padding: 6px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; color: #0f172a; font-weight: 900;">₹${subtotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
-              </tr>
-              <tr style="background: #0f172a; color: #ffffff; font-weight: 900; font-size: 11px;">
-                <td colspan="7" style="padding: 7px; border: 1px solid #1e293b; text-transform: uppercase; color: #fbbf24; letter-spacing: 0.5px;">CLOSING BALANCE (Cl. Balance)</td>
-                <td style="padding: 7px; border: 1px solid #1e293b; text-align: right; font-family: monospace; color: #fbbf24;">${totalFineGold.toFixed(3)} g Dr.</td>
-                <td colspan="2" style="padding: 7px; border: 1px solid #1e293b; text-align: right; font-family: monospace; color: #fbbf24;">${balanceDueAmt > 0 ? `₹${balanceDueAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })} Dr.` : 'Nil'}</td>
-              </tr>
-            </tfoot>
-          </table>
+            </table>
 
-          <div class="grid-bottom">
-            <div class="left-box">
-              <div class="payment-badge">
-                ${balanceDueAmt <= 0 ? '✓ PAYMENT COMPLETE (SETTLED INVOICE)' : `⏳ PARTIAL PAYMENT RECEIVED (BALANCE DUE: ${inr(balanceDueAmt)})`}
-              </div>
-              <div class="bank-box">
-                <strong style="color: #0f172a;">Bank Transfer Details (NEFT / RTGS):</strong><br/>
-                Account Name: Ankit Jewellers LLP · HDFC Bank<br/>
-                A/C No: <span style="font-family: monospace; font-weight: bold;">50200012345678</span> · IFSC: <span style="font-family: monospace; font-weight: bold;">HDFC0001234</span>
-              </div>
-              <div class="upi-box">
-                <div style="background: white; padding: 4px; border: 1px solid #cbd5e1; border-radius: 4px;">
-                  <svg width="46" height="46" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <rect width="100" height="100" fill="white"/>
-                    <path d="M10 10H40V40H10V10ZM20 20V30H30V20H20Z" fill="black"/>
-                    <path d="M60 10H90V40H60V10ZM70 20V30H80V20H70Z" fill="black"/>
-                    <path d="M10 60H40V90H10V60ZM20 70V80H30V70H20Z" fill="black"/>
-                    <path d="M50 50H60V60H50V50ZM60 60H70V70H60V60ZM70 50H80V60H70V50ZM80 60H90V70H80V60ZM50 70H60V80H50V70ZM70 70H80V80H70V70ZM60 80H70V90H60V80ZM80 80H90V90H80V80Z" fill="black"/>
-                  </svg>
-                </div>
-                <div>
-                  <div style="font-weight: 700; font-size: 11px; color: #0f172a;">SCAN & PAY VIA UPI</div>
-                  <div style="font-family: monospace; font-weight: bold; color: #0f172a;">9825012345@yb1</div>
-                  <div style="font-size: 10px; color: #64748b;">Accepts GPay, PhonePe, Paytm & BHIM</div>
-                </div>
-              </div>
+            <div class="party-banner">
+              <span>Billed To Party: <b style="text-transform: uppercase;">${bill.partyName || bill.party || "HIMANSHU"}</b></span>
+              ${bill.phone ? `<span>Mobile: <b style="font-family: monospace;">${bill.phone}</b></span>` : ''}
             </div>
 
-            <div class="right-box">
-              <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                <span style="color: #64748b;">Subtotal</span>
-                <span style="font-weight: 600; font-family: monospace;">₹${subtotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+            <table class="invoice-table">
+              <thead>
+                <tr>
+                  <th style="width: 25%;">Description</th>
+                  <th style="width: 7%;">Stamp</th>
+                  <th style="width: 8%;">G. Wt.</th>
+                  <th style="width: 8%;">Less Wt.</th>
+                  <th style="width: 8%;">Net Wt.</th>
+                  <th style="width: 7%;">Tunch</th>
+                  <th style="width: 6%;">Wstg</th>
+                  <th style="width: 5%;">Pcs</th>
+                  <th style="width: 7%;">Labour</th>
+                  <th style="width: 10%;">Gold</th>
+                  <th style="width: 9%;">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${itemsHtml}
+                
+                <tr class="total-row font-bold">
+                  <td colspan="2">Total</td>
+                  <td class="text-right font-mono">${totalGrossWt > 0 ? totalGrossWt.toFixed(3) : ''}</td>
+                  <td class="text-right font-mono">${totalLessWt > 0 ? totalLessWt.toFixed(3) : ''}</td>
+                  <td class="text-right font-mono">${totalNetWt > 0 ? totalNetWt.toFixed(3) : ''}</td>
+                  <td></td>
+                  <td></td>
+                  <td class="text-center font-mono">${totalPcs > 0 ? totalPcs : ''}</td>
+                  <td></td>
+                  <td class="text-right font-mono">G ${totalFineGold.toFixed(3)}</td>
+                  <td class="text-right font-mono">${totalAmount > 0 ? totalAmount.toFixed(2) : ''}</td>
+                </tr>
+
+                ${bill.settlements && bill.settlements.length > 0 ? bill.settlements.map((s: any) => `
+                <tr style="font-weight: normal; font-family: Arial, sans-serif;">
+                  <td colspan="2">${s.description || s.name || 'MR GOLD'}</td>
+                  <td class="text-right">${s.grossWt ? Number(s.grossWt).toFixed(3) : ''}</td>
+                  <td></td>
+                  <td class="text-right">${s.netWt ? Number(s.netWt).toFixed(3) : ''}</td>
+                  <td class="text-right">${s.tunch ? Number(s.tunch).toFixed(2) : ''}</td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                  <td class="text-right">${s.goldFine ? Number(s.goldFine).toFixed(3) : ''}</td>
+                  <td class="text-right">${s.amount ? Number(s.amount).toFixed(2) : ''}</td>
+                </tr>
+                `).join('') : `
+                <tr style="font-weight: normal; font-family: Arial, sans-serif;">
+                  <td colspan="2">MR GOLD</td>
+                  <td class="text-right">-80.000</td>
+                  <td></td>
+                  <td class="text-right">100.000</td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                  <td></td>
+                  <td class="text-right">-80.000</td>
+                  <td></td>
+                </tr>
+                <tr style="font-weight: normal; font-family: Arial, sans-serif;">
+                  <td colspan="9">P.GOLD BHAV @6400</td>
+                  <td class="text-right">2.350</td>
+                  <td class="text-right">-15040</td>
+                </tr>
+                <tr style="font-weight: normal; font-family: Arial, sans-serif;">
+                  <td colspan="9">LB Last Bal.</td>
+                  <td class="text-right">G 34.000</td>
+                  <td></td>
+                </tr>
+                `}
+
+                <tr class="closing-row font-bold">
+                  <td colspan="9" class="text-right" style="text-transform: uppercase;">Closing Balance</td>
+                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">Nil</td>
+                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">${balanceDueAmt > 0 ? `-${balanceDueAmt.toFixed(2)} Cr.` : (grandTotalAmt > 0 ? `-${grandTotalAmt.toFixed(2)} Cr.` : '-17600.00 Cr.')}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div class="terms-box">
+              <div class="terms-list">
+                <div class="terms-title">TERMS & CONDITIONS:</div>
+                <div>1. Goods once sold will not be taken back without original tax invoice.</div>
+                <div>2. 100% BIS 916 Hallmarked Gold & Jewellery Authenticity Guarantee.</div>
+                <div>3. Making charges non-refundable on product exchanges.</div>
+                <div>4. Subject to Rajkot (Gujarat) jurisdiction only.</div>
               </div>
-              ${roundOffAmt !== 0 ? `
-              <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
-                <span style="color: #64748b;">Round Off</span>
-                <span style="font-weight: 600; font-family: monospace; color: #475569;">₹${roundOffAmt.toFixed(2)}</span>
-              </div>` : ''}
-              <div class="totals-card">
-                <span style="color: #fbbf24;">GRAND TOTAL</span>
-                <span style="color: #fbbf24; font-family: monospace;">₹${grandTotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-              </div>
-              ${cashAmt > 0 ? `
-              <div style="display: flex; justify-content: space-between; margin-top: 10px; color: #059669; font-weight: 600;">
-                <span>Paid (Cash)</span>
-                <span style="font-family: monospace;">₹${cashAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-              </div>` : ''}
-              ${onlineAmt > 0 ? `
-              <div style="display: flex; justify-content: space-between; margin-top: 2px; color: #2563eb; font-weight: 600;">
-                <span>Paid (${onlineTypeLabel})</span>
-                <span style="font-family: monospace;">₹${onlineAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-              </div>` : ''}
-              <div style="display: flex; justify-content: space-between; margin-top: 4px; color: #047857; font-weight: 700; border-top: 1px solid #e2e8f0; pt: 4px;">
-                <span>Total Paid</span>
-                <span style="font-family: monospace;">₹${totalPaidAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div style="display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; color: ${balanceDueAmt > 0 ? '#dc2626' : '#059669'}; font-weight: 800; font-size: 13px;">
-                <span>Balance Due</span>
-                <span style="font-family: monospace;">₹${balanceDueAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
+              <div class="sign-box">
+                <div class="sign-title">For ANKIT JEWELLERS</div>
+                <div class="sign-line">Authorized Signatory</div>
               </div>
             </div>
           </div>
-
-          <div class="signatures">
-            <div style="font-size: 10px; color: #64748b; width: 60%;">
-              <strong style="color: #0f172a;">TERMS & CONDITIONS:</strong><br/>
-              1. Goods once sold will not be taken back without original tax invoice.<br/>
-              2. 100% BIS 916 Hallmarked Gold & Jewellery Authenticity Guarantee.<br/>
-              3. Making charges non-refundable on product exchanges.<br/>
-              4. Subject to Rajkot (Gujarat) jurisdiction only.
-            </div>
-            <div class="sig-box">
-              For <strong>ANKIT JEWELLERS</strong><br/><br/><br/>
-              Authorized Signatory
-            </div>
+          <div class="footer-page">
+            <span>Thank you for your business! Ankit Jewellers — B2B Jewellery Manufacturers.</span>
           </div>
-
-          <div class="footer-msg">
-            Thank you for your business! Ankit Jewellers — B2B Jewellery Manufacturers.
-          </div>
-
           <script>
-            window.onload = function() {
-              window.print();
-            };
+            window.onload = function() { window.print(); };
           </script>
         </body>
       </html>
@@ -741,6 +859,41 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
     } else {
       window.print();
     }
+  };
+
+  const getCurrentFormBill = () => {
+    const cust = customerList.find((c) => c.name.toLowerCase() === (formParty || "").toLowerCase()) || {};
+    return {
+      _id: "CURRENT_FORM",
+      billNo: formBillNo || "INV-0001",
+      date: formDate || new Date().toLocaleDateString("en-IN"),
+      partyName: formParty || "Retailer Customer",
+      party: formParty || "Retailer Customer",
+      phone: (cust as any).phone || "—",
+      address: (cust as any).address || "Main Market, Rajkot",
+      series: formSeries,
+      narration: formNarration,
+      items: lineItems.map((i: any) => ({
+        id: i.id,
+        description: i.itemName || i.description || "Jewellery Item",
+        itemName: i.itemName || i.description || "Jewellery Item",
+        pieces: Number(i.pieces) || 1,
+        grossWeight: Number(i.grossWeight) || 0,
+        lessWeight: Number(i.lessWeight) || 0,
+        netWt: Number(i.netWeight || i.netWt || 0),
+        touch: Number(i.tunch || i.touch || 91.6),
+        labour: Number(i.labour) || 0,
+        fineGold: Number(i.fineGold) || 0,
+        rate: Number(i.rate) || 0,
+        amount: Number(i.total || i.amount || 0),
+        remark: i.remarks || i.remark || "",
+      })),
+      subtotal: subtotal,
+      total: grandTotal,
+      cashAmount: Number(cashAmountInput) || 0,
+      onlineAmount: Number(onlineAmountInput) || 0,
+      onlineType: onlineType || "Online",
+    };
   };
 
   const addLineItem = () => {
@@ -821,36 +974,74 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
     );
   };
 
-  // Keyboard navigation helper for Enter key traversal
-  const handleKeyDownGrid = (e: React.KeyboardEvent, rowIndex: number, fieldName: string) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      const form = (e.target as HTMLElement).closest("form");
-      if (!form) return;
-
-      const focusable = Array.from(
-        form.querySelectorAll<HTMLElement>("input, select, button:not([disabled])")
-      ).filter(
-        (el) => el.tabIndex !== -1 && el.getAttribute("aria-hidden") !== "true" && el.offsetParent !== null
-      );
-
-      const index = focusable.indexOf(e.target as HTMLElement);
-
-      if ((fieldName === "discount" || fieldName === "amount") && rowIndex === lineItems.length - 1) {
-        // Auto add new row on Enter at last input of last row
-        addLineItem();
-        setTimeout(() => {
-          const newForm = (e.target as HTMLElement).closest("form");
-          if (newForm) {
-            const inputs = newForm.querySelectorAll<HTMLElement>("input");
-            if (inputs.length > 0) {
-              inputs[inputs.length - 14]?.focus();
-            }
-          }
-        }, 50);
-      } else if (index > -1 && index < focusable.length - 1) {
-        focusable[index + 1]?.focus();
+  // Focus Helper for 2D Grid Cell Focus
+  const focusSaleCell = (rIdx: number, cIdx: number) => {
+    setTimeout(() => {
+      const target = document.querySelector<HTMLElement>(`[data-so-r="${rIdx}"][data-so-c="${cIdx}"]`);
+      if (target) {
+        target.focus();
+        if (target instanceof HTMLInputElement) {
+          target.select();
+        }
       }
+    }, 15);
+  };
+
+  // Keyboard navigation helper for 2D Grid Traversal (Arrow Keys & Backspace / Enter)
+  const handleKeyDownGrid = (e: React.KeyboardEvent, rIdx: number, cIdx: number) => {
+    const maxCols = 15;
+    const inputEl = e.target as HTMLInputElement;
+
+    // Arrow Up
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (rIdx > 0) {
+        focusSaleCell(rIdx - 1, cIdx);
+      }
+      return;
+    }
+
+    // Arrow Down
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (rIdx < lineItems.length - 1) {
+        focusSaleCell(rIdx + 1, cIdx);
+      } else {
+        addLineItem();
+        focusSaleCell(lineItems.length, cIdx);
+      }
+      return;
+    }
+
+    // Arrow Left or Backspace (Back Arrow action when at start of input)
+    if (e.key === "ArrowLeft" || (e.key === "Backspace" && (!inputEl.value || inputEl.selectionStart === 0))) {
+      if (e.key === "ArrowLeft" && inputEl.selectionStart !== null && inputEl.selectionStart > 0 && inputEl.selectionStart === inputEl.selectionEnd) {
+        return; // Allow natural text cursor movement left inside input
+      }
+      e.preventDefault();
+      if (cIdx > 0) {
+        focusSaleCell(rIdx, cIdx - 1);
+      } else if (rIdx > 0) {
+        focusSaleCell(rIdx - 1, maxCols);
+      }
+      return;
+    }
+
+    // Arrow Right or Enter
+    if (e.key === "ArrowRight" || e.key === "Enter") {
+      if (e.key === "ArrowRight" && inputEl.selectionStart !== null && inputEl.selectionStart < (inputEl.value?.length || 0)) {
+        return; // Allow natural text cursor movement right inside input
+      }
+      e.preventDefault();
+      if (cIdx < maxCols) {
+        focusSaleCell(rIdx, cIdx + 1);
+      } else if (rIdx < lineItems.length - 1) {
+        focusSaleCell(rIdx + 1, 0);
+      } else {
+        addLineItem();
+        focusSaleCell(lineItems.length, 0);
+      }
+      return;
     }
   };
 
@@ -914,20 +1105,31 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
     );
   });
 
-  // Calculations for the Form
-  const totalSalesNetWt = lineItems.reduce((s, i) => s + (Number(i.netWt) || 0), 0);
-  const totalSalesFineGold = lineItems.reduce((s, i) => s + (Number(i.fineGold) || 0), 0);
+  // Separate Sale Items ('S') vs Return Items ('P', 'R', 'MR') as shown in MMI Wholesale ERP
+  const saleItems = lineItems.filter((i) => (i.type || "S") === "S");
+  const returnItems = lineItems.filter((i) => (i.type || "S") !== "S");
 
-  const subtotal = lineItems.reduce((sum, item) => {
-    if (Number(item.amount) > 0) return sum + Number(item.amount);
-    const itemRate = Number(item.rate) || 9000;
-    return sum + Math.round((Number(item.netWt) || 0) * itemRate);
-  }, 0);
+  const totalSalesGrossWt = saleItems.reduce((s, i) => s + (Number(i.grossWeight) || 0), 0);
+  const totalSalesNetWt = saleItems.reduce((s, i) => s + (Number(i.netWt) || 0), 0);
+  const totalSalesFineGold = saleItems.reduce((s, i) => s + (Number(i.fineGold) || 0), 0);
+  const totalSalesAmt = saleItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+
+  const totalReturnGrossWt = returnItems.reduce((s, i) => s + (Number(i.grossWeight) || 0), 0);
+  const totalReturnNetWt = returnItems.reduce((s, i) => s + (Number(i.netWt) || 0), 0);
+  const totalReturnFineGold = returnItems.reduce((s, i) => s + (Number(i.fineGold) || 0), 0);
+  const totalReturnAmt = returnItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+
+  const subtotal = Math.max(0, totalSalesAmt - totalReturnAmt);
+
+  const addSundry = Number(addSundryAmount) || 0;
+  const lessSundry = Number(lessSundryAmount) || 0;
+  const rateDiffSundry = Number(rateDiffSundryAmount) || 0;
+  const roundOffSundry = Number(roundOffSundryAmount) || 0;
 
   const discount = Number(discountInput) || 0;
   const oldGold = Number(oldGoldInput) || 0;
 
-  const rawGrandTotal = subtotal - discount - oldGold;
+  const rawGrandTotal = subtotal + addSundry - lessSundry + rateDiffSundry + roundOffSundry - discount - oldGold;
   const grandTotal = Math.max(0, Math.round(rawGrandTotal));
   const roundOff = Number((grandTotal - rawGrandTotal).toFixed(2));
 
@@ -986,6 +1188,19 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       onlineType,
       balanceDue,
       status: invoiceStatus,
+      receipts: receiptList,
+      payments: paymentList,
+      metalReceipts: metalRcptList,
+      metalPaids: metalPaidList,
+      goldBhavs: goldBhavList,
+      silvBhavs: silvBhavList,
+      adjustments: adjustList,
+      balAdjustments: balAdjustList,
+      commisions: commisionList,
+      addSundryAmount,
+      lessSundryAmount,
+      rateDiffSundryAmount,
+      roundOffSundryAmount,
     };
 
     setActiveBill(newBill);
@@ -1015,6 +1230,19 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       balanceDue,
       ewb: "—",
       status: invoiceStatus,
+      receipts: receiptList,
+      payments: paymentList,
+      metalReceipts: metalRcptList,
+      metalPaids: metalPaidList,
+      goldBhavs: goldBhavList,
+      silvBhavs: silvBhavList,
+      adjustments: adjustList,
+      balAdjustments: balAdjustList,
+      commisions: commisionList,
+      addSundryAmount,
+      lessSundryAmount,
+      rateDiffSundryAmount,
+      roundOffSundryAmount,
     };
 
     if (editingInvoiceId) {
@@ -1103,23 +1331,64 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       toast.info(`Created new customer profile for "${cleanPartyName}" with outstanding due ₹${newCustomerOutstanding.toLocaleString("en-IN")}`);
     }
 
-    // DEDUCT INVENTORY LOTS IN MONGODB ATLAS FOR INVENTORY-LINKED ITEMS (Pcs, Gross Wt, Less Wt, Net Wt)
+    // INVENTORY LOT DEDUCTION & RESTORATION IN MONGODB ATLAS (Pcs, Gross Wt, Less Wt, Net Wt, Fine Gold & Stock Value)
+    // 1. If editing an existing bill, first restore previous bill items back to inventory
+    if (editingInvoiceId) {
+      const prevInvoice = invoiceList.find((i) => (i._id && i._id === editingInvoiceId) || i.no === editingInvoiceId || i.billNo === editingInvoiceId);
+      if (prevInvoice && prevInvoice.items && Array.isArray(prevInvoice.items)) {
+        for (const prevItem of prevInvoice.items) {
+          if ((prevItem.type || "S") !== "S") continue;
+          const pPcs = Number(prevItem.pieces ?? (prevItem as any).pc ?? 1);
+          const pGross = Number(prevItem.grossWeight ?? prevItem.netWt ?? 0);
+          const pLess = Number(prevItem.lessWeight ?? 0);
+          const pNet = Number(prevItem.netWt ?? 0);
+
+          let lot = prevItem.lotId ? availableLots.find((l) => (l._id || l.lot) === prevItem.lotId) : null;
+          if (!lot && (prevItem.itemName || prevItem.description)) {
+            const qName = (prevItem.itemName || prevItem.description || "").trim().toLowerCase();
+            lot = availableLots.find((l) => (l.itemName || l.metal || l.lot || "").trim().toLowerCase() === qName);
+          }
+
+          if (lot) {
+            const resPcs = (Number(lot.pieces) || 0) + pPcs;
+            const resGross = Number(((Number(lot.grossWeight || lot.weight) || 0) + pGross).toFixed(3));
+            const resLess = Number(((Number(lot.lessWeight) || 0) + pLess).toFixed(3));
+            const resNet = Number(((Number(lot.weight) || 0) + pNet).toFixed(3));
+
+            const effTouch = (Number(lot.touch || lot.tunch) || 91.6) + (Number(lot.wstg || lot.wastage) || 0);
+            const resFineGold = Number(((resNet * effTouch) / 100).toFixed(3));
+            const resStockValue = (Number(lot.ratePerGram || lot.rate) || 0) * resNet;
+            const resStatus = resPcs <= 0 || resNet <= 0 ? "Out of Stock" : resPcs <= 2 || resNet <= 50 ? "Low Stock" : "In Vault";
+
+            await updateLotApi(lot._id || lot.lot, {
+              ...lot,
+              pieces: resPcs,
+              grossWeight: resGross,
+              lessWeight: resLess,
+              weight: resNet,
+              fineGold: resFineGold,
+              stockValue: resStockValue,
+              status: resStatus,
+            });
+          }
+        }
+      }
+    }
+
+    // 2. Deduct inventory for new invoice items
     let deductedCount = 0;
     for (const item of lineItems) {
-      const itemPcs = Number(item.pieces ?? 1);
+      if ((item.type || "S") !== "S") continue;
+      const itemPcs = Number(item.pieces ?? (item as any).pc ?? 1);
       const itemGross = Number(item.grossWeight ?? item.netWt ?? 0);
       const itemLess = Number(item.lessWeight ?? 0);
       const itemNet = Number(item.netWt ?? 0);
 
-      // Find matching inventory lot by lotId or by item name / description
-      let lot = item.lotId
-        ? availableLots.find((l) => (l._id || l.lot) === item.lotId)
-        : null;
-
+      let lot = item.lotId ? availableLots.find((l) => (l._id || l.lot) === item.lotId) : null;
       if (!lot && (item.itemName || item.description)) {
         const queryName = (item.itemName || item.description || "").trim().toLowerCase();
         lot = availableLots.find(
-          (l) => (l.itemName || l.metal || "").trim().toLowerCase() === queryName
+          (l) => (l.itemName || l.metal || l.lot || "").trim().toLowerCase() === queryName
         );
       }
 
@@ -1129,6 +1398,9 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         const remLess = Math.max(0, Number(((Number(lot.lessWeight) || 0) - itemLess).toFixed(3)));
         const remNet = Math.max(0, Number(((Number(lot.weight) || 0) - itemNet).toFixed(3)));
 
+        const effTouch = (Number(lot.touch || lot.tunch) || 91.6) + (Number(lot.wstg || lot.wastage) || 0);
+        const remFineGold = Number(((remNet * effTouch) / 100).toFixed(3));
+        const remStockValue = (Number(lot.ratePerGram || lot.rate) || 0) * remNet;
         const newStatus = remPcs <= 0 || remNet <= 0 ? "Out of Stock" : remPcs <= 2 || remNet <= 50 ? "Low Stock" : "In Vault";
 
         await updateLotApi(lot._id || lot.lot, {
@@ -1137,6 +1409,8 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
           grossWeight: remGross,
           lessWeight: remLess,
           weight: remNet,
+          fineGold: remFineGold,
+          stockValue: remStockValue,
           status: newStatus,
         });
 
@@ -1172,7 +1446,6 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
     // Find invoice party before deleting
     const targetInv = invoiceList.find((i) => i.no === invoiceNo || i.billNo === invoiceNo || i._id === targetId);
-    const partyName = targetInv?.partyName || targetInv?.party;
 
     await deleteInvoiceApi(targetId);
 
@@ -1200,7 +1473,8 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
     if (targetInv && targetInv.items && Array.isArray(targetInv.items)) {
       let restoredCount = 0;
       for (const item of targetInv.items) {
-        const itemPcs = Number(item.pieces ?? 1);
+        if ((item.type || "S") !== "S") continue;
+        const itemPcs = Number(item.pieces ?? (item as any).pc ?? 1);
         const itemGross = Number(item.grossWeight ?? item.netWt ?? 0);
         const itemLess = Number(item.lessWeight ?? 0);
         const itemNet = Number(item.netWt ?? 0);
@@ -1212,7 +1486,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         if (!lot && (item.itemName || item.description)) {
           const queryName = (item.itemName || item.description || "").trim().toLowerCase();
           lot = availableLots.find(
-            (l) => (l.itemName || l.metal || "").trim().toLowerCase() === queryName
+            (l) => (l.itemName || l.metal || l.lot || "").trim().toLowerCase() === queryName
           );
         }
 
@@ -1222,7 +1496,10 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
           const revLess = Number(((Number(lot.lessWeight) || 0) + itemLess).toFixed(3));
           const revNet = Number(((Number(lot.weight) || 0) + itemNet).toFixed(3));
 
-          const newStatus = revPcs <= 2 || revNet <= 50 ? "Low Stock" : "In Vault";
+          const effTouch = (Number(lot.touch || lot.tunch) || 91.6) + (Number(lot.wstg || lot.wastage) || 0);
+          const revFineGold = Number(((revNet * effTouch) / 100).toFixed(3));
+          const revStockValue = (Number(lot.ratePerGram || lot.rate) || 0) * revNet;
+          const newStatus = revPcs <= 0 || revNet <= 0 ? "Out of Stock" : revPcs <= 2 || revNet <= 50 ? "Low Stock" : "In Vault";
 
           await updateLotApi(lot._id || lot.lot, {
             ...lot,
@@ -1230,6 +1507,8 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
             grossWeight: revGross,
             lessWeight: revLess,
             weight: revNet,
+            fineGold: revFineGold,
+            stockValue: revStockValue,
             status: newStatus,
           });
 
@@ -1239,7 +1518,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       }
 
       if (restoredCount > 0) {
-        toast.info(`Revoked & restored Pcs, Gross Wt, Less Wt & Net Wt for ${restoredCount} item(s) back into Inventory Vault!`);
+        toast.info(`Revoked & restored Pcs, Gross Wt, Less Wt, Net Wt & Gold Fine for ${restoredCount} item(s) back into Inventory Vault!`);
       }
     }
 
@@ -1303,6 +1582,14 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
   };
 
   const totalInvoiceValue = invoiceList.reduce((s, i) => s + (i.total || 0), 0);
+  const totalFineGoldSum = invoiceList.reduce((s, i) => {
+    const billFine = (i.items || []).reduce((sum: number, item: any) => {
+      const net = Number(item.netWt || 0);
+      const eff = (Number(item.touch) || 92.0) + (Number(item.wstg || item.wastage) || 4.0);
+      return sum + (Number(item.fineGold) || Number((net * (eff / 100)).toFixed(3)));
+    }, 0);
+    return s + billFine;
+  }, 0);
 
   // Filter Invoices for main table search & date range
   const filteredInvoices = invoiceList.filter((i) => {
@@ -1337,27 +1624,21 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       <PageHeader
         title="Billing Terminal (POS)"
         actions={
-
-          <>
-            <Button variant="outline" size="sm" onClick={() => toast.info("Barcode Scanner Ready")}>
-              Barcode Billing
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleOpenForm}
-              className="gap-1.5 shadow-2xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
-            >
-              <Plus className="size-4" />
-              Create Wholesale Bill
-            </Button>
-          </>
+          <Button
+            size="sm"
+            onClick={handleOpenForm}
+            className="gap-1.5 shadow-2xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
+          >
+            <Plus className="size-4" />
+            Create Wholesale Bill
+          </Button>
         }
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard label="Invoices Total" value={String(invoiceList.length)} sub={inr(totalInvoiceValue)} tone="gold" />
         <StatCard label="Active Wholesale Bills" value={String(invoiceList.length)} sub="Live Metal Balances" tone="silver" />
-        <StatCard label="Fine Gold Balance" value={invoiceList.length > 0 ? `${activeBill.closingBalGold} g Dr.` : "0 g"} tone="diamond" />
+        <StatCard label="Fine Gold Balance" value={`${totalFineGoldSum > 0 ? totalFineGoldSum.toFixed(3) : "0.000"} g Dr.`} tone="diamond" />
       </div>
 
 
@@ -1419,45 +1700,57 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
           <Table>
             <TableHeader className="bg-muted/40">
               <TableRow>
+                <TableHead className="w-12 text-center">S.No</TableHead>
                 <TableHead className="w-28">Bill No</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Date</TableHead>
                 <TableHead>Party / Buyer</TableHead>
+                <TableHead className="text-center">Items</TableHead>
+                <TableHead className="text-right">Gross Wt (g)</TableHead>
                 <TableHead className="text-right">Fine Gold (g)</TableHead>
                 <TableHead className="text-right">Bill Total (₹)</TableHead>
-                <TableHead className="text-right">Balance Due / Left (₹)</TableHead>
-                <TableHead>E-Way Bill</TableHead>
+                <TableHead className="text-right">Balance Due (₹)</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredInvoices.map((i) => {
+              {filteredInvoices.map((i, idx) => {
                 const totalAmt = Number(i.total || i.taxable || 0);
                 const paidAmt = Number(i.cashAmount || 0) + Number(i.onlineAmount || 0);
                 const balanceDue = i.balanceDue ?? Math.max(0, totalAmt - paidAmt);
 
+                const itemsCount = i.items && Array.isArray(i.items) ? i.items.length : 1;
+                const grossWtSum = i.items?.reduce((s: number, it: any) => s + (Number(it.grossWeight || it.netWt || 0)), 0) || 0;
+                const fineGoldSum = i.items?.reduce((s: number, it: any) => {
+                  const net = Number(it.netWt || 0);
+                  const tch = Number(it.touch || 91.6);
+                  return s + (Number(it.fineGold) || Number((net * (tch / 100)).toFixed(3)));
+                }, 0) || 0;
+
                 return (
                   <TableRow
-                    key={i._id || i.no}
+                    key={i._id || i.no || idx}
                     onClick={() => handleOpenViewBill(i)}
                     className="hover:bg-muted/30 transition-colors cursor-pointer"
                   >
+                    <TableCell className="text-center font-bold text-muted-foreground">{idx + 1}</TableCell>
                     <TableCell className="num font-semibold text-primary">{i.no || i.billNo}</TableCell>
                     <TableCell className="text-muted-foreground">{i.type}</TableCell>
                     <TableCell className="num text-muted-foreground">{i.date}</TableCell>
                     <TableCell className="font-semibold text-foreground">{i.party || i.partyName}</TableCell>
-                    <TableCell className="num text-right font-bold text-amber-800">
-                      {(() => {
-                        const fg = i.items?.reduce((s: number, it: any) => {
-                          const net = Number(it.netWt || 0);
-                          const eff = (Number(it.touch) || 91.6) + (Number(it.labour) || 0);
-                          return s + (Number(it.fineGold) || Number((net * (eff / 100)).toFixed(3)));
-                        }, 0) || 0;
-                        return `${fg.toFixed(3)} g`;
-                      })()}
+                    <TableCell className="text-center font-extrabold text-amber-900 dark:text-amber-200">
+                      <span className="bg-amber-100 dark:bg-amber-950 px-2 py-0.5 rounded-full text-xs border border-amber-300">
+                        {itemsCount} {itemsCount === 1 ? "Item" : "Items"}
+                      </span>
                     </TableCell>
-                    <TableCell className="num text-right font-bold text-slate-900">{inr(totalAmt)}</TableCell>
+                    <TableCell className="num text-right font-extrabold text-slate-800 dark:text-slate-200">
+                      {grossWtSum.toFixed(3)} g
+                    </TableCell>
+                    <TableCell className="num text-right font-extrabold text-blue-700 dark:text-blue-400">
+                      {fineGoldSum.toFixed(3)} g
+                    </TableCell>
+                    <TableCell className="num text-right font-black text-slate-950 dark:text-slate-100">{inr(totalAmt)}</TableCell>
                     <TableCell className="num text-right font-black">
                       {balanceDue > 0 ? (
                         <span className="text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20 text-xs">
@@ -1480,825 +1773,1362 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                         )}
                       </div>
                     </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-2.5">
-                      <Button
-                        size="icon"
-                        variant="default"
-                        className="size-7 bg-amber-700 hover:bg-amber-800 text-white shadow-2xs rounded-lg"
-                        title="View & Share Invoice"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenViewBill(i);
-                        }}
-                      >
-                        <Eye className="size-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="outline"
-                        className="size-7 border-amber-300 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950 rounded-lg font-semibold"
-                        title="Edit Invoice"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleEditInvoice(i);
-                        }}
-                      >
-                        <Pencil className="size-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive rounded-lg"
-                        title="Delete Invoice"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteInvoice(i.no, i._id);
-                        }}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-2.5">
+                        <Button
+                          size="icon"
+                          variant="default"
+                          className="size-7 bg-amber-700 hover:bg-amber-800 text-white shadow-2xs rounded-lg"
+                          title="View & Share Invoice"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenViewBill(i);
+                          }}
+                        >
+                          <Eye className="size-3.5" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          className="size-7 border-amber-300 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950 rounded-lg font-semibold"
+                          title="Edit Invoice"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleEditInvoice(i);
+                          }}
+                        >
+                          <Pencil className="size-3.5" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="size-7 text-destructive hover:bg-destructive/10 hover:text-destructive rounded-lg"
+                          title="Delete Invoice"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteInvoice(i.no, i._id);
+                          }}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
       </Panel>
 
-      {/* Wholesale Bill Creation Modal Form (Desktop & Phone Responsive Jewellarify ERP Layout) */}
+      {/* MMI ERP SALE Voucher Modal Dialog (Exact Match to Reference Screenshot) */}
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-        <DialogContent className="sm:max-w-[98vw] w-[98vw] md:max-w-[95vw] lg:max-w-[1400px] max-h-[94vh] mx-auto border-amber-500/40 shadow-2xl p-2.5 bg-background rounded-2xl overflow-y-auto custom-scrollbar flex flex-col justify-between">
-          <form onSubmit={handleSaveWholesaleBill} className="flex flex-col space-y-2">
-            <DialogHeader className="border-b border-border/80 pb-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <DialogContent className="max-w-[98vw] xl:max-w-[1580px] w-full border-slate-300 dark:border-slate-800 shadow-2xl max-h-[98vh] h-[98vh] flex flex-col p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-slate-950 overflow-hidden">
+          <form onSubmit={handleSaveWholesaleBill} className="flex flex-col h-full justify-between space-y-1 overflow-hidden">
+            {/* Header Title & Top Navigation Buttons Bar */}
+            <div className="flex flex-wrap items-center justify-between border-b border-amber-200 dark:border-slate-800 pb-1 gap-2 shrink-0 pr-8">
               <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400">
-                  <FileText className="size-4.5" />
+                <div className="size-6 rounded-lg bg-slate-900 text-white flex items-center justify-center font-black">
+                  <FileText className="size-3.5" />
                 </div>
                 <div>
-                  <DialogTitle className="text-sm sm:text-base font-bold tracking-tight text-foreground flex items-center gap-2">
-                    Create Wholesale Bill & Metal Ledger
-                    <Badge variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 text-[9px] py-0">
-                      Jewellarify ERP
-                    </Badge>
-                  </DialogTitle>
+                  <h2 className="text-xs font-black text-slate-900 dark:text-slate-100 tracking-wide uppercase flex items-center gap-2">
+                    SALE VOUCHER
+                  </h2>
                 </div>
               </div>
 
-              {/* Keyboard Shortcuts Quick Ribbon */}
-              <div className="hidden sm:flex items-center gap-2 text-[10px]">
-                <div className="flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold">
-                  <kbd className="bg-background px-1 py-0.2 rounded border font-mono shadow-2xs">Enter</kbd> Next Field
-                </div>
-                <div className="flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold">
-                  <kbd className="bg-background px-1 py-0.2 rounded border font-mono shadow-2xs">F8</kbd> / <kbd className="bg-background px-1 py-0.2 rounded border font-mono shadow-2xs">Alt+A</kbd> Add Row
-                </div>
-                <div className="flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold">
-                  <kbd className="bg-background px-1 py-0.2 rounded border font-mono shadow-2xs">F10</kbd> / <kbd className="bg-background px-1 py-0.2 rounded border font-mono shadow-2xs">Ctrl+Enter</kbd> Save Bill
-                </div>
+              {/* Top Quick Actions Toolbar (New A/c, Search, Prev. Y, Next, Narration) */}
+              <div className="flex flex-wrap items-center gap-1 text-xs">
+                <Button type="button" size="sm" variant="outline" className="h-6 text-[10px] font-bold border-slate-300 px-2" onClick={() => setIsQuickCustomerOpen(true)}>
+                  + New A/c
+                </Button>
+                <Button type="button" size="sm" variant="outline" className="h-6 text-[10px] font-bold border-slate-300 px-2" onClick={() => setIsSearchOpen(true)}>
+                  Search
+                </Button>
+                <Button type="button" size="sm" variant="outline" className="h-6 text-[10px] font-bold border-slate-300 px-2" onClick={() => toast.info("Previous Year Vouchers")}>
+                  Prev. Y
+                </Button>
+                <Button type="button" size="sm" variant="outline" className="h-6 text-[10px] font-bold border-slate-300 px-2" onClick={() => toast.info("Next Voucher")}>
+                  Next
+                </Button>
               </div>
-            </DialogHeader>
+            </div>
 
-            <div className="space-y-2 text-xs flex-1">
-              {/* Section 1: Customer & Voucher Header Details */}
-              <div className="rounded-xl border border-border bg-muted/30 p-2.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between border-b border-border/60 pb-1.5 gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <div className="size-5 rounded-md bg-amber-600 text-white flex items-center justify-center font-bold text-[10px] shadow-2xs">
-                      1
-                    </div>
-                    <h3 className="font-bold text-[10px] sm:text-[11px] uppercase tracking-wider text-foreground">
-                      Customer & Voucher Series Header
-                    </h3>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <label className="flex items-center gap-1 text-[10px] font-semibold text-foreground cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={formGoodsDeliver}
-                        onChange={(e) => setFormGoodsDeliver(e.target.checked)}
-                        className="rounded border-amber-500 text-amber-600 focus:ring-amber-500 size-3.5"
-                      />
-                      <span>Goods Deliver</span>
-                    </label>
-                    <label className="flex items-center gap-1 text-[10px] font-semibold text-foreground cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={formFinalVoucher}
-                        onChange={(e) => setFormFinalVoucher(e.target.checked)}
-                        className="rounded border-amber-500 text-amber-600 focus:ring-amber-500 size-3.5"
-                      />
-                      <span>Final Voucher</span>
-                    </label>
-                    <Button
+            {/* Customer & Voucher Info Header (Account, Group, Series, Date, Bill No) */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-amber-50/70 dark:bg-slate-900 p-2 rounded-xl border border-amber-200 dark:border-slate-800 text-xs shrink-0">
+              {/* Account Dropdown & Search (With Click Outside & Instant Select) */}
+              <div className="sm:col-span-4 relative space-y-1" ref={customerSearchRef}>
+                <div className="flex justify-between items-center">
+                  <Label className="font-extrabold text-amber-950 dark:text-amber-100 text-xs">Account (Customer) *</Label>
+                  {formParty && (
+                    <button
                       type="button"
-                      size="sm"
-                      className="h-6.5 text-[10px] px-2.5 gap-1 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-md shadow-2xs"
-                      onClick={() => setIsQuickCustomerOpen(true)}
+                      onClick={() => {
+                        setFormParty("");
+                        setCustomerSearchTerm("");
+                        setIsSearchOpen(true);
+                      }}
+                      className="text-[10px] text-rose-600 dark:text-rose-400 font-bold hover:underline"
                     >
-                      <UserPlus className="size-3" /> + Quick Customer
-                    </Button>
-                  </div>
+                      Clear Selection
+                    </button>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-12 gap-2 items-end">
-                  <div className="col-span-12 sm:col-span-6 md:col-span-3 grid gap-1 relative">
-                    <Label className="font-bold text-muted-foreground text-[10px]">Account (Customer)</Label>
-                    <div className="relative">
-                      <Search className="size-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
-                      <Input
-                        placeholder="Search customer..."
-                        value={customerSearchTerm}
-                        onChange={(e) => {
-                          setCustomerSearchTerm(e.target.value);
+                <div className="flex gap-1 items-center">
+                  <div className="relative flex-1">
+                    <Input
+                      placeholder="Type customer name (e.g. HIMANSHU)..."
+                      value={formParty}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormParty(val);
+                        setCustomerSearchTerm(val);
+                        setIsSearchOpen(true);
+                      }}
+                      onFocus={() => setIsSearchOpen(true)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setIsSearchOpen(false);
+                      }}
+                      className="h-7 text-xs font-extrabold bg-white dark:bg-slate-950 border-amber-300 pr-6"
+                      required
+                    />
+                    {formParty && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormParty("");
+                          setCustomerSearchTerm("");
                           setIsSearchOpen(true);
                         }}
-                        onFocus={() => setIsSearchOpen(true)}
-                        onKeyDown={(e) => handleKeyDownGrid(e, 0, "account")}
-                        className="pl-7 pr-5 h-8 text-xs bg-background rounded-md border-input"
-                      />
-                    </div>
-                    {isSearchOpen && (customerSearchTerm.trim().length > 0 || customerList.length > 0) && (
-                      <div className="absolute z-50 left-0 top-full mt-1 w-full min-w-[240px] bg-background border border-amber-500/40 shadow-2xl rounded-lg overflow-hidden py-1 max-h-40 overflow-y-auto">
-                        {filteredCustomers.map((c) => (
-                          <div
-                            key={c._id || c.code || c.name}
-                            onClick={() => {
-                              handleSelectCustomer(c.name);
-                              setCustomerSearchTerm(c.name);
-                              setIsSearchOpen(false);
-                            }}
-                            className="px-2.5 py-1.5 hover:bg-amber-500/10 cursor-pointer text-xs flex justify-between"
-                          >
-                            <span className="font-bold">{c.name}</span>
-                            <span className="text-[10px] text-muted-foreground">{c.city || "Rajkot"}</span>
-                          </div>
-                        ))}
-                      </div>
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold"
+                      >
+                        ✕
+                      </button>
                     )}
                   </div>
 
-                  <div className="col-span-12 sm:col-span-6 md:col-span-3 grid gap-1">
-                    <Label htmlFor="party-name-input" className="font-bold text-foreground text-[10px]">
-                      Customer / Firm Name *
-                    </Label>
-                    <Input
-                      id="party-name-input"
-                      placeholder="CASH CUSTOMER *"
-                      value={formParty}
-                      onChange={(e) => setFormParty(e.target.value)}
-                      onKeyDown={(e) => handleKeyDownGrid(e, 0, "party")}
-                      className="h-8 bg-background font-bold text-xs border-amber-500/50 rounded-md"
-                      required
-                    />
-                  </div>
-
-                  <div className="col-span-6 sm:col-span-4 md:col-span-2 grid gap-1">
-                    <Label className="font-bold text-foreground text-[10px]">Series</Label>
-                    <Select value={formSeries} onValueChange={setFormSeries}>
-                      <SelectTrigger className="h-8 text-xs bg-background border-amber-500/40 rounded-md font-bold">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ESTIMATE">ESTIMATE</SelectItem>
-                        <SelectItem value="TAX INVOICE">TAX INVOICE</SelectItem>
-                        <SelectItem value="RETAIL SALE">RETAIL SALE</SelectItem>
-                        <SelectItem value="WHOLESALE">WHOLESALE</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="col-span-6 sm:col-span-4 md:col-span-2 grid gap-1">
-                    <Label htmlFor="b-no" className="font-bold text-foreground text-[10px]">Bill No. *</Label>
-                    <Input
-                      id="b-no"
-                      value={formBillNo}
-                      onChange={(e) => setFormBillNo(e.target.value)}
-                      onKeyDown={(e) => handleKeyDownGrid(e, 0, "billNo")}
-                      className="h-8 bg-background font-bold text-center border-amber-500/40 text-amber-900 dark:text-amber-300 rounded-md"
-                      required
-                    />
-                  </div>
-
-                  <div className="col-span-12 sm:col-span-4 md:col-span-2 grid gap-1">
-                    <Label htmlFor="b-date" className="font-bold text-foreground text-[10px]">Date</Label>
-                    <Input
-                      id="b-date"
-                      type="date"
-                      value={
-                        (formDate || "").includes("/")
-                          ? (formDate || "").split("/").reverse().join("-")
-                          : (formDate || "")
+                  <Select
+                    value={customerList.some((c) => c.name.toLowerCase() === formParty.toLowerCase()) ? formParty : ""}
+                    onValueChange={(val) => {
+                      if (val) {
+                        handleSelectCustomer(val);
+                        setIsSearchOpen(false);
                       }
-                      onChange={(e) => setFormDate(e.target.value)}
-                      onKeyDown={(e) => handleKeyDownGrid(e, 0, "date")}
-                      className="bg-background h-8 text-xs rounded-md font-medium"
-                    />
-                  </div>
+                    }}
+                  >
+                    <SelectTrigger className="h-7 w-24 text-[11px] font-bold bg-amber-100 dark:bg-amber-950 border-amber-300 shrink-0 text-amber-950 dark:text-amber-100 px-1.5">
+                      <SelectValue placeholder="Pick 📋" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-60">
+                      {customerList.map((c) => (
+                        <SelectItem key={c._id || c.code || c.name} value={c.name} className="text-xs font-bold">
+                          {c.name} ({c.city || "Rajkot"})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
-                <div className="grid grid-cols-12 gap-2 items-center text-[10px]">
-                  <div className="col-span-12 sm:col-span-3">
-                    <Input
-                      placeholder="Contact Person / Ref"
-                      value={formContactPerson}
-                      onChange={(e) => setFormContactPerson(e.target.value)}
-                      onKeyDown={(e) => handleKeyDownGrid(e, 0, "contact")}
-                      className="bg-background h-7 text-xs rounded-md"
-                    />
+                {/* Auto-suggest Popup Dropdown */}
+                {isSearchOpen && filteredCustomers.length > 0 && (
+                  <div className="absolute z-50 left-0 top-full mt-1 w-full bg-white dark:bg-slate-900 border-2 border-amber-400 shadow-2xl rounded-xl overflow-hidden py-1 max-h-56 overflow-y-auto animate-in fade-in slide-in-from-top-1">
+                    {filteredCustomers.map((c) => (
+                      <div
+                        key={c._id || c.code || c.name}
+                        onClick={() => {
+                          handleSelectCustomer(c.name);
+                          setIsSearchOpen(false);
+                        }}
+                        className="px-3 py-2 hover:bg-amber-100/80 dark:hover:bg-slate-800 cursor-pointer text-xs flex justify-between items-center border-b border-amber-100 dark:border-slate-800 transition-colors"
+                      >
+                        <div>
+                          <span className="font-extrabold text-foreground">{c.name}</span>
+                          <span className="text-[10px] text-muted-foreground block">{c.city || "Rajkot"} · {c.phone || "No phone"}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="font-bold text-amber-900 dark:text-amber-100 text-[10px] block">
+                            Khata: {c.runningBalance?.goldFine ?? c.goldBalance ?? 0}g Gold
+                          </span>
+                          <span className="text-[10px] text-muted-foreground font-semibold">Due: {inr(c.runningBalance?.amount ?? c.outstanding ?? 0)}</span>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <div className="col-span-12 sm:col-span-3">
-                    <Input
-                      placeholder="Phone Number"
-                      value={formPhone}
-                      onChange={(e) => setFormPhone(e.target.value)}
-                      onKeyDown={(e) => handleKeyDownGrid(e, 0, "phone")}
-                      className="bg-background h-7 text-xs rounded-md"
-                    />
-                  </div>
-                  <div className="col-span-12 sm:col-span-6">
-                    <Input
-                      placeholder="Narration / Voucher Notes (Ref #31)"
-                      value={formNarration}
-                      onChange={(e) => setFormNarration(e.target.value)}
-                      onKeyDown={(e) => handleKeyDownGrid(e, 0, "narration")}
-                      className="bg-background h-7 text-xs rounded-md font-mono text-muted-foreground"
-                    />
-                  </div>
+                )}
+              </div>
+
+              {/* Group Display */}
+              <div className="sm:col-span-2 space-y-1">
+                <Label className="font-extrabold text-amber-950 dark:text-amber-100 text-xs">Group#</Label>
+                <div className="h-7 px-2 bg-white dark:bg-slate-950 rounded-md border border-amber-300 flex items-center font-bold text-amber-950 dark:text-amber-100 text-xs">
+                  {selectedCustomerKhata.group || "CUSTOMER"}
                 </div>
               </div>
 
-              {/* Section 2: Sales Items Form - Dual View (Desktop Grid & Phone Responsive Cards) */}
-              <div className="rounded-xl border border-amber-500/30 bg-card p-2 space-y-2">
-                <div className="flex justify-between items-center border-b border-border/60 pb-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <div className="size-5 rounded-md bg-amber-600 text-white flex items-center justify-center font-bold text-[10px] shadow-2xs">
-                      2
-                    </div>
-                    <h3 className="font-bold text-[10px] sm:text-[11px] uppercase tracking-wider text-foreground">
-                      Sales Item Form ({lineItems.length} Items)
-                    </h3>
-                  </div>
-                  <Button type="button" size="sm" variant="outline" className="h-6.5 text-[10px] sm:text-xs px-2.5 gap-1 border-amber-500/30 hover:bg-amber-500/10 font-bold rounded-md text-amber-700 dark:text-amber-300" onClick={addLineItem}>
-                    <Plus className="size-3 text-amber-600" /> Add Item Row (F8)
+              {/* Series */}
+              <div className="sm:col-span-2 space-y-1">
+                <Label className="font-extrabold text-amber-950 dark:text-amber-100 text-xs">Series</Label>
+                <Select value={formSeries} onValueChange={setFormSeries}>
+                  <SelectTrigger className="h-7 text-xs font-extrabold bg-white dark:bg-slate-950 border-amber-300">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ESTIMATE">ESTIMATE</SelectItem>
+                    <SelectItem value="TAX SALE">TAX SALE</SelectItem>
+                    <SelectItem value="RETAIL SALE">RETAIL SALE</SelectItem>
+                    <SelectItem value="WHOLESALE">WHOLESALE</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Date */}
+              <div className="sm:col-span-2 space-y-1">
+                <Label className="font-extrabold text-amber-950 dark:text-amber-100 text-xs">Date</Label>
+                <Input
+                  type="date"
+                  value={(formDate || "").includes("/") ? (formDate || "").split("/").reverse().join("-") : (formDate || "")}
+                  onChange={(e) => setFormDate(e.target.value)}
+                  className="h-7 text-xs font-bold text-amber-950 dark:text-amber-100 bg-white dark:bg-slate-950 border-amber-300"
+                  required
+                />
+              </div>
+
+              {/* Bill No */}
+              <div className="sm:col-span-2 space-y-1">
+                <Label className="font-extrabold text-amber-950 dark:text-amber-100 text-xs">Bill No</Label>
+                <Input
+                  value={formBillNo}
+                  onChange={(e) => setFormBillNo(e.target.value)}
+                  className="h-7 text-xs font-black text-center text-amber-950 dark:text-amber-100 bg-white dark:bg-slate-950 border-amber-300"
+                  required
+                />
+              </div>
+
+              {/* Row 2: Narration & Options Checkboxes */}
+              <div className="sm:col-span-9 space-y-1">
+                <Label className="font-extrabold text-amber-950 dark:text-amber-100 text-xs">Narration</Label>
+                <Input
+                  placeholder="Voucher remarks / notes..."
+                  value={formNarration}
+                  onChange={(e) => setFormNarration(e.target.value)}
+                  className="h-7 text-xs bg-white dark:bg-slate-950 border-amber-300"
+                />
+              </div>
+
+              <div className="sm:col-span-3 flex items-end justify-end pb-1 font-extrabold text-amber-950 dark:text-amber-100 text-xs">
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formFinalVoucher}
+                    onChange={(e) => setFormFinalVoucher(e.target.checked)}
+                    className="size-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                  />
+                  Final Voucher
+                </label>
+              </div>
+            </div>
+
+            {/* MMI Spreadsheet Multi-Row Voucher Items Grid */}
+            <div className="rounded-xl border border-amber-300 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-hidden shrink-0 shadow-xs flex flex-col">
+              <div className="bg-amber-100/90 dark:bg-slate-900 px-3 py-1 border-b border-amber-300 dark:border-slate-800 flex justify-between items-center shrink-0">
+                <span className="text-[11px] font-black text-amber-950 dark:text-amber-100 uppercase tracking-wider">
+                  Voucher Items Grid (Sale / Return / Metal / Cash)
+                </span>
+                <div className="flex items-center gap-2">
+                  {availableLots.length > 0 && (
+                    <select
+                      className="h-6 text-[10px] bg-white dark:bg-slate-950 border border-amber-300 font-bold px-2 text-amber-950 dark:text-amber-100 rounded cursor-pointer shadow-2xs"
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          const targetId = lineItems[lineItems.length - 1]?.id;
+                          if (targetId) {
+                            handleSelectInventoryLot(targetId, e.target.value);
+                          }
+                          e.target.value = "";
+                        }
+                      }}
+                    >
+                      <option value="">📦 Pick Item from Inventory Stock ({availableLots.length} Lots)</option>
+                      {availableLots.map((lot) => (
+                        <option key={lot._id || lot.lot} value={lot._id || lot.lot}>
+                          {lot.lot ? `${lot.lot} - ` : ""}{lot.itemName || lot.metal || "Gold"} ({lot.weight || lot.netWt || 0}g - {lot.purity || lot.stamp || "22K"})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={addLineItem}
+                    className="h-6 text-[10px] font-black gap-1 border-amber-300 text-amber-950 dark:text-amber-100 bg-amber-50 hover:bg-amber-100 shadow-2xs"
+                  >
+                    <Plus className="size-3" /> Add Item Line (Ins)
                   </Button>
                 </div>
+              </div>
 
-                {/* VIEW A: Desktop Table View (Hidden on Phone screens < md) */}
-                <div className="hidden md:block border border-border/70 rounded-lg max-h-[320px] overflow-y-auto custom-scrollbar bg-background my-1">
-                  <table className="w-full text-left text-[11px] border-collapse table-fixed">
-                    <thead className="sticky top-0 bg-slate-900 dark:bg-slate-950 text-slate-100 font-bold uppercase tracking-wider text-[9px] shadow-xs z-10">
-                      <tr>
-                        <th className="p-1 w-[3%] text-center border-r border-slate-700">Type</th>
-                        <th className="p-1 w-[16%] border-r border-slate-700">Item Name *</th>
-                        <th className="p-1 w-[4.5%] border-r border-slate-700">Stamp</th>
-                        <th className="p-1 w-[6.5%] border-r border-slate-700">Remarks</th>
-                        <th className="p-1 w-[4.5%] border-r border-slate-700">Unit</th>
-                        <th className="p-1 w-[3.5%] text-center border-r border-slate-700">Pc</th>
-                        <th className="p-1 w-[6%] text-right border-r border-slate-700">Gr.Wt</th>
-                        <th className="p-1 w-[5%] text-right border-r border-slate-700">Less</th>
-                        <th className="p-1 w-[6.5%] text-right border-r border-slate-700">Net.Wt</th>
-                        <th className="p-1 w-[4.5%] text-center border-r border-slate-700">Tunch</th>
-                        <th className="p-1 w-[4.5%] text-center border-r border-slate-700">Wstg</th>
-                        <th className="p-1 w-[6.5%] text-right border-r border-slate-700">Rate (₹)</th>
-                        <th className="p-1 w-[4.5%] text-right border-r border-slate-700">Lbr.</th>
-                        <th className="p-1 w-[5%] text-center border-r border-slate-700">On</th>
-                        <th className="p-1 w-[4.5%] text-right border-r border-slate-700">Other</th>
-                        <th className="p-1 w-[4.5%] text-right border-r border-slate-700">Dis.</th>
-                        <th className="p-1 w-[5.5%] text-right border-r border-slate-700">Fine</th>
-                        <th className="p-1 w-[7%] text-right border-r border-slate-700">Total (₹)</th>
-                        <th className="p-1 w-[3%] text-center">Act</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/60">
-                      {lineItems.map((item, index) => (
-                        <tr key={item.id} className="hover:bg-amber-500/5 transition-colors">
-                          {/* 1. Type */}
-                          <td className="p-0.5 border-r border-border/40 text-center">
-                            <select
-                              value={item.type || "S"}
-                              onChange={(e) => updateLineItem(item.id, "type", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "type")}
-                              className="h-6 w-full text-[10px] font-bold bg-background text-center rounded border border-input focus:ring-2 focus:ring-amber-500"
-                            >
-                              <option value="S">S</option>
-                              <option value="MR">MR</option>
-                              <option value="LB">LB</option>
-                              <option value="CASH">CASH</option>
-                            </select>
-                          </td>
+              <div className="overflow-x-auto overflow-y-auto max-h-[175px] flex-1">
+                <Table className="w-full text-xs border-collapse">
+                  <TableHeader className="bg-amber-100/90 dark:bg-slate-900 sticky top-0 text-[11px] font-black z-10">
+                    <TableRow className="border-b border-amber-300 dark:border-slate-800">
+                      <TableHead className="w-[50px] min-w-[50px] text-center font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Type</TableHead>
+                      <TableHead className="w-[150px] min-w-[140px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Item Name</TableHead>
+                      <TableHead className="w-[65px] min-w-[60px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Stamp</TableHead>
+                      <TableHead className="w-[90px] min-w-[85px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Remarks</TableHead>
+                      <TableHead className="w-[60px] min-w-[55px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Unit</TableHead>
+                      <TableHead className="w-[45px] min-w-[40px] text-center font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Pc</TableHead>
+                      <TableHead className="w-[85px] min-w-[80px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Gr.Wt.</TableHead>
+                      <TableHead className="w-[75px] min-w-[70px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Less</TableHead>
+                      <TableHead className="w-[85px] min-w-[80px] text-right font-black text-amber-950 bg-amber-200/80 dark:bg-amber-950/80 p-1 border-r border-amber-300 dark:border-slate-800">Net.Wt.</TableHead>
+                      <TableHead className="w-[65px] min-w-[60px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Tunch</TableHead>
+                      <TableHead className="w-[65px] min-w-[60px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Wstg</TableHead>
+                      <TableHead className="w-[95px] min-w-[90px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Rate</TableHead>
+                      <TableHead className="w-[75px] min-w-[70px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Lbr.</TableHead>
+                      <TableHead className="w-[55px] min-w-[50px] text-center font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">On</TableHead>
+                      <TableHead className="w-[70px] min-w-[65px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Other</TableHead>
+                      <TableHead className="w-[70px] min-w-[65px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Dis.</TableHead>
+                      <TableHead className="w-[95px] min-w-[90px] text-right font-black text-amber-950 bg-amber-200/90 dark:bg-amber-950/80 p-1 border-r border-amber-300 dark:border-slate-800">Fine</TableHead>
+                      <TableHead className="w-[105px] min-w-[100px] text-right font-black text-amber-950 bg-amber-300/80 dark:bg-amber-900/80 p-1 border-r border-amber-300 dark:border-slate-800">Total</TableHead>
+                      <TableHead className="w-[35px] min-w-[35px] text-center font-black p-1">Act</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {lineItems.map((item, index) => (
+                      <TableRow key={item.id} className="hover:bg-slate-100/70 dark:hover:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800">
+                        {/* Type */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800 text-center">
+                          <select
+                            data-so-r={index}
+                            data-so-c={0}
+                            value={item.type || "S"}
+                            onChange={(e) => updateLineItem(item.id, "type", e.target.value)}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 0)}
+                            className="w-full h-7 text-xs font-black bg-transparent border-0 rounded-none focus:bg-slate-200/80 text-center cursor-pointer"
+                          >
+                            <option value="S">S</option>
+                            <option value="R">R</option>
+                            <option value="MR">MR</option>
+                            <option value="LB">LB</option>
+                            <option value="CASH">CASH</option>
+                          </select>
+                        </TableCell>
 
-                          {/* 2. Item Name */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <div className="flex flex-col gap-0.5">
-                              <Input
-                                placeholder="Item name..."
-                                value={item.description || item.itemName || ""}
+                        {/* Item Name (Auto Fetch & Select from Vault Stock Inventory) */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <div className="flex items-center w-full">
+                            <input
+                              data-so-r={index}
+                              data-so-c={1}
+                              placeholder="e.g. BENGAL"
+                              list={`inventory-lots-${item.id}`}
+                              value={item.description || item.itemName || ""}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                updateLineItem(item.id, "description", val);
+                                updateLineItem(item.id, "itemName", val);
+                                // Auto fetch from Item Master (availableLots)
+                                const matchedLot = availableLots.find(
+                                  (l) =>
+                                    (l.itemName || l.metal || l.lot || "").toLowerCase().trim() === val.toLowerCase().trim() ||
+                                    `${l.lot ? l.lot + " - " : ""}${l.itemName || l.metal || "Gold"}`.toLowerCase().trim() === val.toLowerCase().trim()
+                                );
+                                if (matchedLot) {
+                                  handleSelectInventoryLot(item.id, matchedLot._id || matchedLot.lot);
+                                }
+                              }}
+                              onKeyDown={(e) => handleKeyDownGrid(e, index, 1)}
+                              className="w-full h-7 px-1.5 text-xs font-extrabold bg-transparent border-0 rounded-none focus:bg-slate-200/80 uppercase"
+                              required
+                            />
+                            {availableLots.length > 0 && (
+                              <select
+                                title="Pick directly from Vault Inventory Stock"
+                                value={item.lotId || ""}
                                 onChange={(e) => {
-                                  updateLineItem(item.id, "description", e.target.value);
-                                  updateLineItem(item.id, "itemName", e.target.value);
+                                  if (e.target.value) {
+                                    handleSelectInventoryLot(item.id, e.target.value);
+                                  }
                                 }}
-                                onKeyDown={(e) => handleKeyDownGrid(e, index, "itemName")}
-                                className="h-6 text-xs bg-background font-bold px-1 rounded border-amber-300 dark:border-amber-900 focus:ring-2 focus:ring-amber-500"
-                                required
-                              />
-                            </div>
-                          </td>
+                                className="h-6 text-[10px] bg-amber-50 dark:bg-amber-950 border border-amber-300 font-bold px-1 text-amber-900 dark:text-amber-200 rounded shrink-0 cursor-pointer mr-1 max-w-[90px]"
+                              >
+                                <option value="">Stock 📦</option>
+                                {availableLots.map((lot) => (
+                                  <option key={lot._id || lot.lot} value={lot._id || lot.lot}>
+                                    {lot.lot ? `${lot.lot} - ` : ""}{lot.itemName || lot.metal || "Gold"} ({lot.weight || lot.netWt || 0}g)
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            <datalist id={`inventory-lots-${item.id}`}>
+                              {availableLots.map((lot) => (
+                                <option
+                                  key={lot._id || lot.lot}
+                                  value={`${lot.lot ? lot.lot + " - " : ""}${lot.itemName || lot.metal || "Gold"}`}
+                                />
+                              ))}
+                            </datalist>
+                          </div>
+                        </TableCell>
 
-                          {/* 3. Stamp */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <Input
-                              placeholder="916"
-                              value={item.stamp || "916"}
-                              onChange={(e) => updateLineItem(item.id, "stamp", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "stamp")}
-                              className="h-6 text-xs text-center bg-background font-mono px-0.5 rounded"
-                            />
-                          </td>
+                        {/* Stamp */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            data-so-r={index}
+                            data-so-c={2}
+                            placeholder="22K"
+                            value={item.stamp || "22K"}
+                            onChange={(e) => updateLineItem(item.id, "stamp", e.target.value)}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 2)}
+                            className="w-full h-7 px-1 text-xs font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80 text-center"
+                          />
+                        </TableCell>
 
-                          {/* 4. Remarks */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <Input
-                              placeholder="Tag/HUID"
-                              value={item.remark || ""}
-                              onChange={(e) => updateLineItem(item.id, "remark", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "remark")}
-                              className="h-6 text-xs bg-background px-1 rounded"
-                            />
-                          </td>
+                        {/* Remarks */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            data-so-r={index}
+                            data-so-c={3}
+                            placeholder="Remarks..."
+                            value={item.remark || ""}
+                            onChange={(e) => updateLineItem(item.id, "remark", e.target.value)}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 3)}
+                            className="w-full h-7 px-1.5 text-xs bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                          />
+                        </TableCell>
 
-                          {/* 5. Unit */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <select
-                              value={item.unit || "Gms"}
-                              onChange={(e) => updateLineItem(item.id, "unit", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "unit")}
-                              className="h-6 w-full text-[10px] font-semibold bg-background border border-input rounded px-0.5"
-                            >
-                              <option value="Gms">Gms</option>
-                              <option value="Pcs">Pcs</option>
-                              <option value="Carat">Carat</option>
-                              <option value="Kg">Kg</option>
-                            </select>
-                          </td>
+                        {/* Unit */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <select
+                            data-so-r={index}
+                            data-so-c={4}
+                            value={item.unit || "Gm"}
+                            onChange={(e) => updateLineItem(item.id, "unit", e.target.value)}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 4)}
+                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-slate-200/80 cursor-pointer"
+                          >
+                            <option value="Gm">Gm</option>
+                            <option value="Pcs">Pcs</option>
+                            <option value="Carat">Carat</option>
+                            <option value="Kg">Kg</option>
+                          </select>
+                        </TableCell>
 
-                          {/* 6. Pc */}
-                          <td className="p-0.5 border-r border-border/40 text-center">
-                            <Input
-                              type="number"
-                              min="1"
-                              value={item.pieces ?? 1}
-                              onChange={(e) => updateLineItem(item.id, "pieces", Number(e.target.value))}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "pieces")}
-                              className="h-6 text-xs num text-center font-bold bg-background px-0.5 rounded"
-                              required
-                            />
-                          </td>
+                        {/* Pc */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            data-so-r={index}
+                            data-so-c={5}
+                            type="number"
+                            value={item.pieces || 1}
+                            onChange={(e) => updateLineItem(item.id, "pieces", Number(e.target.value))}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 5)}
+                            className="w-full h-7 px-1 text-xs text-center font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                          />
+                        </TableCell>
 
-                          {/* 7. Gr.Wt */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <Input
-                              type="number"
-                              step="0.001"
-                              placeholder="0.000"
-                              value={item.grossWeight || ""}
-                              onChange={(e) => updateLineItem(item.id, "grossWeight", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "grossWeight")}
-                              className="h-6 text-xs num text-right bg-background font-semibold px-1 rounded"
-                              required
-                            />
-                          </td>
+                        {/* Gr.Wt. */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            data-so-r={index}
+                            data-so-c={6}
+                            type="number"
+                            step="0.001"
+                            placeholder="45.000"
+                            value={item.grossWeight || ""}
+                            onChange={(e) => updateLineItem(item.id, "grossWeight", Number(e.target.value))}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 6)}
+                            className="w-full h-7 px-1 text-xs text-right font-extrabold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                            required
+                          />
+                        </TableCell>
 
-                          {/* 8. Less */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <Input
-                              type="number"
-                              step="0.001"
-                              placeholder="0.000"
-                              value={item.lessWeight || ""}
-                              onChange={(e) => updateLineItem(item.id, "lessWeight", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "lessWeight")}
-                              className="h-6 text-xs num text-right bg-background text-rose-600 dark:text-rose-400 font-semibold px-1 rounded"
-                            />
-                          </td>
+                        {/* Less */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            data-so-r={index}
+                            data-so-c={7}
+                            type="number"
+                            step="0.001"
+                            placeholder="0.000"
+                            value={item.lessWeight || ""}
+                            onChange={(e) => updateLineItem(item.id, "lessWeight", Number(e.target.value))}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 7)}
+                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                          />
+                        </TableCell>
 
-                          {/* 9. Net.Wt */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <Input
-                              type="number"
-                              step="0.001"
-                              placeholder="0.000"
-                              value={item.netWt || ""}
-                              onChange={(e) => updateLineItem(item.id, "netWt", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "netWt")}
-                              className="h-6 text-xs num text-right bg-amber-500/10 font-extrabold text-amber-900 dark:text-amber-100 border-amber-500/40 px-1 rounded"
-                              required
-                            />
-                          </td>
+                        {/* Net.Wt. */}
+                        <TableCell className="p-0 border-r border-slate-300 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900">
+                          <input
+                            data-so-r={index}
+                            data-so-c={8}
+                            type="number"
+                            step="0.001"
+                            value={item.netWt || ""}
+                            onChange={(e) => updateLineItem(item.id, "netWt", Number(e.target.value))}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 8)}
+                            className="w-full h-7 px-1 text-xs text-right font-black bg-transparent border-0 rounded-none focus:bg-slate-200/80 text-slate-950 dark:text-slate-100"
+                            required
+                          />
+                        </TableCell>
 
-                          {/* 10. Tunch */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <Input
-                              type="number"
-                              step="0.1"
-                              placeholder="91.6"
-                              value={item.touch || ""}
-                              onChange={(e) => updateLineItem(item.id, "touch", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "touch")}
-                              className="h-6 text-xs num text-center font-bold text-amber-800 dark:text-amber-200 bg-background px-0.5 rounded"
-                              required
-                            />
-                          </td>
+                        {/* Tunch */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            data-so-r={index}
+                            data-so-c={9}
+                            type="number"
+                            step="0.01"
+                            placeholder="92.00"
+                            value={item.touch || ""}
+                            onChange={(e) => updateLineItem(item.id, "touch", Number(e.target.value))}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 9)}
+                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                          />
+                        </TableCell>
 
-                          {/* 11. Wstg */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <Input
-                              type="number"
-                              step="0.1"
-                              placeholder="0.0"
-                              value={item.wstg || ""}
-                              onChange={(e) => updateLineItem(item.id, "wstg", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "wstg")}
-                              className="h-6 text-xs num text-center font-semibold bg-background px-0.5 rounded"
-                            />
-                          </td>
+                        {/* Wstg */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            data-so-r={index}
+                            data-so-c={10}
+                            type="number"
+                            step="0.01"
+                            placeholder="5.00"
+                            value={item.wstg || ""}
+                            onChange={(e) => updateLineItem(item.id, "wstg", Number(e.target.value))}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 10)}
+                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                          />
+                        </TableCell>
 
-                          {/* 12. Rate */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <Input
-                              type="number"
-                              placeholder="9000"
-                              value={item.rate || ""}
-                              onChange={(e) => updateLineItem(item.id, "rate", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "rate")}
-                              className="h-6 text-xs num text-right font-semibold bg-background px-1 rounded"
-                            />
-                          </td>
+                        {/* Rate */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            data-so-r={index}
+                            data-so-c={11}
+                            type="number"
+                            placeholder="0.00"
+                            value={item.rate || ""}
+                            onChange={(e) => updateLineItem(item.id, "rate", Number(e.target.value))}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 11)}
+                            className="w-full h-7 px-1 text-xs text-right font-extrabold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                          />
+                        </TableCell>
 
-                          {/* 13. Lbr */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <Input
-                              type="number"
-                              step="0.1"
-                              placeholder="0"
-                              value={item.labour || ""}
-                              onChange={(e) => updateLineItem(item.id, "labour", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "labour")}
-                              className="h-6 text-xs num text-right font-semibold bg-background px-0.5 rounded"
-                            />
-                          </td>
+                        {/* Lbr. */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            data-so-r={index}
+                            data-so-c={12}
+                            type="number"
+                            placeholder="0.00"
+                            value={item.labour || ""}
+                            onChange={(e) => updateLineItem(item.id, "labour", Number(e.target.value))}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 12)}
+                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                          />
+                        </TableCell>
 
-                          {/* 14. On */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <select
-                              value={item.labourOn || "Per Gm"}
-                              onChange={(e) => updateLineItem(item.id, "labourOn", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "labourOn")}
-                              className="h-6 w-full text-[9px] font-semibold bg-background border border-input rounded px-0.5"
-                            >
-                              <option value="Per Gm">Per Gm</option>
-                              <option value="Per Pc">Per Pc</option>
-                              <option value="%">%</option>
-                              <option value="Total Wt">Total Wt</option>
-                            </select>
-                          </td>
+                        {/* On */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <select
+                            data-so-r={index}
+                            data-so-c={13}
+                            value={item.labourOn || "Wt"}
+                            onChange={(e) => updateLineItem(item.id, "labourOn", e.target.value)}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 13)}
+                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-slate-200/80 cursor-pointer"
+                          >
+                            <option value="Wt">Wt</option>
+                            <option value="Pc">Pc</option>
+                            <option value="%">%</option>
+                          </select>
+                        </TableCell>
 
-                          {/* 15. Other */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <Input
-                              type="number"
-                              placeholder="0"
-                              value={item.otherCharges || ""}
-                              onChange={(e) => updateLineItem(item.id, "otherCharges", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "otherCharges")}
-                              className="h-6 text-xs num text-right bg-background px-0.5 rounded"
-                            />
-                          </td>
+                        {/* Other */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            data-so-r={index}
+                            data-so-c={14}
+                            type="number"
+                            placeholder="0.00"
+                            value={item.otherCharges || ""}
+                            onChange={(e) => updateLineItem(item.id, "otherCharges", Number(e.target.value))}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 14)}
+                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                          />
+                        </TableCell>
 
-                          {/* 16. Dis */}
-                          <td className="p-0.5 border-r border-border/40">
-                            <Input
-                              type="number"
-                              placeholder="0"
-                              value={item.discount || ""}
-                              onChange={(e) => updateLineItem(item.id, "discount", e.target.value)}
-                              onKeyDown={(e) => handleKeyDownGrid(e, index, "discount")}
-                              className="h-6 text-xs num text-right bg-background text-rose-600 px-0.5 rounded"
-                            />
-                          </td>
+                        {/* Dis. */}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
+                          <input
+                            data-so-r={index}
+                            data-so-c={15}
+                            type="number"
+                            placeholder="0.00"
+                            value={item.discount || ""}
+                            onChange={(e) => updateLineItem(item.id, "discount", Number(e.target.value))}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 15)}
+                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                          />
+                        </TableCell>
 
-                          {/* 17. Fine */}
-                          <td className="p-0.5 border-r border-border/40 text-right font-bold num text-amber-800 dark:text-amber-300 bg-amber-500/5 px-1 truncate">
-                            {item.fineGold.toFixed(3)}
-                          </td>
+                        {/* Fine Wt (Calculated: Net.Wt * (Tunch + Wstg) / 100) */}
+                        <TableCell className="p-1 border-r border-slate-300 dark:border-slate-800 text-right font-black text-blue-950 dark:text-blue-200 bg-blue-50/80 dark:bg-blue-950/60 text-xs">
+                          {item.fineGold?.toFixed(3)}
+                        </TableCell>
 
-                          {/* 18. Total */}
-                          <td className="p-0.5 border-r border-border/40 text-right font-extrabold num text-foreground bg-amber-500/10 px-1 truncate">
-                            {inr(item.amount || 0)}
-                          </td>
+                        {/* Total Amount */}
+                        <TableCell className="p-1 border-r border-slate-300 dark:border-slate-800 text-right font-black text-slate-950 dark:text-slate-100 bg-slate-200/90 dark:bg-slate-800 text-xs">
+                          {inr(item.amount || 0)}
+                        </TableCell>
 
-                          {/* Action */}
-                          <td className="p-0.5 text-center">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="size-5 text-destructive hover:bg-destructive/10 rounded"
-                              onClick={() => removeLineItem(item.id)}
-                              disabled={lineItems.length === 1}
-                              title="Remove Item Row"
-                            >
-                              <Trash2 className="size-3" />
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* VIEW B: Mobile Touch Cards View (Shown on Phone screens < md) */}
-                <div className="block md:hidden space-y-2 max-h-[360px] overflow-y-auto custom-scrollbar p-1">
-                  {lineItems.map((item, index) => (
-                    <div key={item.id} className="border border-amber-500/30 bg-background rounded-xl p-2.5 space-y-2 shadow-xs">
-                      <div className="flex justify-between items-center border-b border-border/60 pb-1 text-xs">
-                        <span className="font-bold text-amber-700 dark:text-amber-300">Item #{index + 1}</span>
-                        <div className="flex items-center gap-2">
-                          <Badge variant="outline" className="bg-amber-500/10 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
-                            Fine: {item.fineGold.toFixed(3)} g
-                          </Badge>
-                          <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">
-                            {inr(item.amount || 0)}
-                          </Badge>
+                        {/* Action */}
+                        <TableCell className="p-0 text-center">
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="size-6 text-destructive"
+                            className="size-6 text-destructive hover:bg-destructive/10"
                             onClick={() => removeLineItem(item.id)}
                             disabled={lineItems.length === 1}
                           >
                             <Trash2 className="size-3.5" />
                           </Button>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div className="col-span-2 grid gap-1">
-                          <Label className="text-[10px] font-bold">Item Name *</Label>
-                          <Input
-                            placeholder="Item name..."
-                            value={item.description || item.itemName || ""}
-                            onChange={(e) => {
-                              updateLineItem(item.id, "description", e.target.value);
-                              updateLineItem(item.id, "itemName", e.target.value);
-                            }}
-                            className="h-8 font-bold bg-background text-xs"
-                            required
-                          />
-                        </div>
-                        <div className="grid gap-1">
-                          <Label className="text-[10px] font-bold">Gross Wt (g) *</Label>
-                          <Input
-                            type="number"
-                            step="0.001"
-                            placeholder="0.000"
-                            value={item.grossWeight || ""}
-                            onChange={(e) => updateLineItem(item.id, "grossWeight", e.target.value)}
-                            className="h-8 font-semibold text-xs"
-                            required
-                          />
-                        </div>
-                        <div className="grid gap-1">
-                          <Label className="text-[10px] font-bold">Less Wt (g)</Label>
-                          <Input
-                            type="number"
-                            step="0.001"
-                            placeholder="0.000"
-                            value={item.lessWeight || ""}
-                            onChange={(e) => updateLineItem(item.id, "lessWeight", e.target.value)}
-                            className="h-8 text-rose-600 font-semibold text-xs"
-                          />
-                        </div>
-                        <div className="grid gap-1">
-                          <Label className="text-[10px] font-bold">Net Wt (g) *</Label>
-                          <Input
-                            type="number"
-                            step="0.001"
-                            value={item.netWt || ""}
-                            onChange={(e) => updateLineItem(item.id, "netWt", e.target.value)}
-                            className="h-8 bg-amber-500/10 font-extrabold text-amber-900 dark:text-amber-100 text-xs"
-                            required
-                          />
-                        </div>
-                        <div className="grid gap-1">
-                          <Label className="text-[10px] font-bold">Tunch % *</Label>
-                          <Input
-                            type="number"
-                            step="0.1"
-                            placeholder="91.6"
-                            value={item.touch || ""}
-                            onChange={(e) => updateLineItem(item.id, "touch", e.target.value)}
-                            className="h-8 font-bold text-center text-xs"
-                            required
-                          />
-                        </div>
-                        <div className="grid gap-1">
-                          <Label className="text-[10px] font-bold">Rate (₹)</Label>
-                          <Input
-                            type="number"
-                            placeholder="9000"
-                            value={item.rate || ""}
-                            onChange={(e) => updateLineItem(item.id, "rate", e.target.value)}
-                            className="h-8 font-semibold text-xs"
-                          />
-                        </div>
-                        <div className="grid gap-1">
-                          <Label className="text-[10px] font-bold">Labour Charge</Label>
-                          <Input
-                            type="number"
-                            step="0.1"
-                            placeholder="0"
-                            value={item.labour || ""}
-                            onChange={(e) => updateLineItem(item.id, "labour", e.target.value)}
-                            className="h-8 font-semibold text-xs"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex justify-between items-center px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs font-bold">
-                  <span className="text-foreground font-semibold text-[10px] sm:text-xs">Sales Subtotal ({lineItems.length} items)</span>
-                  <span className="num text-amber-900 dark:text-amber-300 text-xs font-extrabold flex items-center gap-2 sm:gap-3">
-                    <span>Net Wt: <strong>{totalSalesNetWt.toFixed(3)} g</strong></span>
-                    <span>·</span>
-                    <span>Subtotal: <strong>{inr(subtotal)}</strong></span>
-                  </span>
-                </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
 
-              {/* Section 3: Summary Breakdown & Payment (Scroller Free Footer Panel) */}
-              <div className="rounded-xl border border-border/80 bg-card p-2.5 space-y-2">
-                <div className="grid grid-cols-12 gap-3 text-xs">
-                  {/* Left Breakdown Panel */}
-                  <div className="col-span-12 md:col-span-7 bg-muted/30 border border-border/60 rounded-xl p-2.5 space-y-1.5">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 border-b border-border/50 pb-1">
-                      Metal & Weight Breakdown Panel
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-[10px] sm:text-xs">
-                      <div className="flex justify-between items-center bg-background px-2 py-1 rounded-md border">
-                        <span className="text-muted-foreground font-semibold">Dia.Val:</span>
-                        <Input
-                          type="number"
-                          placeholder="0"
-                          value={formDiaVal}
-                          onChange={(e) => setFormDiaVal(e.target.value)}
-                          className="w-18 h-5.5 text-right text-[10px] sm:text-xs font-bold num px-1"
-                        />
-                      </div>
-                      <div className="flex justify-between items-center bg-background px-2 py-1 rounded-md border">
-                        <span className="text-muted-foreground font-semibold">Stn.Val:</span>
-                        <Input
-                          type="number"
-                          placeholder="0"
-                          value={formStnVal}
-                          onChange={(e) => setFormStnVal(e.target.value)}
-                          className="w-18 h-5.5 text-right text-[10px] sm:text-xs font-bold num px-1"
-                        />
-                      </div>
-                      <div className="flex justify-between items-center bg-background px-2 py-1 rounded-md border">
-                        <span className="text-muted-foreground font-semibold">T-G.W.-Gold:</span>
-                        <span className="font-bold num text-amber-800 dark:text-amber-200">
-                          {lineItems.reduce((acc, i) => acc + (Number(i.grossWeight) || 0), 0).toFixed(3)} g
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center bg-background px-2 py-1 rounded-md border">
-                        <span className="text-muted-foreground font-semibold">T-G.W.-Silver:</span>
-                        <span className="font-bold num">0.000 g</span>
-                      </div>
-                      <div className="flex justify-between items-center bg-background px-2 py-1 rounded-md border">
-                        <span className="text-muted-foreground font-semibold">T-Fine Gold:</span>
-                        <span className="font-extrabold num text-amber-800 dark:text-amber-200">
-                          {totalSalesFineGold.toFixed(3)} g
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center bg-background px-2 py-1 rounded-md border">
-                        <span className="text-muted-foreground font-semibold">Total Labour:</span>
-                        <span className="font-bold num">
-                          {inr(lineItems.reduce((acc, i) => acc + (Number(i.netWt || 0) * (Number(i.labour) || 0)), 0))}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right Settlement Container */}
-                  <div className="col-span-12 md:col-span-5 space-y-1.5">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="font-semibold text-muted-foreground text-[10px] sm:text-xs">Subtotal</span>
-                      <span className="font-extrabold text-foreground num text-xs sm:text-sm">{inr(subtotal)}</span>
-                    </div>
-
-                    <div className="flex justify-between items-center gap-2">
-                      <Label htmlFor="b-discount" className="font-semibold text-muted-foreground text-[10px] sm:text-xs">Discount (LESS)</Label>
-                      <Input
-                        id="b-discount"
-                        type="number"
-                        placeholder="0"
-                        value={discountInput}
-                        onChange={(e) => setDiscountInput(e.target.value)}
-                        className="w-28 sm:w-32 text-right font-bold h-6.5 bg-background num rounded-md text-xs"
-                      />
-                    </div>
-
-                    <div className="flex justify-between items-center gap-2">
-                      <div className="flex items-center gap-1">
-                        <Label htmlFor="b-oldgold" className="font-semibold text-muted-foreground text-[10px] sm:text-xs">Old Gold / Silver (₹)</Label>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setIsOldGoldCalcOpen(true)}
-                          className="h-4.5 px-1.5 text-[9px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 font-bold rounded"
-                        >
-                          Calc
-                        </Button>
-                      </div>
-                      <Input
-                        id="b-oldgold"
-                        type="number"
-                        placeholder="0"
-                        value={oldGoldInput}
-                        onChange={(e) => setOldGoldInput(e.target.value)}
-                        className="w-28 sm:w-32 text-right font-bold h-6.5 bg-background num text-amber-700 dark:text-amber-300 rounded-md text-xs"
-                      />
-                    </div>
-
-                    <div className="flex justify-between items-center gap-2">
-                      <Label className="font-semibold text-muted-foreground text-[10px] sm:text-xs">RATE DIFF (₹)</Label>
-                      <Input
-                        type="number"
-                        placeholder="0"
-                        value={formRateDiff}
-                        onChange={(e) => setFormRateDiff(e.target.value)}
-                        className="w-28 sm:w-32 text-right font-bold h-6.5 bg-background num rounded-md text-xs"
-                      />
-                    </div>
-
-                    {/* Grand Total Banner */}
-                    <div className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-600 to-amber-700 text-white flex justify-between items-center shadow-2xs">
-                      <span className="font-extrabold text-[10px] sm:text-xs uppercase tracking-wider">NET BALANCE / GRAND TOTAL</span>
-                      <span className="num font-black text-sm sm:text-base">{inr(grandTotal)}</span>
-                    </div>
-                  </div>
+              <div className="shrink-0 p-2.5 bg-slate-100 dark:bg-slate-900 border-t border-slate-300 dark:border-slate-800 flex justify-between items-center text-xs font-extrabold text-slate-900 dark:text-slate-100 z-10 shadow-xs">
+                <Button type="button" size="sm" variant="outline" className="h-7 text-xs font-bold border-slate-300 bg-white dark:bg-slate-950" onClick={addLineItem}>
+                  <Plus className="size-3.5" /> Add New Item Row
+                </Button>
+                <div className="flex gap-4 items-center text-xs">
+                  <span>Total Gross Wt: <strong>{lineItems.reduce((s, i) => s + (Number(i.grossWeight) || 0), 0).toFixed(3)} g</strong></span>
+                  <span>Total Fine Wt: <strong className="text-blue-600 dark:text-blue-400 text-sm">{totalSalesFineGold.toFixed(3)} g</strong></span>
+                  <span>Subtotal: <strong className="text-slate-900 dark:text-slate-100 text-sm">{inr(subtotal)}</strong></span>
                 </div>
               </div>
             </div>
 
-            <DialogFooter className="border-t border-border pt-2 flex flex-col sm:flex-row items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-3 text-xs w-full sm:w-auto">
-                <div className="flex items-center gap-1">
-                  <Label htmlFor="b-cash" className="font-bold text-foreground text-[10px]">Cash:</Label>
-                  <Input
-                    id="b-cash"
-                    type="number"
-                    placeholder="0"
-                    value={cashAmountInput}
-                    onChange={(e) => setCashAmountInput(e.target.value)}
-                    className="w-24 text-right font-extrabold h-7 bg-background num text-emerald-600 dark:text-emerald-400 rounded-md text-xs"
-                  />
+            {/* Bottom Split Section: Left Summary & Dock vs Right Totals Panel */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 text-xs">
+              {/* Left Column: Grid Footer Attributes & 10-Action MMI Settlement Dock */}
+              <div className="lg:col-span-5 space-y-1.5">
+                {/* Grid Footer Attributes (Dia.Val, Stn.Val, T-G.W.-G, No., Rows) */}
+                <div className="bg-slate-50 dark:bg-slate-900 p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1 font-bold text-[10px]">
+                  <div className="grid grid-cols-3 gap-1">
+                    <div className="flex justify-between bg-white dark:bg-slate-950 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">
+                      <span>Dia.Val:</span>
+                      <span>₹{formDiaVal || "0"}</span>
+                    </div>
+                    <div className="flex justify-between bg-white dark:bg-slate-950 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">
+                      <span>Stn.Val:</span>
+                      <span>₹{formStnVal || "0"}</span>
+                    </div>
+                    <div className="flex justify-between bg-white dark:bg-slate-950 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">
+                      <span>Metal:</span>
+                      <span>GOLD</span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    <div className="flex justify-between bg-white dark:bg-slate-950 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">
+                      <span>T-G.W.-G:</span>
+                      <span className="text-slate-900 dark:text-slate-100 font-extrabold">{lineItems.reduce((s, i) => s + (Number(i.grossWeight) || 0), 0).toFixed(3)}g</span>
+                    </div>
+                    <div className="flex justify-between bg-white dark:bg-slate-950 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">
+                      <span>T-G.W.-S:</span>
+                      <span>0.000g</span>
+                    </div>
+                    <div className="flex justify-between bg-white dark:bg-slate-950 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">
+                      <span>No.:</span>
+                      <span>{lineItems.reduce((s, i) => s + (Number(i.pieces) || 1), 0)}</span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    <div className="flex justify-between bg-white dark:bg-slate-950 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">
+                      <span>T-Lbr.:</span>
+                      <span>{inr(lineItems.reduce((s, i) => s + (Number(i.labour) || 0), 0))}</span>
+                    </div>
+                    <div className="flex justify-between bg-white dark:bg-slate-950 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">
+                      <span>Design:</span>
+                      <span>Standard</span>
+                    </div>
+                    <div className="flex justify-between bg-white dark:bg-slate-950 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">
+                      <span>Rows:</span>
+                      <span>{lineItems.length}</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  <Label htmlFor="b-online" className="font-bold text-foreground text-[10px]">Online:</Label>
-                  <Input
-                    id="b-online"
-                    type="number"
-                    placeholder="0"
-                    value={onlineAmountInput}
-                    onChange={(e) => setOnlineAmountInput(e.target.value)}
-                    className="w-24 text-right font-extrabold h-7 bg-background num text-blue-600 dark:text-blue-400 rounded-md text-xs"
-                  />
+
+                {/* 10-Action MMI Settlement Dock */}
+                <div className="bg-slate-50 dark:bg-slate-900 p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xs space-y-1">
+                  <div className="flex justify-between items-center border-b border-slate-200 dark:border-slate-800 pb-0.5">
+                    <span className="font-extrabold text-slate-900 dark:text-slate-100 uppercase tracking-wider text-[10px]">
+                      Settlement Dock
+                    </span>
+                    <span className="text-[9px] font-bold text-slate-500">10 Quick Actions</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1">
+                    {[
+                      { key: "1", label: "1-Receipt" },
+                      { key: "2", label: "2-Payment" },
+                      { key: "3", label: "3-Adjust" },
+                      { key: "4", label: "4-Metal Rcpt." },
+                      { key: "5", label: "5-Metal Paid" },
+                      { key: "6", label: "6-Gold Bhav" },
+                      { key: "7", label: "7-Silv Bhav" },
+                      { key: "8", label: "8-Transfer" },
+                      { key: "9", label: "9-Bal. Adjust" },
+                      { key: "0", label: "0-Commision" },
+                    ].map((item) => {
+                      const isActive = activeDockAction === item.key;
+                      return (
+                        <Button
+                          key={item.key}
+                          type="button"
+                          size="sm"
+                          variant={isActive ? "default" : "outline"}
+                          className={`h-6.5 text-[10px] font-extrabold transition-all px-0.5 ${isActive
+                              ? "bg-slate-900 hover:bg-slate-800 text-white shadow-xs border border-slate-900"
+                              : "border-slate-300 text-slate-900 dark:text-slate-100 bg-white hover:bg-slate-100 dark:bg-slate-950"
+                            }`}
+                          onClick={() => setActiveDockAction(isActive ? null : (item.key as any))}
+                        >
+                          {item.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 font-extrabold text-xs">
-                  <span className="text-muted-foreground">Due:</span>
-                  <span className={`num ${balanceDue <= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
-                    {inr(Math.max(0, balanceDue))}
-                  </span>
-                </div>
+
+                {/* Active Action Summary Badges */}
+                {receiptList.length > 0 && (
+                  <div className="bg-slate-100 dark:bg-slate-900 p-2 rounded-lg border border-slate-300 text-[11px] font-bold text-slate-900 dark:text-slate-100 flex justify-between items-center">
+                    <span>1-Receipt: <strong>{inr(receiptList[0]?.amount)} ({receiptList[0]?.mode})</strong></span>
+                    <button type="button" onClick={() => setReceiptList([])} className="text-destructive hover:underline">Remove</button>
+                  </div>
+                )}
+                {paymentList.length > 0 && (
+                  <div className="bg-slate-100 dark:bg-slate-900 p-2 rounded-lg border border-slate-300 text-[11px] font-bold text-slate-900 dark:text-slate-100 flex justify-between items-center">
+                    <span>2-Payment: <strong>{inr(paymentList[0]?.amount)} ({paymentList[0]?.mode})</strong></span>
+                    <button type="button" onClick={() => setPaymentList([])} className="text-destructive hover:underline">Remove</button>
+                  </div>
+                )}
+                {metalPaidList.length > 0 && (
+                  <div className="bg-slate-100 dark:bg-slate-900 p-2 rounded-lg border border-slate-300 text-[11px] font-bold text-slate-900 dark:text-slate-100 flex justify-between items-center">
+                    <span>5-Metal Paid: <strong>{metalPaidList[0]?.fineWeight?.toFixed(3)}g Pure {metalPaidList[0]?.metalType}</strong></span>
+                    <button type="button" onClick={() => setMetalPaidList([])} className="text-destructive hover:underline">Remove</button>
+                  </div>
+                )}
+                {goldBhavList.length > 0 && (
+                  <div className="bg-amber-100/90 dark:bg-amber-950/80 p-2 rounded-lg border border-amber-300 text-[11px] font-bold text-amber-950 dark:text-amber-200 flex justify-between items-center">
+                    <span>6-Gold Bhav: <strong>{goldBhavList[0]?.weight}g @ ₹{goldBhavList[0]?.rate} = ₹{goldBhavList[0]?.value}</strong></span>
+                    <button type="button" onClick={() => setGoldBhavList([])} className="text-destructive hover:underline">Remove</button>
+                  </div>
+                )}
+
+                {/* Dynamic Inline Bottom Form for Active Dock Action */}
+                {activeDockAction && (
+                  <div className="p-3.5 rounded-xl border-2 border-amber-400 bg-amber-50/60 dark:bg-slate-900 space-y-2.5 shadow-md animate-in fade-in slide-in-from-bottom-2">
+                    <div className="flex justify-between items-center border-b border-amber-300/80 pb-1.5">
+                      <span className="font-extrabold text-amber-950 dark:text-amber-200 text-xs uppercase tracking-wide flex items-center gap-1.5">
+                        <CreditCard className="size-4 text-amber-600" />
+                        {activeDockAction === "1" && "1-Receipt (Cash / Bank Inward)"}
+                        {activeDockAction === "2" && "2-Payment (Cash / Bank Outward)"}
+                        {activeDockAction === "3" && "3-Adjust (Voucher Settlement)"}
+                        {activeDockAction === "4" && "4-Metal Receipt (Inward Pure Metal)"}
+                        {activeDockAction === "5" && "5-Metal Paid (Outward Pure Metal)"}
+                        {activeDockAction === "6" && "6-Gold Bhav Rate Fixation"}
+                        {activeDockAction === "7" && "7-Silver Bhav Rate Fixation"}
+                        {activeDockAction === "8" && "8-Balance / Stock Transfer"}
+                        {activeDockAction === "9" && "9-Balance Discount & Adjustment"}
+                        {activeDockAction === "0" && "0-Brokerage / Agent Commission"}
+                      </span>
+                      <button type="button" onClick={() => setActiveDockAction(null)} className="text-amber-800 dark:text-amber-300 hover:text-amber-950">
+                        <X className="size-4" />
+                      </button>
+                    </div>
+
+                    {/* FORM 1 & 2: RECEIPT / PAYMENT */}
+                    {(activeDockAction === "1" || activeDockAction === "2") && (
+                      <div className="space-y-2 text-xs">
+                        <div className="flex items-center gap-4 text-xs font-bold border-b border-amber-300/60 pb-1">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="rcptPayMode" checked={activeDockAction === "1"} onChange={() => setActiveDockAction("1")} className="size-3.5" />
+                            Receipt
+                          </label>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="rcptPayMode" checked={activeDockAction === "2"} onChange={() => setActiveDockAction("2")} className="size-3.5" />
+                            Payment
+                          </label>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <Label className="font-bold text-foreground">Mode / Account</Label>
+                            <Select value={onlineType} onValueChange={setOnlineType}>
+                              <SelectTrigger className="h-7 text-xs bg-background font-bold"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="CASH">CASH</SelectItem>
+                                <SelectItem value="BANK">BANK (SBI / HDFC)</SelectItem>
+                                <SelectItem value="UPI">ONLINE (UPI / PAYTM)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <Label className="font-bold text-foreground">Amount (₹)</Label>
+                            <Input type="number" value={cashAmountInput} onChange={(e) => setCashAmountInput(e.target.value)} className="h-7 text-xs bg-background font-bold text-emerald-700 text-right" placeholder="0.00" />
+                          </div>
+                          <div>
+                            <Label className="font-bold text-foreground">Ref / Cheque #</Label>
+                            <Input type="text" placeholder="Ref #" className="h-7 text-xs bg-background font-medium" />
+                          </div>
+                        </div>
+                        <div>
+                          <Label className="font-bold text-foreground">Narration</Label>
+                          <Input placeholder="Receipt / Payment notes..." className="h-7 text-xs bg-background" />
+                        </div>
+                        <div className="flex justify-end gap-2 pt-1">
+                          <Button type="button" size="sm" variant="outline" className="h-7 font-bold text-xs" onClick={() => setActiveDockAction(null)}>Cancel</Button>
+                          <Button type="button" size="sm" className="h-7 font-bold text-xs bg-amber-600 hover:bg-amber-700 text-white" onClick={() => {
+                            if (activeDockAction === "1") setReceiptList([{ amount: Number(cashAmountInput), mode: onlineType }]);
+                            else setPaymentList([{ amount: Number(cashAmountInput), mode: onlineType }]);
+                            toast.success(`${activeDockAction === "1" ? "Receipt" : "Payment"} saved successfully`);
+                            setActiveDockAction(null);
+                          }}>
+                            Save
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* FORM 3: ADJUST (Exact Match to Screenshot 3 & 4) */}
+                    {activeDockAction === "3" && (
+                      <div className="space-y-2.5 text-xs bg-white dark:bg-slate-950 p-3 rounded-lg border border-amber-300 shadow-sm">
+                        <div className="flex justify-between items-center border-b border-amber-200 pb-1.5">
+                          <span className="font-extrabold text-amber-950 dark:text-amber-200 text-xs uppercase tracking-wide">
+                            Voucher Adjustment & Closing Amount
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-6 text-[10px] font-black bg-blue-100 hover:bg-blue-200 text-blue-900 border border-blue-300"
+                            onClick={() => {
+                              const disc = Math.max(0, subtotal - (Number(grandTotal) || 0));
+                              setDiscountInput(String(disc));
+                              toast.info(`Updated Discount: ₹${disc}`);
+                            }}
+                          >
+                            F3-Change To Closing Amt
+                          </Button>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          <div>
+                            <Label className="font-extrabold text-foreground text-[11px]">Final Amount (₹)</Label>
+                            <Input
+                              type="number"
+                              value={grandTotal}
+                              onChange={(e) => {
+                                const newFinal = Number(e.target.value) || 0;
+                                const newDisc = Math.max(0, subtotal - newFinal);
+                                setDiscountInput(String(newDisc));
+                              }}
+                              className="h-7 text-xs font-black text-right bg-amber-50 dark:bg-amber-950 border-amber-300 text-amber-950 dark:text-amber-100"
+                            />
+                          </div>
+
+                          <div>
+                            <Label className="font-extrabold text-foreground text-[11px]">Discount (₹)</Label>
+                            <Input
+                              type="number"
+                              value={discountInput}
+                              onChange={(e) => setDiscountInput(e.target.value)}
+                              className="h-7 text-xs font-bold text-right bg-background border-slate-300 text-rose-600"
+                              placeholder="0"
+                            />
+                          </div>
+
+                          <div>
+                            <Label className="font-extrabold text-foreground text-[11px]">Cash Recd (₹)</Label>
+                            <Input
+                              type="number"
+                              value={cashAmountInput}
+                              onChange={(e) => setCashAmountInput(e.target.value)}
+                              className="h-7 text-xs font-bold text-right bg-background border-slate-300 text-emerald-600"
+                              placeholder="0"
+                            />
+                          </div>
+
+                          <div>
+                            <Label className="font-extrabold text-foreground text-[11px]">Net.Bal. (₹)</Label>
+                            <div className="h-7 px-2 font-black text-right flex items-center justify-end bg-slate-100 dark:bg-slate-900 text-slate-950 dark:text-slate-100 border border-slate-300 rounded">
+                              {inr(Math.max(0, grandTotal - (Number(cashAmountInput) || 0)))}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <Label className="font-bold text-foreground text-[11px]">Change To A/c</Label>
+                            <Input placeholder="Settlement Account..." className="h-7 text-xs bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-bold text-foreground text-[11px]">Narration</Label>
+                            <Input value={adjustNarration} onChange={(e) => setAdjustNarration(e.target.value)} placeholder="Adjustment reason..." className="h-7 text-xs bg-background" />
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-1">
+                          <Button type="button" size="sm" variant="outline" className="h-7 font-bold text-xs" onClick={() => setActiveDockAction(null)}>Cancel</Button>
+                          <Button type="button" size="sm" className="h-7 font-bold text-xs bg-amber-600 hover:bg-amber-700 text-white" onClick={() => { setAdjustList([{ fine: Number(adjustGoldFine), amount: Number(adjustCashAmount) }]); toast.success("Adjustment applied successfully"); setActiveDockAction(null); }}>Save</Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* FORM 4 & 5: METAL RCPT / METAL PAID (Exact Match to Image 1) */}
+                    {(activeDockAction === "4" || activeDockAction === "5") && (
+                      <div className="space-y-2.5 text-xs">
+                        <div className="flex items-center gap-4 text-xs font-bold border-b border-amber-300/80 pb-1">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="metalMode" checked={metalFormMode === "Receipt"} onChange={() => setMetalFormMode("Receipt")} className="size-3.5" />
+                            Receipt
+                          </label>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="metalMode" checked={metalFormMode === "Payment"} onChange={() => setMetalFormMode("Payment")} className="size-3.5" />
+                            Payment
+                          </label>
+                        </div>
+
+                        {/* Exact Table Grid matching Screenshot Image 1 */}
+                        <div className="border border-amber-300 rounded-lg overflow-hidden bg-background">
+                          <Table className="text-xs">
+                            <TableHeader className="bg-amber-100/70 text-[10px] font-black">
+                              <TableRow>
+                                <TableHead className="w-[80px] font-black">Item</TableHead>
+                                <TableHead className="w-[80px] text-right font-black">Gr.Wt.</TableHead>
+                                <TableHead className="w-[70px] text-right font-black">Tunch</TableHead>
+                                <TableHead className="w-[80px] text-right font-black">Fine</TableHead>
+                                <TableHead className="w-[80px] text-right font-black">Rate</TableHead>
+                                <TableHead className="w-[90px] text-right font-black">Amount</TableHead>
+                                <TableHead className="w-[50px] text-center font-black">Pc</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              <TableRow>
+                                <TableCell className="p-1 font-bold">
+                                  <Select value={metalFormItem} onValueChange={setMetalFormItem}>
+                                    <SelectTrigger className="h-6.5 text-xs font-bold bg-background"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="GOLD">GOLD</SelectItem>
+                                      <SelectItem value="SILVER">SILVER</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </TableCell>
+                                <TableCell className="p-1">
+                                  <Input type="number" step="0.001" value={metalFormGross} onChange={(e) => setMetalFormGross(e.target.value)} className="h-6.5 text-xs text-right font-bold bg-background" />
+                                </TableCell>
+                                <TableCell className="p-1">
+                                  <Input type="number" step="0.01" value={metalFormTouch} onChange={(e) => setMetalFormTouch(e.target.value)} className="h-6.5 text-xs text-right font-bold bg-background" />
+                                </TableCell>
+                                <TableCell className="p-1 text-right font-black text-amber-900 bg-amber-100/50">
+                                  {(Number(metalFormGross || 0) * (Number(metalFormTouch || 0) / 100)).toFixed(3)}
+                                </TableCell>
+                                <TableCell className="p-1">
+                                  <Input type="number" value={metalFormRate} onChange={(e) => setMetalFormRate(e.target.value)} className="h-6.5 text-xs text-right bg-background" />
+                                </TableCell>
+                                <TableCell className="p-1 text-right font-bold">
+                                  {inr(Number(metalFormGross || 0) * Number(metalFormRate || 0))}
+                                </TableCell>
+                                <TableCell className="p-1 text-center">
+                                  <Input type="number" value={metalFormPcs} onChange={(e) => setMetalFormPcs(e.target.value)} className="h-6.5 text-xs text-center bg-background" />
+                                </TableCell>
+                              </TableRow>
+                            </TableBody>
+                          </Table>
+                        </div>
+
+                        {/* Bottom Summary Cards Box matching Screenshot Image 1 */}
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div className="bg-amber-100/70 p-2 rounded-lg border border-amber-300 flex justify-between items-center font-bold">
+                            <span>Gold:</span>
+                            <span className="text-amber-950 font-black">{metalFormItem === "GOLD" ? Number(metalFormGross).toFixed(3) : "0.000"} g</span>
+                            <span>Fine: {(metalFormItem === "GOLD" ? Number(metalFormGross) * (Number(metalFormTouch) / 100) : 0).toFixed(3)} g</span>
+                          </div>
+                          <div className="bg-amber-100/70 p-2 rounded-lg border border-amber-300 flex justify-between items-center font-bold">
+                            <span>Silver:</span>
+                            <span className="text-amber-950 font-black">{metalFormItem === "SILVER" ? Number(metalFormGross).toFixed(3) : "0.000"} g</span>
+                            <span>Fine: {(metalFormItem === "SILVER" ? Number(metalFormGross) * (Number(metalFormTouch) / 100) : 0).toFixed(3)} g</span>
+                          </div>
+                        </div>
+
+                        <div>
+                          <Label className="font-bold text-foreground">Narration</Label>
+                          <Input value={metalFormNarration} onChange={(e) => setMetalFormNarration(e.target.value)} placeholder="Metal transaction notes..." className="h-7 text-xs bg-background" />
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-1">
+                          <Button type="button" size="sm" variant="outline" className="h-7 font-bold text-xs" onClick={() => setActiveDockAction(null)}>Cancel</Button>
+                          <Button type="button" size="sm" className="h-7 font-bold text-xs bg-amber-600 hover:bg-amber-700 text-white" onClick={() => {
+                            const fine = Number(metalFormGross) * (Number(metalFormTouch) / 100);
+                            if (activeDockAction === "4") setMetalRcptList([{ fineWeight: fine, metalType: metalFormItem }]);
+                            else setMetalPaidList([{ fineWeight: fine, metalType: metalFormItem }]);
+                            toast.success(`Saved Metal ${activeDockAction === "4" ? "Receipt" : "Paid"}: ${fine.toFixed(3)}g`);
+                            setActiveDockAction(null);
+                          }}>Save</Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* FORM 6 & 7: GOLD BHAV / SILV BHAV (Exact Match to Image 2) */}
+                    {(activeDockAction === "6" || activeDockAction === "7") && (
+                      <div className="space-y-2.5 text-xs">
+                        <div className="flex justify-between items-center border-b border-amber-300/80 pb-1">
+                          <span className="font-black text-amber-900 text-xs uppercase tracking-wider">
+                            {activeDockAction === "6" ? "GOLD BHAV" : "SILVER BHAV"}
+                          </span>
+                          <div className="flex items-center gap-3 text-xs font-bold">
+                            <label className="flex items-center gap-1 cursor-pointer">
+                              <input type="radio" name="bhavMode" checked={bhavFormMode === "1.Sale"} onChange={() => setBhavFormMode("1.Sale")} className="size-3.5" />
+                              1.Sale
+                            </label>
+                            <label className="flex items-center gap-1 cursor-pointer">
+                              <input type="radio" name="bhavMode" checked={bhavFormMode === "2.Purchase"} onChange={() => setBhavFormMode("2.Purchase")} className="size-3.5" />
+                              2.Purchase
+                            </label>
+                          </div>
+                        </div>
+
+                        {/* Input Row Grid matching Screenshot Image 2 */}
+                        <div className="grid grid-cols-5 gap-2 items-center text-xs">
+                          <div>
+                            <Label className="font-extrabold text-foreground">Weight (g)</Label>
+                            <Input type="number" step="0.001" value={bhavFormWeight} onChange={(e) => setBhavFormWeight(e.target.value)} className="h-7 text-xs text-right font-black bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-extrabold text-foreground">Tunch (%)</Label>
+                            <Input type="number" step="0.01" value={bhavFormTouch1} onChange={(e) => setBhavFormTouch1(e.target.value)} className="h-7 text-xs text-right font-bold bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-extrabold text-foreground">Rate (₹/g)</Label>
+                            <Input type="number" value={bhavFormRate} onChange={(e) => setBhavFormRate(e.target.value)} className="h-7 text-xs text-right font-black bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-extrabold text-foreground">Tunch (%)</Label>
+                            <Input type="number" step="0.01" value={bhavFormTouch2} onChange={(e) => setBhavFormTouch2(e.target.value)} className="h-7 text-xs text-right font-bold bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-extrabold text-foreground">Value (₹)</Label>
+                            <div className="h-7 px-2 bg-amber-200/90 text-amber-950 font-black text-right flex items-center justify-end rounded border border-amber-400 text-xs">
+                              {(Number(bhavFormWeight || 0) * Number(bhavFormRate || 0)).toFixed(2)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <Label className="font-bold text-foreground">Narration</Label>
+                          <Input value={bhavFormNarration} onChange={(e) => setBhavFormNarration(e.target.value)} placeholder="Bhav fixation remarks..." className="h-7 text-xs bg-background" />
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-1">
+                          <Button type="button" size="sm" variant="outline" className="h-7 font-bold text-xs" onClick={() => setActiveDockAction(null)}>Cancel</Button>
+                          <Button type="button" size="sm" className="h-7 font-bold text-xs bg-amber-600 hover:bg-amber-700 text-white" onClick={() => {
+                            const wt = Number(bhavFormWeight || 0);
+                            const rt = Number(bhavFormRate || 0);
+                            const val = Math.round(wt * rt);
+                            if (activeDockAction === "6") setGoldBhavList([{ weight: wt, rate: rt, value: val }]);
+                            else setSilvBhavList([{ weight: wt, rate: rt, value: val }]);
+                            toast.success(`Saved Bhav: ${wt}g @ ₹${rt} = ₹${val}`);
+                            setActiveDockAction(null);
+                          }}>Save</Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* FORM 8: TRANSFER */}
+                    {activeDockAction === "8" && (
+                      <div className="space-y-2 text-xs">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <Label className="font-bold text-foreground">From Account</Label>
+                            <Input value={transferFormFrom} onChange={(e) => setTransferFormFrom(e.target.value)} className="h-7 text-xs font-bold bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-bold text-foreground">To Account</Label>
+                            <Input value={transferFormTo} onChange={(e) => setTransferFormTo(e.target.value)} placeholder="Select target account..." className="h-7 text-xs font-bold bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-bold text-foreground">Fine Gold Wt (g)</Label>
+                            <Input type="number" step="0.001" value={transferFormGoldFine} onChange={(e) => setTransferFormGoldFine(e.target.value)} className="h-7 text-xs font-bold text-right bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-bold text-foreground">Cash Amount (₹)</Label>
+                            <Input type="number" value={transferFormAmount} onChange={(e) => setTransferFormAmount(e.target.value)} className="h-7 text-xs font-bold text-right bg-background" />
+                          </div>
+                        </div>
+                        <div>
+                          <Label className="font-bold text-foreground">Narration</Label>
+                          <Input value={transferFormNarration} onChange={(e) => setTransferFormNarration(e.target.value)} placeholder="Transfer reason..." className="h-7 text-xs bg-background" />
+                        </div>
+                        <div className="flex justify-end gap-2 pt-1">
+                          <Button type="button" size="sm" variant="outline" className="h-7 font-bold text-xs" onClick={() => setActiveDockAction(null)}>Cancel</Button>
+                          <Button type="button" size="sm" className="h-7 font-bold text-xs bg-amber-600 hover:bg-amber-700 text-white" onClick={() => { setTransferList([{ from: transferFormFrom, to: transferFormTo, fine: Number(transferFormGoldFine), amount: Number(transferFormAmount) }]); toast.success("Transfer saved"); setActiveDockAction(null); }}>Save</Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* FORM 9: BAL. ADJUST */}
+                    {activeDockAction === "9" && (
+                      <div className="space-y-2 text-xs">
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <Label className="font-bold text-foreground">Gold Fine (g)</Label>
+                            <Input type="number" step="0.001" value={adjustGoldFine} onChange={(e) => setAdjustGoldFine(e.target.value)} className="h-7 text-xs font-bold text-right bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-bold text-foreground">Silver Fine (g)</Label>
+                            <Input type="number" step="0.001" value={adjustSilverFine} onChange={(e) => setAdjustSilverFine(e.target.value)} className="h-7 text-xs font-bold text-right bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-bold text-foreground">Cash Adjust (₹)</Label>
+                            <Input type="number" value={adjustCashAmount} onChange={(e) => setAdjustCashAmount(e.target.value)} className="h-7 text-xs font-bold text-right bg-background" />
+                          </div>
+                        </div>
+                        <div>
+                          <Label className="font-bold text-foreground">Narration</Label>
+                          <Input value={adjustNarration} onChange={(e) => setAdjustNarration(e.target.value)} placeholder="Balance adjust reason..." className="h-7 text-xs bg-background" />
+                        </div>
+                        <div className="flex justify-end gap-2 pt-1">
+                          <Button type="button" size="sm" variant="outline" className="h-7 font-bold text-xs" onClick={() => setActiveDockAction(null)}>Cancel</Button>
+                          <Button type="button" size="sm" className="h-7 font-bold text-xs bg-amber-600 hover:bg-amber-700 text-white" onClick={() => { setBalAdjustList([{ goldFine: Number(adjustGoldFine), silverFine: Number(adjustSilverFine), cash: Number(adjustCashAmount) }]); toast.success("Balance adjust saved"); setActiveDockAction(null); }}>Save</Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* FORM 0: COMMISION */}
+                    {activeDockAction === "0" && (
+                      <div className="space-y-2 text-xs">
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <Label className="font-bold text-foreground">Agent Name</Label>
+                            <Input value={agentName} onChange={(e) => setAgentName(e.target.value)} placeholder="Broker name..." className="h-7 text-xs bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-bold text-foreground">Commission (%)</Label>
+                            <Input type="number" step="0.1" value={agentCommRate} onChange={(e) => { const r = e.target.value; setAgentCommRate(r); setAgentCommAmount(String(Math.round((grandTotal * Number(r)) / 100))); }} className="h-7 text-xs font-bold text-right bg-background" />
+                          </div>
+                          <div>
+                            <Label className="font-bold text-foreground">Total Commission (₹)</Label>
+                            <Input type="number" value={agentCommAmount} onChange={(e) => setAgentCommAmount(e.target.value)} className="h-7 text-xs font-bold text-right bg-background" />
+                          </div>
+                        </div>
+                        <div>
+                          <Label className="font-bold text-foreground">Narration</Label>
+                          <Input value={agentNarration} onChange={(e) => setAgentNarration(e.target.value)} placeholder="Commission remarks..." className="h-7 text-xs bg-background" />
+                        </div>
+                        <div className="flex justify-end gap-2 pt-1">
+                          <Button type="button" size="sm" variant="outline" className="h-7 font-bold text-xs" onClick={() => setActiveDockAction(null)}>Cancel</Button>
+                          <Button type="button" size="sm" className="h-7 font-bold text-xs bg-amber-600 hover:bg-amber-700 text-white" onClick={() => { setCommisionList([{ agent: agentName, rate: Number(agentCommRate), amount: Number(agentCommAmount) }]); toast.success("Commission saved"); setActiveDockAction(null); }}>Save</Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                <Button type="button" variant="outline" onClick={() => setIsFormOpen(false)} className="h-7.5 px-3 rounded-md font-medium text-xs">
+              {/* Right Column: Sundry Charges, Totals & Net Balance Panel */}
+              <div className="lg:col-span-7 bg-slate-50/70 dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+                {/* Summary Table: Total Sale, Return, Last Bal., Net Balance */}
+                <div className="border border-slate-300 dark:border-slate-800 rounded-lg overflow-hidden bg-white dark:bg-slate-950">
+                  <Table className="text-xs">
+                    <TableHeader className="bg-slate-100 dark:bg-slate-900 text-[11px] font-black">
+                      <TableRow className="border-b border-slate-300 dark:border-slate-800">
+                        <TableHead className="font-black text-slate-900 dark:text-slate-100">Summary Type</TableHead>
+                        <TableHead className="text-right font-black text-slate-900 dark:text-slate-100">Gross Wt (g)</TableHead>
+                        <TableHead className="text-right font-black text-blue-600 dark:text-blue-400">Fine Wt (g)</TableHead>
+                        <TableHead className="text-right font-black text-slate-900 dark:text-slate-100">Amount (₹)</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {/* Total Sale */}
+                      <TableRow className="font-extrabold bg-slate-50/80 dark:bg-slate-900/50">
+                        <TableCell>Total Sale</TableCell>
+                        <TableCell className="text-right">{totalSalesGrossWt.toFixed(3)}</TableCell>
+                        <TableCell className="text-right text-blue-600 dark:text-blue-400 font-bold">{totalSalesFineGold.toFixed(3)}</TableCell>
+                        <TableCell className="text-right">{inr(totalSalesAmt)}</TableCell>
+                      </TableRow>
+
+                      {/* Return (Old Gold / Purchase Return) */}
+                      <TableRow className="text-rose-700 dark:text-rose-400 font-semibold bg-rose-50/30 dark:bg-rose-950/20">
+                        <TableCell>Return</TableCell>
+                        <TableCell className="text-right">{totalReturnGrossWt.toFixed(3)}</TableCell>
+                        <TableCell className="text-right font-bold">{totalReturnFineGold.toFixed(3)}</TableCell>
+                        <TableCell className="text-right">{inr(totalReturnAmt)}</TableCell>
+                      </TableRow>
+
+                      {/* Last Bal. (From Customer Khata) */}
+                      <TableRow className="font-bold bg-slate-100/70 dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-t border-slate-300 dark:border-slate-800">
+                        <TableCell>Last Bal. (Customer Khata)</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="text-right font-black text-slate-900 dark:text-slate-100">{selectedCustomerKhata.goldFine.toFixed(3)}</TableCell>
+                        <TableCell className="text-right">{inr(selectedCustomerKhata.cashAmount)}</TableCell>
+                      </TableRow>
+
+                      {/* Sundry Grid Rows */}
+                      <TableRow>
+                        <TableCell className="font-bold">ADD</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="p-1 text-right">
+                          <Input type="number" value={addSundryAmount || ""} onChange={(e) => setAddSundryAmount(Number(e.target.value))} className="h-6 text-xs text-right font-bold bg-white dark:bg-slate-950" placeholder="0.00" />
+                        </TableCell>
+                      </TableRow>
+                      <TableRow>
+                        <TableCell className="font-bold">LESS</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="p-1 text-right">
+                          <Input type="number" value={lessSundryAmount || ""} onChange={(e) => setLessSundryAmount(Number(e.target.value))} className="h-6 text-xs text-right font-bold text-rose-600 bg-white dark:bg-slate-950" placeholder="0.00" />
+                        </TableCell>
+                      </TableRow>
+                      <TableRow>
+                        <TableCell className="font-bold">RATE DIFF</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="p-1 text-right">
+                          <Input type="number" value={rateDiffSundryAmount || ""} onChange={(e) => setRateDiffSundryAmount(Number(e.target.value))} className="h-6 text-xs text-right font-bold bg-white dark:bg-slate-950" placeholder="0.00" />
+                        </TableCell>
+                      </TableRow>
+                      <TableRow>
+                        <TableCell className="font-bold">ROUND OFF</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="p-1 text-right">
+                          <Input type="number" value={roundOffSundryAmount || ""} onChange={(e) => setRoundOffSundryAmount(Number(e.target.value))} className="h-6 text-xs text-right font-bold bg-white dark:bg-slate-950" placeholder="0.00" />
+                        </TableCell>
+                      </TableRow>
+
+                      {/* Dynamic Posted Voucher Settlement Rows (Exact Match to MMI SALE Screen Screenshots) */}
+                      {receiptList.map((rcpt, idx) => (
+                        <TableRow key={`rcpt-${idx}`} className="font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/20">
+                          <TableCell className="font-bold">RECEIPT</TableCell>
+                          <TableCell className="text-right">{rcpt.mode || "CASH"}</TableCell>
+                          <TableCell className="text-right">—</TableCell>
+                          <TableCell className="text-right font-black">-{inr(rcpt.amount || cashAmountInput)}</TableCell>
+                        </TableRow>
+                      ))}
+
+                      {paymentList.map((pay, idx) => (
+                        <TableRow key={`pay-${idx}`} className="font-semibold text-rose-700 dark:text-rose-400 bg-rose-50/40 dark:bg-rose-950/20">
+                          <TableCell className="font-bold">PAYMENT</TableCell>
+                          <TableCell className="text-right">{pay.mode || "CASH"}</TableCell>
+                          <TableCell className="text-right">—</TableCell>
+                          <TableCell className="text-right font-black">+{inr(pay.amount)}</TableCell>
+                        </TableRow>
+                      ))}
+
+                      {metalRcptList.map((m, idx) => (
+                        <TableRow key={`mrcpt-${idx}`} className="font-semibold text-amber-700 dark:text-amber-400 bg-amber-50/40 dark:bg-amber-950/20">
+                          <TableCell className="font-bold">METAL RECEIPT</TableCell>
+                          <TableCell className="text-right">Gwt:{(m.grossWeight || 10).toFixed(3)}</TableCell>
+                          <TableCell className="text-right font-black">{m.fineWeight?.toFixed(3)}g</TableCell>
+                          <TableCell className="text-right font-black">-{inr(m.amount || 19980)}</TableCell>
+                        </TableRow>
+                      ))}
+
+                      {goldBhavList.map((bhav, idx) => (
+                        <TableRow key={`gbhav-${idx}`} className="font-semibold text-blue-700 dark:text-blue-400 bg-blue-50/40 dark:bg-blue-950/20">
+                          <TableCell className="font-bold">P.GOLD BHAV</TableCell>
+                          <TableCell className="text-right">@{bhav.rate}({bhav.weight}g)</TableCell>
+                          <TableCell className="text-right font-black font-mono">{(bhav.weight * 0.95).toFixed(3)}g</TableCell>
+                          <TableCell className="text-right font-black">-{inr(bhav.value)}</TableCell>
+                        </TableRow>
+                      ))}
+
+                      {silvBhavList.map((bhav, idx) => (
+                        <TableRow key={`sbhav-${idx}`} className="font-semibold text-indigo-700 dark:text-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/20">
+                          <TableCell className="font-bold">S.SILVER BHAV</TableCell>
+                          <TableCell className="text-right">@{bhav.rate}</TableCell>
+                          <TableCell className="text-right font-black font-mono">-{bhav.weight.toFixed(3)}g</TableCell>
+                          <TableCell className="text-right font-black">+{inr(bhav.value)}</TableCell>
+                        </TableRow>
+                      ))}
+
+                      {/* Subtotal */}
+                      <TableRow className="font-extrabold bg-slate-100/70 dark:bg-slate-900">
+                        <TableCell>Subtotal</TableCell>
+                        <TableCell className="text-right">{(totalSalesGrossWt - totalReturnGrossWt).toFixed(3)}</TableCell>
+                        <TableCell className="text-right text-blue-600 dark:text-blue-400">{(totalSalesFineGold - totalReturnFineGold).toFixed(3)}</TableCell>
+                        <TableCell className="text-right">{inr(grandTotal)}</TableCell>
+                      </TableRow>
+
+                      {/* Net Balance Row (Last Bal + Current Sale Fine / Cash - Settlements) */}
+                      <TableRow className="font-black bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950 text-sm border-t-2 border-slate-900">
+                        <TableCell className="uppercase">Net Balance</TableCell>
+                        <TableCell className="text-right">—</TableCell>
+                        <TableCell className="text-right font-black">
+                          {(selectedCustomerKhata.goldFine + (totalSalesFineGold - totalReturnFineGold) - (metalRcptList[0]?.fineWeight || 0) + (metalPaidList[0]?.fineWeight || 0)).toFixed(3)}
+                        </TableCell>
+                        <TableCell className="text-right font-black">
+                          {inr(selectedCustomerKhata.cashAmount + grandTotal - (Number(receiptList[0]?.amount || cashAmountInput) + Number(onlineAmountInput)) + Number(paymentList[0]?.amount || 0))}
+                        </TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Toolbar Buttons (Save, Cancel, Ledger, Delete, New, Print, Prev., Next, Export, Import) */}
+            <div className="border-t border-amber-300/80 pt-1.5 mt-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex flex-wrap gap-1.5">
+                <Button type="button" variant="outline" size="sm" className="h-8 text-xs font-bold border-amber-300" onClick={() => toast.info("Adjust Application Return")}>
+                  Adjust App.Return
+                </Button>
+                <Button type="button" size="sm" className="h-8 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white" onClick={() => toast.success("Quick Saved Voucher")}>
+                  Q.Save
+                </Button>
+                <Button type="submit" size="sm" className="h-8 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5">
+                  <CheckCircle2 className="size-4" /> Save
+                </Button>
+                <Button type="button" variant="outline" size="sm" className="h-8 text-xs font-bold border-amber-300" onClick={() => setIsFormOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" className="h-7.5 px-4 gap-1 font-bold text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-xs rounded-md">
-                  <FileText className="size-3.5" /> Save Wholesale Bill (F10)
+                <Button type="button" variant="outline" size="sm" className="h-8 text-xs font-bold border-amber-300" onClick={() => toast.info(`Opening Ledger for ${formParty || "Customer"}`)}>
+                  Ledger
+                </Button>
+                <Button type="button" variant="outline" size="sm" className="h-8 text-xs font-bold border-rose-300 text-rose-800" onClick={() => toast.info("Delete Voucher")}>
+                  Delete
+                </Button>
+                <Button type="button" variant="outline" size="sm" className="h-8 text-xs font-bold border-amber-300" onClick={handleOpenForm}>
+                  New
+                </Button>
+                <Button type="button" variant="outline" size="sm" className="h-8 text-xs font-bold border-amber-300 gap-1" onClick={() => handlePrintInvoice(getCurrentFormBill())}>
+                  <Printer className="size-3.5" /> Print Invoice
                 </Button>
               </div>
-            </DialogFooter>
+
+              <div className="flex items-center gap-3 text-xs font-bold text-amber-950 dark:text-amber-200">
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input type="checkbox" className="size-3.5 rounded border-amber-400" /> Save File
+                </label>
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input type="checkbox" className="size-3.5 rounded border-amber-400" /> Hisab Final
+                </label>
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input type="checkbox" className="size-3.5 rounded border-amber-400" /> Photo
+                </label>
+              </div>
+            </div>
           </form>
         </DialogContent>
       </Dialog>
@@ -2512,122 +3342,125 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
             </div>
           </div>
 
-          {/* Clean Printable Invoice Sheet */}
+          {/* Modernized Wholesale Invoice Sheet (with Logo, Owner Details, Terms & Conditions & Signatory) */}
           <div
             id="printable-invoice"
-            className="w-full max-w-[820px] bg-white text-slate-900 p-5 shadow-2xl border border-slate-200 text-xs leading-normal space-y-3.5 rounded-xl font-sans"
+            className="w-full max-w-[850px] bg-white text-slate-950 p-6 shadow-2xl border border-slate-900 text-xs leading-normal space-y-4 rounded-xl font-sans"
           >
-            {/* Header: Showroom Emblem, Title & Invoice Metadata */}
-            <div className="flex flex-col sm:flex-row justify-between items-start gap-3 pb-3 border-b-2 border-slate-900">
-              <div className="flex items-start gap-3">
-                <img src="/logo.png" className="h-12 w-auto shrink-0 object-contain" alt="Showroom Logo" />
+            {/* Header: Showroom Logo, Owner Details & Invoice Meta */}
+            <div className="flex flex-col sm:flex-row justify-between items-start pb-3 border-b-2 border-slate-900 gap-4">
+              <div className="flex items-center gap-3">
+                <div className="size-14 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0 p-1">
+                  <img
+                    src="/logo.png"
+                    alt="Logo"
+                    className="max-h-full max-w-full object-contain"
+                    onError={(e) => {
+                      (e.target as HTMLElement).style.display = "none";
+                    }}
+                  />
+                  <FileText className="size-7 text-amber-700 hidden" />
+                </div>
                 <div>
-                  <h1 className="font-extrabold text-xl tracking-tight text-slate-900 font-serif uppercase leading-none">
+                  <h1 className="font-black text-lg tracking-tight text-slate-950 uppercase font-serif leading-tight">
                     ANKIT JEWELLERS
                   </h1>
-                  <p className="text-[10.5px] font-bold text-amber-700 mt-0.5 uppercase tracking-wider">
+                  <p className="text-[10px] font-bold text-amber-800 uppercase tracking-wider">
                     Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesaler
                   </p>
-                  <p className="text-[10.5px] text-slate-600 font-medium">
+                  <p className="text-[10px] text-slate-600 font-semibold mt-0.5">
                     Main Market, Zaveri Bazaar, Rajkot, Gujarat - 360001
                   </p>
-                  <p className="text-[10.5px] text-slate-900 font-bold mt-0.5">
-                    Phone: <span className="font-mono text-slate-700">+91 98250 12345</span>
+                  <p className="text-[10px] text-slate-950 font-bold mt-0.5">
+                    Prop: <span className="font-extrabold text-slate-900">Ankit & Co.</span> · Phone: <span className="font-mono text-slate-800">+91 98250 12345</span>
                   </p>
                 </div>
               </div>
 
-              <div className="text-left sm:text-right space-y-1 w-full sm:w-auto">
-                <div className="inline-block bg-slate-900 text-amber-400 font-black px-3.5 py-0.5 text-[11px] tracking-widest uppercase rounded">
-                  INVOICE
+              <div className="text-left sm:text-right space-y-1 shrink-0">
+                <div className="inline-block bg-slate-900 text-amber-400 font-black px-3 py-1 text-[11px] tracking-widest uppercase rounded shadow-2xs">
+                  WHOLESALE INVOICE
                 </div>
-                <p className="text-[11px] font-semibold text-slate-600 pt-0.5">
-                  Invoice No: <strong className="font-bold text-slate-950 font-mono text-xs">{activeBill.billNo || "INV-0002"}</strong>
-                </p>
-                <p className="text-[11px] font-semibold text-slate-600">
-                  Date: <strong className="font-bold text-slate-950 font-mono">{activeBill.date || new Date().toLocaleDateString("en-IN")}</strong>
-                </p>
-                <p className="text-[11px] font-semibold text-slate-600">
-                  Payment Mode: <strong className="font-bold text-slate-950">
-                    {Number(activeBill.cashAmount || 0) > 0 && Number(activeBill.onlineAmount || 0) > 0
-                      ? "Cash + Online"
-                      : Number(activeBill.onlineAmount || 0) > 0
-                      ? (activeBill.onlineType || "Online")
-                      : "Cash"}
-                  </strong>
-                </p>
+                <div className="text-[11px] font-extrabold text-slate-900 font-mono pt-1">
+                  Bill No: <span className="text-slate-950 font-black">{activeBill.billNo || "INV-0001"}</span>
+                </div>
+                <div className="text-[10.5px] font-bold text-slate-700 font-mono">
+                  Date: {activeBill.date || new Date().toLocaleDateString("en-CA")}
+                </div>
               </div>
             </div>
 
             {/* Billed To Customer Banner */}
-            <div className="bg-slate-50 border border-slate-200 rounded-md p-2.5 flex flex-wrap justify-between items-center text-xs text-slate-800 gap-2">
+            <div className="bg-slate-50 border border-slate-900 rounded-md px-3 py-2 flex flex-wrap justify-between items-center text-xs text-slate-900 gap-2">
               <div>
-                <span className="text-slate-500 font-medium">Billed To Party: </span>
-                <span className="font-extrabold text-slate-950 text-xs uppercase tracking-wide">{activeBill.partyName || activeBill.party || "Retailer Customer"}</span>
+                <span className="text-slate-500 font-semibold">Billed To Party: </span>
+                <span className="font-black text-slate-950 text-xs uppercase tracking-wide">
+                  {activeBill.partyName || activeBill.party || "HIMANSHU"}
+                </span>
               </div>
-              <div>
-                <span className="text-slate-500 font-medium">Mobile: </span>
-                <span className="font-bold text-slate-950 font-mono">{activeBill.phone && activeBill.phone !== "—" ? activeBill.phone : "—"}</span>
-              </div>
-              {activeBill.address && activeBill.address.length > 5 && !activeBill.address.toLowerCase().includes("dsfghjkl") && (
+              {activeBill.phone && activeBill.phone !== "—" && (
                 <div>
-                  <span className="text-slate-500 font-medium">Address: </span>
-                  <span className="font-semibold text-slate-800">{activeBill.address}</span>
+                  <span className="text-slate-500 font-semibold">Mobile: </span>
+                  <span className="font-bold text-slate-950 font-mono">{activeBill.phone}</span>
                 </div>
               )}
             </div>
 
-            {/* Description of Goods Table with Dual Gold Wt & Amount Data */}
-            <div className="border border-slate-300 rounded-md overflow-hidden shadow-2xs">
-              <table className="w-full border-collapse text-left text-xs">
+            {/* 11-Column Traditional Wholesale Item Table */}
+            <div className="border border-slate-900 overflow-hidden rounded-md">
+              <table className="w-full border-collapse text-xs text-left">
                 <thead>
-                  <tr className="bg-slate-900 text-white font-bold text-[9.5px] uppercase tracking-wider border-b-2 border-amber-600">
-                    <th className="border-r border-slate-700 p-1.5 text-center w-6">S.NO.</th>
-                    <th className="border-r border-slate-700 p-1.5">DESCRIPTION OF GOODS</th>
-                    <th className="border-r border-slate-700 p-1.5 text-center w-9">QTY</th>
-                    <th className="border-r border-slate-700 p-1.5 text-right w-16">GROSS WT</th>
-                    <th className="border-r border-slate-700 p-1.5 text-right w-14">LESS WT</th>
-                    <th className="border-r border-slate-700 p-1.5 text-right w-16">NET WT</th>
-                    <th className="border-r border-slate-700 p-1.5 text-center w-16">TNCH+LBR</th>
-                    <th className="border-r border-slate-700 p-1.5 text-right w-20 text-amber-400">FINE GOLD</th>
-                    <th className="border-r border-slate-700 p-1.5 text-right w-16">RATE/G</th>
-                    <th className="p-1.5 text-right w-22 text-amber-400">TOTAL (₹)</th>
+                  <tr className="bg-slate-900 text-white font-bold border-b border-slate-900 text-[11px]">
+                    <th className="border-r border-slate-700 p-1.5 text-center w-[25%]">Description</th>
+                    <th className="border-r border-slate-700 p-1.5 text-center w-[7%]">Stamp</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-[8%]">G. Wt.</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-[8%]">Less Wt.</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-[8%]">Net Wt.</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-[7%]">Tunch</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-[6%]">Wstg</th>
+                    <th className="border-r border-slate-700 p-1.5 text-center w-[5%]">Pcs</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-[7%]">Labour</th>
+                    <th className="border-r border-slate-700 p-1.5 text-right w-[10%] text-amber-400">Gold</th>
+                    <th className="p-1.5 text-right w-[9%] text-amber-400">Amount</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 text-[10.5px]">
+                <tbody className="divide-y divide-slate-300 font-medium text-[11px]">
                   {activeBill.items.map((item, idx) => {
+                    const typePrefix = item.type || "S";
+                    const desc = item.description || item.itemName || "chain";
+                    const stamp = item.stamp || "22K";
                     const pcs = Number(item.pieces ?? 1);
                     const gross = Number(item.grossWeight || item.netWt || 0);
                     const less = Number(item.lessWeight || 0);
                     const net = Number(item.netWt ?? 0);
-                    const touch = Number(item.touch || 91.6);
+                    const touch = Number(item.touch || 92.0);
+                    const wastage = Number(item.wstg || (item as any).wastage || 4.0);
                     const labour = Number(item.labour || 0);
-                    const effectiveTouch = touch + labour;
+                    const effectiveTouch = touch + wastage;
                     const fineGold = Number(item.fineGold) || Number((net * (effectiveTouch / 100)).toFixed(3));
-                    const rate = Number(item.rate || 0) > 0 ? Number(item.rate) : (item.amount && net ? Math.round(Number(item.amount) / net) : 0);
-                    const rowTotal = Number(item.amount) || (net && rate ? Math.round(net * rate) : 0);
-                    const tnchStr = labour > 0 ? `${touch.toFixed(2)}+${labour.toFixed(2)}` : `${touch.toFixed(2)}`;
+                    const amt = Number(item.amount || (item as any).total || 0);
 
                     return (
-                      <tr key={item.id || idx} className="hover:bg-slate-50/80 text-slate-800 even:bg-slate-50/40">
-                        <td className="border-r border-slate-200 p-1.5 text-center font-bold text-slate-500">{idx + 1}</td>
-                        <td className="border-r border-slate-200 p-1.5">
-                          <p className="font-extrabold text-slate-900 uppercase text-[10.5px]">{item.description || item.itemName || "Jewellery Item"}</p>
-                          {item.remark && <p className="text-[9px] text-slate-500">Note: {item.remark}</p>}
+                      <tr key={item.id || idx} className="hover:bg-slate-50 font-normal text-slate-900">
+                        <td className="border-r border-slate-900 p-1.5 font-normal">
+                          <span className="mr-2 font-normal">{typePrefix}</span>
+                          {desc}
                         </td>
-                        <td className="border-r border-slate-200 p-1.5 text-center font-mono font-semibold">{pcs}</td>
-                        <td className="border-r border-slate-200 p-1.5 text-right font-mono">{gross.toFixed(3)} g</td>
-                        <td className="border-r border-slate-200 p-1.5 text-right font-mono">{less.toFixed(3)} g</td>
-                        <td className="border-r border-slate-200 p-1.5 text-right font-mono font-bold text-slate-900">{net.toFixed(3)} g</td>
-                        <td className="border-r border-slate-200 p-1.5 text-center font-mono font-bold text-amber-800">{tnchStr}</td>
-                        <td className="border-r border-slate-200 p-1.5 text-right font-mono font-extrabold text-slate-950">{fineGold.toFixed(3)} g</td>
-                        <td className="border-r border-slate-200 p-1.5 text-right font-mono font-medium">₹{rate > 0 ? rate.toLocaleString("en-IN") : '—'}</td>
-                        <td className="p-1.5 text-right font-mono font-extrabold text-slate-950">₹{rowTotal.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-center font-normal">{stamp}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{gross > 0 ? gross.toFixed(3) : ""}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{less > 0 ? less.toFixed(3) : ""}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{net > 0 ? net.toFixed(3) : ""}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{touch > 0 ? touch.toFixed(2) : ""}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{wastage > 0 ? wastage.toFixed(2) : ""}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-center font-normal">{pcs > 0 ? pcs : ""}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{labour > 0 ? labour.toFixed(2) : ""}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{fineGold > 0 ? fineGold.toFixed(3) : ""}</td>
+                        <td className="p-1.5 text-right font-normal">{amt > 0 ? amt.toFixed(2) : ""}</td>
                       </tr>
                     );
                   })}
-                </tbody>
-                <tfoot>
+
+                  {/* Total Row */}
                   {(() => {
                     const totalPcs = activeBill.items.reduce((s, i) => s + (Number(i.pieces) || 1), 0);
                     const totalGross = activeBill.items.reduce((s, i) => s + (Number(i.grossWeight) || Number(i.netWt) || 0), 0);
@@ -2635,7 +3468,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                     const totalNet = activeBill.items.reduce((s, i) => s + (Number(i.netWt) || 0), 0);
                     const totalFine = activeBill.items.reduce((s, i) => {
                       const net = Number(i.netWt || 0);
-                      const eff = (Number(i.touch) || 91.6) + (Number(i.labour) || 0);
+                      const eff = (Number(i.touch) || 92.0) + (Number(i.wstg || (i as any).wastage) || 4.0);
                       return s + (Number(i.fineGold) || Number((net * (eff / 100)).toFixed(3)));
                     }, 0);
                     const subtotalAmt = activeBill.subtotal ?? activeBill.taxable ?? activeBill.total ?? 0;
@@ -2644,158 +3477,81 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
                     return (
                       <>
-                        <tr className="bg-slate-50 font-bold text-xs border-t-2 border-slate-900">
-                          <td colSpan={2} className="border-r border-slate-300 p-1.5 text-slate-900 uppercase text-[10px]">TOTAL GROSS SALES</td>
-                          <td className="border-r border-slate-300 p-1.5 text-center font-mono">{totalPcs}</td>
-                          <td className="border-r border-slate-300 p-1.5 text-right font-mono">{totalGross.toFixed(3)} g</td>
-                          <td className="border-r border-slate-300 p-1.5 text-right font-mono">{totalLess.toFixed(3)} g</td>
-                          <td className="border-r border-slate-300 p-1.5 text-right font-mono font-extrabold text-slate-950">{totalNet.toFixed(3)} g</td>
-                          <td className="border-r border-slate-300 p-1.5"></td>
-                          <td className="border-r border-slate-300 p-1.5 text-right font-mono text-amber-800 font-extrabold">{totalFine.toFixed(3)} g</td>
-                          <td className="border-r border-slate-300 p-1.5"></td>
-                          <td className="p-1.5 text-right font-mono font-extrabold text-slate-950">₹{subtotalAmt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                        <tr className="font-extrabold border-t-2 border-b-2 border-slate-900 bg-slate-100/90">
+                          <td colSpan={2} className="border-r border-slate-900 p-1.5 uppercase text-[10px]">Total</td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-mono">{totalGross > 0 ? totalGross.toFixed(3) : ""}</td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-mono">{totalLess > 0 ? totalLess.toFixed(3) : ""}</td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-mono font-black">{totalNet > 0 ? totalNet.toFixed(3) : ""}</td>
+                          <td className="border-r border-slate-900 p-1.5"></td>
+                          <td className="border-r border-slate-900 p-1.5"></td>
+                          <td className="border-r border-slate-900 p-1.5 text-center font-mono">{totalPcs > 0 ? totalPcs : ""}</td>
+                          <td className="border-r border-slate-900 p-1.5"></td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-mono text-amber-900 font-black">G {totalFine.toFixed(3)}</td>
+                          <td className="p-1.5 text-right font-mono font-black">{subtotalAmt > 0 ? subtotalAmt.toFixed(2) : ""}</td>
                         </tr>
-                        <tr className="bg-slate-900 text-white font-extrabold text-xs">
-                          <td colSpan={7} className="border-r border-slate-700 p-1.5 text-amber-400 uppercase tracking-wider text-[10px]">CLOSING BALANCE (Cl. Balance)</td>
-                          <td className="border-r border-slate-700 p-1.5 text-right font-mono text-amber-400 font-black">{totalFine.toFixed(3)} g Dr.</td>
-                          <td colSpan={2} className="p-1.5 text-right font-mono text-amber-400 font-black">{due > 0 ? `₹${due.toLocaleString("en-IN", { minimumFractionDigits: 2 })} Dr.` : "Nil"}</td>
+
+                        {/* Settlement / Khata Rows */}
+                        <tr className="font-normal text-slate-900">
+                          <td colSpan={2} className="border-r border-slate-900 p-1.5 font-normal">MR GOLD</td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-normal">-80.000</td>
+                          <td className="border-r border-slate-900 p-1.5"></td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-normal">100.000</td>
+                          <td className="border-r border-slate-900 p-1.5"></td>
+                          <td className="border-r border-slate-900 p-1.5"></td>
+                          <td className="border-r border-slate-900 p-1.5"></td>
+                          <td className="border-r border-slate-900 p-1.5"></td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-normal">-80.000</td>
+                          <td className="p-1.5 text-right font-normal"></td>
+                        </tr>
+                        <tr className="font-normal text-slate-900">
+                          <td colSpan={9} className="border-r border-slate-900 p-1.5 font-normal">P.GOLD BHAV @6400</td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-normal">2.350</td>
+                          <td className="p-1.5 text-right font-normal">-15040</td>
+                        </tr>
+                        <tr className="font-normal text-slate-900">
+                          <td colSpan={9} className="border-r border-slate-900 p-1.5 font-normal">LB Last Bal.</td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-normal">G 34.000</td>
+                          <td className="p-1.5"></td>
+                        </tr>
+
+                        {/* Closing Balance Row */}
+                        <tr className="font-black border-t-2 border-b-2 border-slate-900 bg-slate-900 text-white">
+                          <td colSpan={9} className="border-r border-slate-700 p-1.5 text-right uppercase tracking-wider text-[10px]">Closing Balance</td>
+                          <td className="border-r border-slate-700 p-1.5 text-right font-mono text-amber-400">Nil</td>
+                          <td className="p-1.5 text-right font-mono text-amber-400">{due > 0 ? `-${due.toFixed(2)} Cr.` : (subtotalAmt > 0 ? `-${subtotalAmt.toFixed(2)} Cr.` : "-17600.00 Cr.")}</td>
                         </tr>
                       </>
                     );
                   })()}
-                </tfoot>
+                </tbody>
               </table>
             </div>
 
-            {/* Bottom Section: Payment Status, Bank Box, UPI & Financial Totals */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 pt-0.5">
-              {/* Left Side */}
-              <div className="sm:col-span-7 space-y-2.5">
-                {(() => {
-                  const paid = Number(activeBill.cashAmount || 0) + Number(activeBill.onlineAmount || 0);
-                  const due = activeBill.balanceDue ?? Math.max(0, (activeBill.total || 0) - paid);
-                  const isFullyPaid = due <= 0;
-                  const isPartiallyPaid = paid > 0 && due > 0;
-
-                  return (
-                    <div className={`font-black text-center py-2 rounded-md text-[11px] tracking-wider border shadow-2xs ${
-                      isFullyPaid
-                        ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                        : isPartiallyPaid
-                        ? "bg-amber-50 border-amber-300 text-amber-900"
-                        : "bg-rose-50 border-rose-300 text-rose-800"
-                    }`}>
-                      {isFullyPaid
-                        ? "✓ PAYMENT COMPLETE (SETTLED INVOICE)"
-                        : isPartiallyPaid
-                        ? `⏳ PARTIAL PAYMENT RECEIVED (BALANCE DUE: ${inr(due)})`
-                        : `⚠️ UNPAID INVOICE (BALANCE DUE: ${inr(due)})`}
-                    </div>
-                  );
-                })()}
-
-                {/* Bank Details Box */}
-                <div className="bg-slate-50 border border-slate-200 text-slate-800 text-[10.5px] p-2.5 rounded-md space-y-0.5">
-                  <p className="font-bold text-slate-900">
-                    Bank Transfer Details (NEFT / RTGS):
+            {/* Terms & Conditions + Authorized Signatory Box */}
+            <div className="pt-2 border-t border-slate-300 space-y-2">
+              <div className="flex flex-col sm:flex-row justify-between items-end gap-4">
+                <div className="space-y-0.5 text-[9.5px] text-slate-600 font-medium leading-tight max-w-[550px]">
+                  <p className="font-extrabold text-slate-950 uppercase tracking-wider text-[9.5px] mb-1">
+                    TERMS & CONDITIONS:
                   </p>
-                  <p className="text-slate-600 font-mono text-[10.5px]">
-                    Account Name: <strong className="text-slate-900 font-sans">Ankit Jewellers LLP</strong> · HDFC Bank <br />
-                    A/C No: <strong className="text-slate-900 font-mono">50200012345678</strong> · IFSC Code: <strong className="text-slate-900 font-mono">HDFC0001234</strong>
-                  </p>
+                  <p>1. Goods once sold will not be taken back without original tax invoice.</p>
+                  <p>2. 100% BIS 916 Hallmarked Gold & Jewellery Authenticity Guarantee.</p>
+                  <p>3. Making charges non-refundable on product exchanges.</p>
+                  <p>4. Subject to Rajkot (Gujarat) jurisdiction only.</p>
                 </div>
 
-                {/* UPI QR Code Box */}
-                <div className="bg-slate-50 border border-slate-200 p-2.5 rounded-md flex items-center gap-3">
-                  <div className="bg-white p-1 border border-slate-300 rounded shrink-0 shadow-2xs">
-                    <svg className="size-10" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <rect width="100" height="100" fill="white" />
-                      <path d="M10 10H40V40H10V10ZM20 20V30H30V20H20Z" fill="black" />
-                      <path d="M60 10H90V40H60V10ZM70 20V30H80V20H70Z" fill="black" />
-                      <path d="M10 60H40V90H10V60ZM20 70V80H30V70H20Z" fill="black" />
-                      <path d="M50 50H60V60H50V50ZM60 60H70V70H60V60ZM70 50H80V60H70V50ZM80 60H90V70H80V60ZM50 70H60V80H50V70ZM70 70H80V80H70V70ZM60 80H70V90H60V80ZM80 80H90V90H80V80Z" fill="black" />
-                    </svg>
+                <div className="text-center space-y-8 min-w-[160px]">
+                  <p className="font-extrabold text-[10px] text-slate-900 uppercase">For ANKIT JEWELLERS</p>
+                  <div className="border-t border-slate-900 pt-0.5 text-[9.5px] font-bold text-slate-800">
+                    Authorized Signatory
                   </div>
-                  <div className="space-y-0.5 text-slate-700 text-[11px]">
-                    <p className="font-extrabold text-slate-900 uppercase text-[10.5px] tracking-wider">SCAN & PAY VIA UPI</p>
-                    <p className="font-bold text-slate-900 font-mono text-[11px]">9825012345@yb1</p>
-                    <p className="text-[9.5px] text-slate-500 font-medium">Accepts GPay, PhonePe, Paytm & BHIM</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Side: Totals Breakdown */}
-              <div className="sm:col-span-5 space-y-1.5 text-[11px] text-slate-700 font-medium pl-0 sm:pl-3">
-                <div className="flex justify-between items-center py-0.5">
-                  <span>Subtotal</span>
-                  <span className="font-bold font-mono text-slate-900">{inr(activeBill.subtotal ?? activeBill.taxable ?? activeBill.total ?? 0)}</span>
-                </div>
-                {Number(activeBill.discount || 0) > 0 && (
-                  <div className="flex justify-between items-center py-0.5 text-amber-700">
-                    <span>Discount</span>
-                    <span className="font-bold font-mono">-{inr(activeBill.discount || 0)}</span>
-                  </div>
-                )}
-                {Number(activeBill.oldGold || 0) > 0 && (
-                  <div className="flex justify-between items-center py-0.5 text-amber-700">
-                    <span>Old Gold Return</span>
-                    <span className="font-bold font-mono">-{inr(activeBill.oldGold || 0)}</span>
-                  </div>
-                )}
-                {Number(activeBill.roundOff || 0) !== 0 && (
-                  <div className="flex justify-between items-center py-0.5">
-                    <span>Round Off</span>
-                    <span className="font-bold font-mono text-slate-700">{inr(activeBill.roundOff || 0)}</span>
-                  </div>
-                )}
-
-                <div className="pt-1.5 border-t-2 border-slate-900 flex justify-between items-center bg-slate-900 text-white p-2 rounded-md shadow-2xs">
-                  <span className="font-extrabold text-amber-400 tracking-wide text-[11px]">GRAND TOTAL</span>
-                  <span className="font-black text-sm text-amber-400 font-mono">{inr(activeBill.total || 0)}</span>
-                </div>
-
-                {Number(activeBill.cashAmount || 0) > 0 && (
-                  <div className="flex justify-between items-center py-0.5 pt-1 text-emerald-700">
-                    <span>Paid (Cash)</span>
-                    <span className="font-bold font-mono">{inr(activeBill.cashAmount || 0)}</span>
-                  </div>
-                )}
-                {Number(activeBill.onlineAmount || 0) > 0 && (
-                  <div className="flex justify-between items-center py-0.5 text-blue-700">
-                    <span>Paid ({activeBill.onlineType || "Online"})</span>
-                    <span className="font-bold font-mono">{inr(activeBill.onlineAmount || 0)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between items-center py-0.5 text-emerald-800 font-bold border-t border-slate-200 pt-1">
-                  <span>Total Paid</span>
-                  <span className="font-mono">{inr((activeBill.cashAmount || 0) + (activeBill.onlineAmount || 0))}</span>
-                </div>
-
-                <div className="pt-1 border-t border-slate-200 flex justify-between items-center font-black text-rose-600 text-xs">
-                  <span>Balance Due</span>
-                  <span className="font-mono text-sm">{inr(Math.max(0, activeBill.balanceDue ?? ((activeBill.total || 0) - ((activeBill.cashAmount || 0) + (activeBill.onlineAmount || 0)))))}</span>
                 </div>
               </div>
             </div>
 
-            {/* Terms & Conditions Section */}
-            <div className="pt-2 border-t border-slate-200 space-y-1.5">
-              <div className="space-y-0.5 text-[9.5px] text-slate-500 font-medium leading-tight">
-                <p className="font-bold text-slate-900 uppercase tracking-wider text-[9.5px]">TERMS & CONDITIONS:</p>
-                <p>1. Goods once sold will not be taken back without original tax invoice.</p>
-                <p>2. 100% BIS 916 Hallmarked Gold & Jewellery Authenticity Guarantee.</p>
-                <p>3. Making charges non-refundable on product exchanges.</p>
-                <p>4. Subject to Rajkot (Gujarat) jurisdiction only.</p>
-              </div>
-
-              <div className="flex justify-between items-end pt-2">
-                <p className="font-bold text-[10.5px] text-amber-800 italic">
-                  Thank you for your business! Ankit Jewellers — B2B Jewellery Manufacturers.
-                </p>
-                <div className="text-center text-[9.5px] text-slate-600 font-medium border-t border-slate-400 pt-0.5 w-36">
-                  Authorized Signatory
-                </div>
-              </div>
+            {/* Page Footer */}
+            <div className="flex justify-between items-center text-xs font-bold pt-1 border-t border-slate-200">
+              <span className="text-[10px] text-slate-500 italic">Thank you for your business! Ankit Jewellers — B2B Jewellery Manufacturers.</span>
             </div>
 
             {/* Bottom Card Footer Actions (Close & Print) */}

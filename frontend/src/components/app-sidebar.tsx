@@ -42,7 +42,7 @@ const groups: { label: string; items: { title: string; url: string; icon: typeof
     label: "Main",
     items: [
       { title: "Dashboard", url: "/", icon: LayoutDashboard, shortcut: "Alt+1" },
-      { title: "Notifications", url: "/notifications", icon: Bell },
+      { title: "Notifications", url: "/notifications", icon: Bell, shortcut: "F10" },
     ],
   },
   {
@@ -51,15 +51,17 @@ const groups: { label: string; items: { title: string; url: string; icon: typeof
       { title: "Billing POS", url: "/billing", icon: FileText, shortcut: "F1" },
       { title: "Inventory Stock", url: "/inventory", icon: Boxes, shortcut: "F2" },
       { title: "Karigars", url: "/karigars", icon: UserCheck, shortcut: "F3" },
-      { title: "Purchase Orders", url: "/purchase", icon: ShoppingCart, shortcut: "F5" },
+      { title: "Purchase Orders", url: "/purchase", icon: ShoppingCart, shortcut: "F4" },
+      { title: "Suppliers", url: "/suppliers", icon: Truck, shortcut: "F6" },
       { title: "Customers", url: "/customers", icon: Users, shortcut: "F7" },
     ],
   },
   {
     label: "Accounts & MIS",
     items: [
-      { title: "Accounts & Ledger", url: "/accounts", icon: Landmark, shortcut: "F4" },
-      { title: "Reports & Tax", url: "/reports", icon: BarChart3, shortcut: "F6" },
+      { title: "Accounts & Ledger", url: "/accounts", icon: Landmark, shortcut: "F5" },
+      { title: "Expense Vouchers", url: "/expenses", icon: Receipt, shortcut: "F8" },
+      { title: "Reports & Tax", url: "/reports", icon: BarChart3, shortcut: "F9" },
     ],
   },
 ];

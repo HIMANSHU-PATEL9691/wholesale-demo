@@ -352,3 +352,13 @@
   }
 }
 
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  aside, nav, header {
+    display: none !important;
+  }
+}
+

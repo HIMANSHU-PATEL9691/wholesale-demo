@@ -22,6 +22,10 @@ import {
   Eye,
   SlidersHorizontal,
   FileText,
+  Layers,
+  CheckCircle2,
+  X,
+  PlusCircle,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
@@ -30,6 +34,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -38,6 +43,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -70,6 +82,39 @@ import {
 const inr = (val: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(val || 0);
 
+// Item Master Specs Lookup Dictionary (MMI ERP)
+const ITEM_MASTER_DEFAULTS: Record<string, { stamp: string; tunch: number; wstg: number; unit: string }> = {
+  BENGAL: { stamp: "22K", tunch: 92.0, wstg: 4.0, unit: "Gm" },
+  "LADIES RING": { stamp: "22K", tunch: 92.0, wstg: 4.5, unit: "Gm" },
+  "GOLD CHAIN": { stamp: "22K", tunch: 91.6, wstg: 3.0, unit: "Gm" },
+  "KUNDAN HAR": { stamp: "22K", tunch: 91.6, wstg: 8.0, unit: "Gm" },
+  "24K FINE GOLD BAR": { stamp: "24K", tunch: 100.0, wstg: 0.0, unit: "Gm" },
+  "SILVER PAYAL": { stamp: "925", tunch: 92.5, wstg: 0.0, unit: "Gm" },
+  "TEMPLE JADAU RING": { stamp: "22K", tunch: 91.6, wstg: 5.0, unit: "Gm" },
+  BANGLES: { stamp: "22K", tunch: 92.0, wstg: 4.0, unit: "Gm" },
+};
+
+// OPEN.STOCK Voucher Item Row Interface (MMI ERP Screenshots 1 & 2)
+interface OpenStockRow {
+  id: string;
+  itemName: string;
+  stamp: string; // 22K, 24K, 18K
+  unit: string; // Gm, Pc, Kg
+  pc: number;
+  grossWeight: number;
+  lessWeight: number;
+  netWeight: number; // Gross - Less
+  tunch: number; // Touch % (e.g. 92.00)
+  wstg: number; // Wastage % (e.g. 4.00, 4.50)
+  rate: number; // Rate per gram
+  labourRate: number;
+  labourOn: string; // Wt / Pc
+  otherCharges: number;
+  goldFineWeight: number; // Formula: Net.Wt * ((Tunch + Wstg) / 100)
+  silverFineWeight: number;
+  total: number;
+}
+
 export function InventoryPage() {
   const [activeTab, setActiveTab] = useState("current_stock");
 
@@ -84,6 +129,54 @@ export function InventoryPage() {
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // MMI Items Master Setup Modal State (Screenshot 3)
+  const [isItemMasterOpen, setIsItemMasterOpen] = useState(false);
+  const [itemMasterName, setItemMasterName] = useState("");
+  const [itemMasterGroup, setItemMasterGroup] = useState("GOLD JEWELLERY");
+  const [itemMasterType, setItemMasterType] = useState("General");
+  const [itemMasterStockMethod, setItemMasterStockMethod] = useState("Default");
+  const [itemMasterUsedStudding, setItemMasterUsedStudding] = useState(false);
+  const [itemMasterAllowedLoss, setItemMasterAllowedLoss] = useState("0.00");
+  const [itemMasterMaintainPc, setItemMasterMaintainPc] = useState(true);
+  const [itemMasterLessDetails, setItemMasterLessDetails] = useState(true);
+  const [itemMasterAddWstgPolish, setItemMasterAddWstgPolish] = useState(true);
+  const [itemMasterPolishPercent, setItemMasterPolishPercent] = useState("0");
+  const [itemMasterUseStamp, setItemMasterUseStamp] = useState(true);
+  const [itemMasterDisplaySale, setItemMasterDisplaySale] = useState(true);
+  const [itemMasterDisplayPurchase, setItemMasterDisplayPurchase] = useState(true);
+
+  // MMI OPEN.STOCK Opening Stock Voucher Modal State (Screenshot 1 & 2)
+  const [isOpenStockModalOpen, setIsOpenStockModalOpen] = useState(false);
+  const [openStockDate, setOpenStockDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [openStockBillNo, setOpenStockBillNo] = useState("1");
+  const [openStockNarration, setOpenStockNarration] = useState("");
+
+  // Print Popup inside OPEN.STOCK (Screenshot 2)
+  const [isOpenStockPrintOpen, setIsOpenStockPrintOpen] = useState(false);
+
+  // Initial Clean Row for Manual Data Entry
+  const [openStockRows, setOpenStockRows] = useState<OpenStockRow[]>([
+    {
+      id: "1",
+      itemName: "",
+      stamp: "22K",
+      unit: "Gm",
+      pc: 1,
+      grossWeight: 0,
+      lessWeight: 0,
+      netWeight: 0,
+      tunch: 91.6,
+      wstg: 0,
+      rate: 0,
+      labourRate: 0,
+      labourOn: "Wt",
+      otherCharges: 0,
+      goldFineWeight: 0,
+      silverFineWeight: 0,
+      total: 0,
+    },
+  ]);
+
   // Dialog States
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
   const [isEditProductOpen, setIsEditProductOpen] = useState(false);
@@ -91,7 +184,6 @@ export function InventoryPage() {
   const [isTransferOpen, setIsTransferOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
-  const [isTagModalOpen, setIsTagModalOpen] = useState(false);
 
   const [selectedLot, setSelectedLot] = useState<any>(null);
   const [productDetail, setProductDetail] = useState<any>(null);
@@ -158,6 +250,27 @@ export function InventoryPage() {
     remarks: "",
   });
 
+  const [editProduct, setEditProduct] = useState<any>({
+    _id: "",
+    lot: "",
+    itemName: "",
+    category: "Gold Jewellery",
+    stamp: "22K",
+    unit: "Gm",
+    pieces: 1,
+    grossWeight: 0,
+    lessWeight: 0,
+    weight: 0,
+    tunch: 91.6,
+    wstg: 0,
+    ratePerGram: 0,
+    labourRate: 0,
+    labourOn: "Wt",
+    otherCharges: 0,
+    warehouse: "HQ Vault (Rajkot)",
+    remark: "",
+  });
+
   const [importCsvText, setImportCsvText] = useState("");
 
   const fetchData = async () => {
@@ -196,13 +309,13 @@ export function InventoryPage() {
     fetchData();
   }, []);
 
-  // Auto-open forms from URL query params & CustomEvent (shortcut key triggers)
   useEffect(() => {
     const handleCustomOpen = (e: any) => {
       const formId = e.detail;
       if (formId === "new_product") setIsAddProductOpen(true);
       else if (formId === "new_adjustment") setIsAdjustmentOpen(true);
       else if (formId === "new_transfer") setIsTransferOpen(true);
+      else if (formId === "open_stock") setIsOpenStockModalOpen(true);
     };
 
     window.addEventListener("open-app-form", handleCustomOpen);
@@ -214,32 +327,414 @@ export function InventoryPage() {
       setIsAdjustmentOpen(true);
     } else if (search.includes("action=transfer")) {
       setIsTransferOpen(true);
+    } else if (search.includes("open_stock=1")) {
+      setIsOpenStockModalOpen(true);
     }
 
     return () => window.removeEventListener("open-app-form", handleCustomOpen);
   }, [location.search]);
 
-  // Form Submission via Keyboard (Ctrl + Enter or Ctrl + S)
-  useEffect(() => {
-    const handleFormKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || e.key.toLowerCase() === "s")) {
-        e.preventDefault();
-        if (isAddProductOpen) handleCreateProduct();
-        else if (isEditProductOpen) handleUpdateProduct();
-        else if (isAdjustmentOpen) handleAdjustmentSubmit();
-        else if (isTransferOpen) handleTransferSubmit();
-        else if (isImportOpen) handleCsvImport();
+  // Recalculate Open Stock Row Calculations + Auto Fetch Specs from Item Master
+  const handleOpenStockRowChange = (id: string, field: keyof OpenStockRow, val: any) => {
+    setOpenStockRows((prev) =>
+      prev.map((row) => {
+        if (row.id !== id) return row;
+        const updated = { ...row, [field]: val };
+
+        // Item Master Auto-Fetch on Item Name entry or default fallbacks
+        if (field === "itemName" && typeof val === "string") {
+          const upperName = val.toUpperCase().trim();
+          const masterPreset = ITEM_MASTER_DEFAULTS[upperName];
+          const matchedLot = lotList.find((l) => l.itemName && l.itemName.toUpperCase() === upperName);
+
+          if (masterPreset) {
+            updated.stamp = masterPreset.stamp;
+            updated.tunch = masterPreset.tunch;
+            updated.wstg = masterPreset.wstg;
+            updated.unit = masterPreset.unit;
+          } else if (matchedLot) {
+            if (matchedLot.stamp || matchedLot.purity) updated.stamp = matchedLot.stamp || matchedLot.purity;
+            if (matchedLot.tunch) updated.tunch = matchedLot.tunch;
+            if (matchedLot.wstg !== undefined) updated.wstg = matchedLot.wstg;
+          } else {
+            // Apply default specs when user enters custom item name
+            if (!updated.stamp) updated.stamp = "22K";
+            if (!updated.unit) updated.unit = "Gm";
+            if (!updated.tunch) updated.tunch = 91.6;
+            if (!updated.labourOn) updated.labourOn = "Wt";
+          }
+        }
+
+        // Direct final Less Weight subtraction (do NOT multiply by pc)
+        const gr = Number(updated.grossWeight) || 0;
+        const less = Number(updated.lessWeight) || 0;
+        const net = Math.max(0, gr - less);
+
+        const tunch = Number(updated.tunch) > 0 ? Number(updated.tunch) : 91.6;
+        const wstg = Number(updated.wstg) || 0;
+        const totalTouch = tunch + wstg;
+
+        // MMI Formula: Gold Fine = Net.Wt * ((Tunch + Wstg) / 100)
+        const fineGold = (net * totalTouch) / 100;
+        const fineSilver = (updated.unit || "Gm").includes("Silver") ? (net * totalTouch) / 100 : 0;
+
+        const pc = Number(updated.pc) || 1;
+        const rate = Number(updated.rate) || 0;
+        const lbr = Number(updated.labourRate) || 0;
+        const other = Number(updated.otherCharges) || 0;
+
+        const lineLabour = (updated.labourOn || "Wt") === "Pc" ? pc * lbr : net * lbr;
+        const totalVal = Math.round(net * rate + lineLabour + other);
+
+        updated.stamp = updated.stamp || "22K";
+        updated.unit = updated.unit || "Gm";
+        updated.tunch = tunch;
+        updated.labourOn = updated.labourOn || "Wt";
+        updated.netWeight = parseFloat(net.toFixed(3));
+        updated.goldFineWeight = parseFloat(fineGold.toFixed(3));
+        updated.silverFineWeight = parseFloat(fineSilver.toFixed(3));
+        updated.total = totalVal;
+
+        return updated;
+      })
+    );
+  };
+
+  // Helper to focus a grid cell by row and col index
+  const focusGridCell = (rIdx: number, cIdx: number) => {
+    setTimeout(() => {
+      const target = document.querySelector(`[data-grid-r="${rIdx}"][data-grid-c="${cIdx}"]`) as HTMLElement;
+      if (target) {
+        target.focus();
+        if ("select" in target && typeof (target as any).select === "function") {
+          (target as any).select();
+        }
       }
+    }, 50);
+  };
+
+  // Grid Keyboard Navigation Handler (Enter, Arrows, Shortcuts)
+  const handleGridKeyDown = (e: React.KeyboardEvent, rIdx: number, cIdx: number) => {
+    // Ctrl+S or Cmd+S to Save Voucher
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      handleSaveOpenStockVoucher();
+      return;
+    }
+
+    // Alt+A or Insert to Add Row
+    if ((e.altKey && e.key.toLowerCase() === "a") || e.key === "Insert") {
+      e.preventDefault();
+      handleAddOpenStockRow();
+      focusGridCell(openStockRows.length, 0);
+      return;
+    }
+
+    // Enter Key Navigation
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const maxCols = 9; // 0:itemName, 1:stamp, 2:unit, 3:pc, 4:grossWeight, 5:lessWeight, 6:tunch, 7:wstg, 8:rate, 9:labourRate
+
+      if (cIdx < maxCols) {
+        // Move to next cell in current row
+        focusGridCell(rIdx, cIdx + 1);
+      } else {
+        // Last cell in row
+        if (rIdx < openStockRows.length - 1) {
+          // Move to first cell of next row
+          focusGridCell(rIdx + 1, 0);
+        } else {
+          // Last cell of last row -> Auto-add new row and focus item name!
+          handleAddOpenStockRow();
+          focusGridCell(openStockRows.length, 0);
+        }
+      }
+      return;
+    }
+
+    // Arrow Down Navigation
+    if (e.key === "ArrowDown") {
+      if (rIdx < openStockRows.length - 1) {
+        e.preventDefault();
+        focusGridCell(rIdx + 1, cIdx);
+      }
+      return;
+    }
+
+    // Arrow Up Navigation
+    if (e.key === "ArrowUp") {
+      if (rIdx > 0) {
+        e.preventDefault();
+        focusGridCell(rIdx - 1, cIdx);
+      }
+      return;
+    }
+  };
+
+  // Add Row to Open Stock Grid
+  const handleAddOpenStockRow = () => {
+    const newId = String(Date.now());
+    setOpenStockRows((prev) => [
+      ...prev,
+      {
+        id: newId,
+        itemName: "",
+        stamp: "22K",
+        unit: "Gm",
+        pc: 1,
+        grossWeight: 0,
+        lessWeight: 0,
+        netWeight: 0,
+        tunch: 91.6,
+        wstg: 0,
+        rate: 0,
+        labourRate: 0,
+        labourOn: "Wt",
+        otherCharges: 0,
+        goldFineWeight: 0,
+        silverFineWeight: 0,
+        total: 0,
+      },
+    ]);
+  };
+
+  // Delete Open Stock Row
+  const handleDeleteOpenStockRow = (id: string) => {
+    if (openStockRows.length <= 1) {
+      toast.error("At least one row is required in Opening Stock");
+      return;
+    }
+    setOpenStockRows((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  // Summary Metrics for Open Stock
+  const totalOpenStockGrossWt = openStockRows.reduce((sum, r) => sum + (Number(r.grossWeight) || 0), 0);
+  const totalOpenStockGoldFine = openStockRows.reduce((sum, r) => sum + (Number(r.goldFineWeight) || 0), 0);
+  const totalOpenStockPieces = openStockRows.reduce((sum, r) => sum + (Number(r.pc) || 0), 0);
+  const totalOpenStockValue = openStockRows.reduce((sum, r) => sum + (Number(r.total) || 0), 0);
+
+  // Save OPEN.STOCK Voucher
+  const handleSaveOpenStockVoucher = async () => {
+    if (openStockRows.length === 0) {
+      toast.error("Opening stock grid is empty");
+      return;
+    }
+
+    try {
+      const lotPromises = openStockRows.map(async (row, idx) => {
+        const lotCode = `LOT-OPEN-${openStockBillNo}-${String(idx + 1).padStart(2, "0")}`;
+        const lotPayload = {
+          lot: lotCode,
+          sku: lotCode,
+          barcode: lotCode,
+          itemName: row.itemName,
+          category: row.itemName.toLowerCase().includes("gold") ? "Bullion" : "Gold Jewellery",
+          metal: row.itemName.toLowerCase().includes("silver") ? "Silver" : "Gold",
+          purity: row.stamp,
+          stamp: row.stamp,
+          tunch: row.tunch,
+          wstg: row.wstg,
+          grossWeight: row.grossWeight,
+          weight: row.netWeight,
+          lessWeight: row.lessWeight,
+          goldFineWeight: row.goldFineWeight,
+          silverFineWeight: row.silverFineWeight,
+          ratePerGram: row.rate,
+          labourRate: row.labourRate,
+          labourOn: row.labourOn,
+          otherCharges: row.otherCharges,
+          pieces: row.pc,
+          openingQuantity: row.pc,
+          openingGrossWeight: row.grossWeight,
+          openingNetWeight: row.netWeight,
+          openingValue: row.total || (row.goldFineWeight * 9840),
+          currentStockValue: row.total || (row.goldFineWeight * 9840),
+          status: "In Stock",
+          warehouse: "HQ Vault (Rajkot)",
+          remark: `OPEN.STOCK Voucher Bill No #${openStockBillNo} (${openStockDate})`,
+        };
+        return createLotApi(lotPayload);
+      });
+
+      await Promise.all(lotPromises);
+      toast.success(
+        `OPEN.STOCK Voucher #${openStockBillNo} saved! Total Fine Gold: ${grams(totalOpenStockGoldFine)}, Gross Wt: ${grams(totalOpenStockGrossWt)}`
+      );
+      setIsOpenStockModalOpen(false);
+      fetchData();
+    } catch (err) {
+      toast.error("Failed to save Opening Stock voucher");
+    }
+  };
+
+  const handleOpenProductDetail = async (item: any) => {
+    setSelectedLot(item);
+    setIsDetailOpen(true);
+    try {
+      const res = await getProductStockLedgerApi(item._id);
+      setProductDetail(res);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleDeleteProduct = async (id: string, lotCode: string) => {
+    if (!confirm(`Are you sure you want to delete ${lotCode}?`)) return;
+    try {
+      await deleteLotApi(id);
+      toast.success("Product deleted");
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.message || "Error deleting product");
+    }
+  };
+
+  // Open Edit Product Modal
+  const handleOpenEditProduct = (item: any) => {
+    const gr = Number(item.grossWeight) || 0;
+    const less = Number(item.lessWeight) || 0;
+    const net = item.weight !== undefined ? Number(item.weight) : Math.max(0, gr - less);
+
+    setEditProduct({
+      _id: item._id,
+      lot: item.lot || "",
+      itemName: item.itemName || "",
+      category: item.category || "Gold Jewellery",
+      stamp: item.stamp || item.purity || "22K",
+      unit: item.unit || "Gm",
+      pieces: Number(item.pieces) || 1,
+      grossWeight: gr,
+      lessWeight: less,
+      weight: net,
+      tunch: Number(item.tunch) || 91.6,
+      wstg: Number(item.wstg) || 0,
+      ratePerGram: Number(item.ratePerGram) || 0,
+      labourRate: Number(item.labourRate) || 0,
+      labourOn: item.labourOn || "Wt",
+      otherCharges: Number(item.otherCharges) || 0,
+      warehouse: item.warehouse || "HQ Vault (Rajkot)",
+      remark: item.remark || "",
+    });
+    setIsEditProductOpen(true);
+  };
+
+  // Save Edited Product / Inventory Lot
+  const handleSaveEditProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editProduct.itemName || !editProduct.itemName.trim()) {
+      toast.error("Please enter Item Name");
+      return;
+    }
+
+    try {
+      const gr = Number(editProduct.grossWeight) || 0;
+      const less = Number(editProduct.lessWeight) || 0;
+      const net = Math.max(0, gr - less);
+      const tunch = Number(editProduct.tunch) || 91.6;
+      const wstg = Number(editProduct.wstg) || 0;
+      const totalTouch = tunch + wstg;
+
+      const goldFine = (net * totalTouch) / 100;
+      const silverFine = (editProduct.unit || "Gm").includes("Silver") ? (net * totalTouch) / 100 : 0;
+      const pc = Number(editProduct.pieces) || 1;
+      const rate = Number(editProduct.ratePerGram) || 0;
+      const lbr = Number(editProduct.labourRate) || 0;
+      const other = Number(editProduct.otherCharges) || 0;
+
+      const lineLabour = editProduct.labourOn === "Pc" ? pc * lbr : net * lbr;
+      const totalVal = Math.round(net * rate + lineLabour + other);
+
+      const updatePayload = {
+        itemName: editProduct.itemName,
+        category: editProduct.category,
+        stamp: editProduct.stamp,
+        purity: editProduct.stamp,
+        unit: editProduct.unit,
+        pieces: pc,
+        openingQuantity: pc,
+        grossWeight: gr,
+        openingGrossWeight: gr,
+        lessWeight: less,
+        weight: net,
+        openingNetWeight: net,
+        tunch,
+        wstg,
+        goldFineWeight: parseFloat(goldFine.toFixed(3)),
+        silverFineWeight: parseFloat(silverFine.toFixed(3)),
+        ratePerGram: rate,
+        labourRate: lbr,
+        labourOn: editProduct.labourOn,
+        otherCharges: other,
+        currentStockValue: totalVal,
+        openingValue: totalVal,
+        warehouse: editProduct.warehouse,
+        remark: editProduct.remark,
+      };
+
+      await updateLotApi(editProduct._id || editProduct.lot, updatePayload);
+      toast.success(`Inventory Lot #${editProduct.lot} updated successfully!`);
+      setIsEditProductOpen(false);
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update inventory lot");
+    }
+  };
+
+  // Save MMI Items Master Setup
+  const handleSaveItemMaster = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!itemMasterName.trim()) {
+      toast.error("Please enter Item Name");
+      return;
+    }
+
+    const itemCode = `ITEM-${Date.now().toString().slice(-6)}`;
+    const itemPayload = {
+      lot: itemCode,
+      sku: itemCode,
+      barcode: itemCode,
+      itemName: itemMasterName.trim(),
+      category: itemMasterGroup,
+      productType: itemMasterType as any,
+      stockMethod: itemMasterStockMethod,
+      usedInStuding: itemMasterUsedStudding,
+      allowedLossPercent: Number(itemMasterAllowedLoss) || 0,
+      maintainPcStock: itemMasterMaintainPc,
+      lessDetails: itemMasterLessDetails,
+      addWstgPolish: itemMasterAddWstgPolish,
+      polishPercent: Number(itemMasterPolishPercent) || 0,
+      displayInSale: itemMasterDisplaySale,
+      displayInPurchase: itemMasterDisplayPurchase,
+      pieces: 0,
+      grossWeight: 0,
+      weight: 0,
+      status: "Master Item",
     };
-    window.addEventListener("keydown", handleFormKeyDown);
-    return () => window.removeEventListener("keydown", handleFormKeyDown);
-  }, [isAddProductOpen, isEditProductOpen, isAdjustmentOpen, isTransferOpen, isImportOpen, newProduct, selectedLot, adjustmentForm, transferForm, importCsvText]);
+
+    try {
+      await createLotApi(itemPayload);
+      toast.success(`Items Master definition "${itemMasterName}" saved!`);
+      setIsItemMasterOpen(false);
+      setItemMasterName("");
+      fetchData();
+    } catch (err) {
+      toast.error("Failed to save Item Master");
+    }
+  };
 
   // Summary Metrics
   const totalProducts = lotList.length;
   const totalPieces = lotList.reduce((s, item) => s + (Number(item.pieces) || 0), 0);
   const totalGrossWeight = lotList.reduce((s, item) => s + (Number(item.currentGrossWeight || item.grossWeight) || 0), 0);
   const totalNetWeight = lotList.reduce((s, item) => s + (Number(item.currentNetWeight || item.weight) || 0), 0);
+  const totalGoldFineSum = lotList.reduce(
+    (s, item) =>
+      s +
+      (Number(item.goldFineWeight) ||
+        (Number(item.weight || item.currentNetWeight || 0) *
+          ((Number(item.tunch || 91.6) + Number(item.wstg || 0)) / 100))),
+    0
+  );
   const totalValuation = valuationData?.totalValuation || lotList.reduce((s, item) => s + (Number(item.currentStockValue) || ((Number(item.ratePerGram) || 0) * (Number(item.weight) || 0))), 0);
 
   // Filtered Stock Items
@@ -261,386 +756,225 @@ export function InventoryPage() {
     });
   }, [lotList, searchQuery, categoryFilter, locationFilter, statusFilter]);
 
-  // Handlers
-  const handleCreateProduct = async () => {
-    if (!newProduct.itemName) {
-      toast.error("Product name is required");
-      return;
-    }
-    try {
-      const created = await createLotApi(newProduct);
-      if (created) {
-        toast.success(`Product ${created.lot || created.itemName} created!`);
-        setIsAddProductOpen(false);
-        fetchData();
-      }
-    } catch (err: any) {
-      toast.error(err.message || "Error creating product");
-    }
-  };
-
-  const handleUpdateProduct = async () => {
-    if (!selectedLot) return;
-    try {
-      const updated = await updateLotApi(selectedLot._id, selectedLot);
-      if (updated) {
-        toast.success("Product updated successfully");
-        setIsEditProductOpen(false);
-        fetchData();
-      }
-    } catch (err: any) {
-      toast.error(err.message || "Error updating product");
-    }
-  };
-
-  const handleDeleteProduct = async (id: string, lotCode: string) => {
-    if (!confirm(`Are you sure you want to delete ${lotCode}?`)) return;
-    try {
-      await deleteLotApi(id);
-      toast.success("Product deleted");
-      fetchData();
-    } catch (err: any) {
-      toast.error(err.message || "Error deleting product");
-    }
-  };
-
-  const handleAdjustmentSubmit = async () => {
-    if (!adjustmentForm.productId) {
-      toast.error("Please select a product for adjustment");
-      return;
-    }
-    try {
-      await createStockAdjustmentApi(adjustmentForm);
-      toast.success("Stock adjustment confirmed!");
-      setIsAdjustmentOpen(false);
-      fetchData();
-    } catch (err: any) {
-      toast.error(err.message || "Error performing adjustment");
-    }
-  };
-
-  const handleTransferSubmit = async () => {
-    if (!transferForm.productId) {
-      toast.error("Please select a product to transfer");
-      return;
-    }
-    try {
-      await createStockTransferApi(transferForm);
-      toast.success("Stock Transfer dispatched");
-      setIsTransferOpen(false);
-      fetchData();
-    } catch (err: any) {
-      toast.error(err.message || "Error initiating transfer");
-    }
-  };
-
-  const handleReceiveTransfer = async (transferId: string) => {
-    try {
-      await receiveStockTransferApi(transferId);
-      toast.success("Stock Transfer received");
-      fetchData();
-    } catch (err: any) {
-      toast.error(err.message || "Error receiving transfer");
-    }
-  };
-
-  const handleRecalculate = async () => {
-    try {
-      const res = await recalculateInventoryApi();
-      toast.success(`Recalculated ${res.processed} items!`);
-      fetchData();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to recalculate");
-    }
-  };
-
-  const handleCsvImport = async () => {
-    if (!importCsvText.trim()) {
-      toast.error("Paste CSV text to import");
-      return;
-    }
-    try {
-      const lines = importCsvText.trim().split("\n");
-      const items: any[] = [];
-      lines.forEach((line, idx) => {
-        if (idx === 0 && line.toLowerCase().includes("sku")) return;
-        const parts = line.split(",").map((p) => p.trim());
-        if (parts.length >= 3) {
-          items.push({
-            sku: parts[0],
-            barcode: parts[0],
-            itemName: parts[1],
-            category: parts[2] || "Gold Jewellery",
-            openingQuantity: Number(parts[3] || 1),
-            openingGrossWeight: Number(parts[4] || 0),
-            openingNetWeight: Number(parts[5] || 0),
-            ratePerGram: Number(parts[6] || 7200),
-          });
-        }
-      });
-      const res = await importOpeningStockApi(items);
-      toast.success(res.message || "Imported successfully");
-      setIsImportOpen(false);
-      setImportCsvText("");
-      fetchData();
-    } catch (err: any) {
-      toast.error(err.message || "CSV import error");
-    }
-  };
-
-  const handleOpenProductDetail = async (item: any) => {
-    setSelectedLot(item);
-    setIsDetailOpen(true);
-    try {
-      const res = await getProductStockLedgerApi(item._id);
-      setProductDetail(res);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   return (
-    <div className="mx-auto max-w-[1600px] space-y-4">
+    <div className="mx-auto max-w-[1600px] space-y-6">
+      {/* Page Header */}
       <PageHeader
-        title="Inventory Stock & Barcode Tags"
+        title="Jewellery Inventory Master & Stock Management"
+        description="Full MMI-style Items Master configuration, OPEN.STOCK Opening Stock Voucher with exact Gold Fine formulas."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" onClick={handleRecalculate} className="h-9 text-xs border-border bg-background shadow-2xs hover:bg-muted">
-              <RefreshCw className="size-3.5 mr-1 text-muted-foreground" />
-              Recalculate
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              onClick={() => setIsItemMasterOpen(true)}
+              variant="outline"
+              className="gap-1.5 font-bold border-amber-300 text-amber-900 bg-amber-50 dark:bg-amber-950 dark:text-amber-300 text-xs"
+            >
+              <Plus className="size-3.5" /> + Items Master Setup
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setIsImportOpen(true)} className="h-9 text-xs border-border bg-background shadow-2xs hover:bg-muted">
-              <Upload className="size-3.5 mr-1 text-muted-foreground" />
-              Import CSV
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setIsAdjustmentOpen(true)} className="h-9 text-xs border-border bg-background shadow-2xs hover:bg-muted">
-              <SlidersHorizontal className="size-3.5 mr-1 text-muted-foreground" />
-              Adjust
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setIsTransferOpen(true)} className="h-9 text-xs border-border bg-background shadow-2xs hover:bg-muted">
-              <ArrowLeftRight className="size-3.5 mr-1 text-muted-foreground" />
-              Transfer
-            </Button>
-            <Button size="sm" onClick={() => setIsAddProductOpen(true)} className="h-9 text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs">
-              <Plus className="size-3.5 mr-1" />
-              New Product
+            <Button
+              size="sm"
+              onClick={() => setIsOpenStockModalOpen(true)}
+              className="gap-1.5 font-bold bg-amber-600 hover:bg-amber-700 text-white text-xs shadow-sm"
+            >
+              <Layers className="size-3.5" /> OPEN.STOCK (Opening Stock)
             </Button>
           </div>
         }
       />
 
-      {/* KPI Cards Bar */}
-      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
-        <StatCard label="Total Products" value={String(totalProducts)} icon={Boxes} tone="gold" />
-        <StatCard label="Stock Quantity" value={`${totalPieces} Pcs`} icon={Gem} tone="gold" />
-        <StatCard label="Gross Weight" value={grams(totalGrossWeight)} icon={Scale} tone="gold" />
-        <StatCard label="Net Weight" value={grams(totalNetWeight)} icon={Scale} tone="gold" />
-        <StatCard label="Stock Valuation" value={inr(totalValuation)} icon={DollarSign} tone="gold" />
-        <StatCard label="Low Stock Alerts" value={String(lowStockList.length)} icon={AlertTriangle} tone="silver" />
+      {/* KPI Cards */}
+      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Total Inventory Value"
+          value={inr(totalValuation)}
+          sub="stock valuation at market rates"
+          tone="gold"
+          icon={Boxes}
+        />
+        <StatCard
+          label="Calculated Gold Fine Weight"
+          value={grams(totalGoldFineSum)}
+          sub="net.wt × (tunch + wstg)"
+          tone="gold"
+          icon={Scale}
+        />
+        <StatCard
+          label="Total Stock Gross Wt"
+          value={grams(totalGrossWeight)}
+          sub={`net wt: ${grams(totalNetWeight)}`}
+          tone="silver"
+          icon={Gem}
+        />
+        <StatCard
+          label="Total Stock Pieces"
+          value={String(totalPieces)}
+          sub={`across ${totalProducts} inventory lots`}
+          tone="gold"
+          icon={Barcode}
+        />
       </div>
 
-      {/* Main Software Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="bg-muted/60 p-1 border border-border/80 rounded-lg flex flex-wrap gap-1">
-          <TabsTrigger value="current_stock" className="text-xs font-semibold px-3 py-1.5 data-[state=active]:bg-amber-500 data-[state=active]:text-slate-950 data-[state=active]:shadow-2xs">
-            <Boxes className="size-3.5 mr-1" /> Current Stock
-          </TabsTrigger>
-          <TabsTrigger value="stock_ledger" className="text-xs font-semibold px-3 py-1.5 data-[state=active]:bg-amber-500 data-[state=active]:text-slate-950 data-[state=active]:shadow-2xs">
-            <History className="size-3.5 mr-1" /> Movement Ledger
-          </TabsTrigger>
-          <TabsTrigger value="valuation" className="text-xs font-semibold px-3 py-1.5 data-[state=active]:bg-amber-500 data-[state=active]:text-slate-950 data-[state=active]:shadow-2xs">
-            <DollarSign className="size-3.5 mr-1" /> Stock Valuation
-          </TabsTrigger>
-          <TabsTrigger value="transfers" className="text-xs font-semibold px-3 py-1.5 data-[state=active]:bg-amber-500 data-[state=active]:text-slate-950 data-[state=active]:shadow-2xs">
-            <ArrowLeftRight className="size-3.5 mr-1" /> Transfers
-          </TabsTrigger>
-          <TabsTrigger value="low_dead_stock" className="text-xs font-semibold px-3 py-1.5 data-[state=active]:bg-amber-500 data-[state=active]:text-slate-950 data-[state=active]:shadow-2xs">
-            <AlertTriangle className="size-3.5 mr-1" /> Low & Dead Stock
-          </TabsTrigger>
-          <TabsTrigger value="locations" className="text-xs font-semibold px-3 py-1.5 data-[state=active]:bg-amber-500 data-[state=active]:text-slate-950 data-[state=active]:shadow-2xs">
-            <Building2 className="size-3.5 mr-1" /> Locations
-          </TabsTrigger>
-          <TabsTrigger value="audit_log" className="text-xs font-semibold px-3 py-1.5 data-[state=active]:bg-amber-500 data-[state=active]:text-slate-950 data-[state=active]:shadow-2xs">
-            <FileText className="size-3.5 mr-1" /> Audit Log
-          </TabsTrigger>
-        </TabsList>
+      {/* Main Tabs */}
+      <Tabs defaultValue="current_stock" value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-card border border-border/70 p-2.5 rounded-xl">
+          <TabsList className="bg-muted/60 p-1 border border-border/60">
+            <TabsTrigger value="current_stock" className="text-xs font-semibold">
+              Current Stock ({lotList.length})
+            </TabsTrigger>
+            <TabsTrigger value="ledger" className="text-xs font-semibold">
+              Stock Ledger Logs ({ledgerMovements.length})
+            </TabsTrigger>
+            <TabsTrigger value="transfers" className="text-xs font-semibold">
+              Vault Transfers ({transfers.length})
+            </TabsTrigger>
+          </TabsList>
 
-        {/* TAB 1: CURRENT STOCK TABLE */}
-        <TabsContent value="current_stock" className="mt-4">
-          <Panel title="Current Inventory Items">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="relative w-full sm:w-80">
-                <Search className="size-4 absolute left-3 top-2.5 text-muted-foreground" />
-                <Input
-                  placeholder="Scan barcode, SKU, or name..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 h-9 text-xs bg-background border-border/80 shadow-2xs focus-visible:ring-amber-500"
-                />
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              onClick={() => setIsOpenStockModalOpen(true)}
+              className="gap-1 font-bold bg-amber-600 hover:bg-amber-700 text-white text-xs"
+            >
+              <Plus className="size-3.5" /> OPEN.STOCK Entry
+            </Button>
+          </div>
+        </div>
+
+        {/* TAB 1: CURRENT STOCK */}
+        <TabsContent value="current_stock" className="mt-3">
+          <Panel
+            title="Jewellery Inventory Lots & Master Stock"
+            subtitle="View, edit, and audit inventory lots with Tunch %, Wastage %, and Gold Fine Weight."
+          >
+            {/* Search & Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="relative w-full sm:w-80">
+                  <Search className="size-4 absolute left-3 top-2.5 text-muted-foreground" />
+                  <Input
+                    placeholder="Search lot, SKU, item name, barcode..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-9 h-9 text-xs bg-background border-border/80 focus-visible:ring-amber-500"
+                  />
+                </div>
+                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                  <SelectTrigger className="h-9 text-xs bg-background w-44">
+                    <SelectValue placeholder="Category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All Categories</SelectItem>
+                    <SelectItem value="Gold Jewellery">Gold Jewellery</SelectItem>
+                    <SelectItem value="Silver Jewellery">Silver Jewellery</SelectItem>
+                    <SelectItem value="Diamond Jewellery">Diamond Jewellery</SelectItem>
+                    <SelectItem value="Bullion">Bullion</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="h-9 rounded-md border border-border/80 bg-background px-3 py-1 text-xs text-foreground font-medium shadow-2xs focus:outline-none focus:ring-1 focus:ring-amber-500"
-                >
-                  <option value="ALL">All Categories</option>
-                  <option value="Gold Jewellery">Gold Jewellery</option>
-                  <option value="Silver Ornaments">Silver Ornaments</option>
-                  <option value="Diamond Studded">Diamond Studded</option>
-                  <option value="Imitation Jewellery">Imitation Jewellery</option>
-                  <option value="Bullion Bar">Bullion Bar</option>
-                </select>
-
-                <select
-                  value={locationFilter}
-                  onChange={(e) => setLocationFilter(e.target.value)}
-                  className="h-9 rounded-md border border-border/80 bg-background px-3 py-1 text-xs text-foreground font-medium shadow-2xs focus:outline-none focus:ring-1 focus:ring-amber-500"
-                >
-                  <option value="ALL">All Locations</option>
-                  {locations.map((loc) => (
-                    <option key={loc.locationId} value={loc.locationId}>
-                      {loc.name}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="h-9 rounded-md border border-border/80 bg-background px-3 py-1 text-xs text-foreground font-medium shadow-2xs focus:outline-none focus:ring-1 focus:ring-amber-500"
-                >
-                  <option value="ALL">All Stock Status</option>
-                  <option value="In Stock">In Stock</option>
-                  <option value="Low Stock">Low Stock</option>
-                  <option value="Out of Stock">Out of Stock</option>
-                </select>
+              <div className="text-xs text-muted-foreground font-medium">
+                Showing <strong className="text-foreground">{filteredLots.length}</strong> of {lotList.length} items
               </div>
             </div>
 
-            {loading ? (
-              <div className="flex justify-center p-8">
-                <Loader2 className="size-6 animate-spin text-amber-500" />
-              </div>
-            ) : filteredLots.length === 0 ? (
-              <div className="text-center py-10 text-muted-foreground text-xs font-medium">
-                No inventory items found matching filters.
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-md border border-border/60">
-                <Table className="text-xs">
-                  <TableHeader className="bg-muted/50">
-                    <TableRow className="border-border/60">
-                      <TableHead className="font-semibold text-muted-foreground">SKU / Barcode</TableHead>
-                      <TableHead className="font-semibold text-muted-foreground">Product Name</TableHead>
-                      <TableHead className="font-semibold text-muted-foreground">Category / Metal</TableHead>
-                      <TableHead className="font-semibold text-muted-foreground text-right">Quantity</TableHead>
-                      <TableHead className="font-semibold text-muted-foreground text-right">Gross Wt</TableHead>
-                      <TableHead className="font-semibold text-muted-foreground text-right">Net Wt</TableHead>
-                      <TableHead className="font-semibold text-muted-foreground text-right">Stock Value</TableHead>
-                      <TableHead className="font-semibold text-muted-foreground">Location</TableHead>
-                      <TableHead className="font-semibold text-muted-foreground">Status</TableHead>
-                      <TableHead className="font-semibold text-muted-foreground text-right">Actions</TableHead>
+            <div className="overflow-x-auto rounded-xl border border-border/80 shadow-xs">
+              <Table className="w-full text-xs min-w-[1350px]">
+                <TableHeader className="bg-amber-500/10 dark:bg-amber-950/30">
+                  <TableRow className="border-b border-border/80">
+                    <TableHead className="w-12 text-center font-bold">S.No</TableHead>
+                    <TableHead className="font-bold">Item Name & Lot</TableHead>
+                    <TableHead className="font-bold">Category</TableHead>
+                    <TableHead className="font-bold">Stamp</TableHead>
+                    <TableHead className="text-right font-bold">Pc</TableHead>
+                    <TableHead className="text-right font-bold">Gross Wt (g)</TableHead>
+                    <TableHead className="text-right font-bold">Less Wt (g)</TableHead>
+                    <TableHead className="text-right font-bold">Net Wt (g)</TableHead>
+                    <TableHead className="text-right font-bold">Tunch + Wstg</TableHead>
+                    <TableHead className="text-right font-extrabold text-amber-800 dark:text-amber-300">Gold Fine (g)</TableHead>
+                    <TableHead className="text-right font-bold">Rate / Gm (₹)</TableHead>
+                    <TableHead className="text-right font-bold">Labour</TableHead>
+                    <TableHead className="text-right font-extrabold">Stock Value (₹)</TableHead>
+                    <TableHead className="font-bold">Vault Location</TableHead>
+                    <TableHead className="text-right font-bold">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredLots.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={15} className="text-center py-10 text-muted-foreground">
+                        No stock items found. Click <strong>"OPEN.STOCK"</strong> to record opening stock.
+                      </TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredLots.map((item) => {
-                      const netW = Number(item.currentNetWeight || item.weight) || 0;
-                      const val = Number(item.currentStockValue) || (item.ratePerGram ? item.ratePerGram * netW : 0);
-                      const isLow = (item.pieces || 0) <= (item.reorderLevel || 5);
-                      const isOut = (item.pieces || 0) <= 0;
+                  ) : (
+                    filteredLots.map((item, idx) => {
+                      const stamp = item.stamp || item.purity || "22K";
+                      const gr = Number(item.grossWeight) || 0;
+                      const less = Number(item.lessWeight) || 0;
+                      const net = item.weight !== undefined ? Number(item.weight) : Math.max(0, gr - less);
+                      const tunch = Number(item.tunch) || 91.6;
+                      const wstg = Number(item.wstg) || 0;
+                      const fineGold = item.goldFineWeight || (net * (tunch + wstg)) / 100;
+                      const rate = Number(item.ratePerGram) || 0;
+                      const lbr = Number(item.labourRate) || 0;
+                      const lbrOn = item.labourOn || "Wt";
+                      const lbrAmt = lbrOn === "Pc" ? (Number(item.pieces) || 1) * lbr : net * lbr;
+                      const val = item.currentStockValue || Math.round(net * rate + lbrAmt + (Number(item.otherCharges) || 0));
 
                       return (
-                        <TableRow key={item._id} className="border-border/60 hover:bg-muted/30 transition-colors">
-                          <TableCell className="font-mono font-semibold text-amber-600 dark:text-amber-400">{item.sku || item.lot}</TableCell>
-                          <TableCell className="font-semibold text-foreground">{item.itemName}</TableCell>
-                          <TableCell className="text-muted-foreground font-medium">
-                            {item.category} • {item.metal || "Gold"} {item.purity ? `(${item.purity})` : ""}
-                          </TableCell>
-                          <TableCell className="text-right font-bold text-foreground">{item.pieces || 0}</TableCell>
-                          <TableCell className="text-right font-mono text-foreground/80">{grams(item.currentGrossWeight || item.grossWeight)}</TableCell>
-                          <TableCell className="text-right font-mono font-semibold text-amber-700 dark:text-amber-300">{grams(netW)}</TableCell>
-                          <TableCell className="text-right font-semibold text-emerald-600 dark:text-emerald-400">{inr(val)}</TableCell>
-                          <TableCell className="text-muted-foreground font-medium">{item.warehouse || "HQ Vault"}</TableCell>
+                        <TableRow key={item._id || item.lot} className="hover:bg-muted/40 transition-colors border-b border-border/40">
+                          <TableCell className="text-center font-bold text-xs text-muted-foreground">{idx + 1}</TableCell>
                           <TableCell>
-                            <Badge className={isOut ? "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950 dark:text-rose-300" : isLow ? "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950 dark:text-amber-300" : "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300"}>
-                              {isOut ? "Out of Stock" : isLow ? "Low Stock" : "In Stock"}
+                            <div className="flex flex-col">
+                              <span className="font-extrabold text-foreground text-xs">{item.itemName}</span>
+                              <span className="text-[11px] text-muted-foreground">Lot: {item.lot}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 font-semibold text-[10px]">
+                              {item.category || "Gold Jewellery"}
                             </Badge>
                           </TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="bg-amber-50 text-amber-900 border-amber-300 font-bold text-[10px]">
+                              {stamp}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="num text-right font-bold text-xs">{item.pieces || 1}</TableCell>
+                          <TableCell className="num text-right font-semibold text-xs">{grams(gr)}</TableCell>
+                          <TableCell className="num text-right font-semibold text-xs text-slate-700 dark:text-slate-300">{grams(less)}</TableCell>
+                          <TableCell className="num text-right font-bold text-xs text-amber-950 dark:text-amber-100">{grams(net)}</TableCell>
+                          <TableCell className="num text-right text-xs">
+                            {tunch}% {wstg > 0 ? `+ ${wstg}%` : ""}
+                          </TableCell>
+                          <TableCell className="num text-right font-extrabold text-amber-800 dark:text-amber-300 text-xs">
+                            {grams(fineGold)}
+                          </TableCell>
+                          <TableCell className="num text-right font-semibold text-xs">
+                            {rate ? inr(rate) : "—"}
+                          </TableCell>
+                          <TableCell className="num text-right text-xs">
+                            {lbr ? `₹${lbr}/${lbrOn === "Pc" ? "pc" : "g"}` : "—"}
+                          </TableCell>
+                          <TableCell className="num text-right font-extrabold text-foreground text-xs">
+                            {inr(val)}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground font-medium">
+                            {item.warehouse || "HQ Vault (Rajkot)"}
+                          </TableCell>
                           <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <Button size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-amber-600" onClick={() => handleOpenProductDetail(item)} title="View Detail">
-                                <Eye className="size-3.5" />
+                            <div className="flex justify-end gap-1">
+                              <Button size="sm" variant="ghost" className="h-7 text-xs font-bold" onClick={() => handleOpenProductDetail(item)}>
+                                <Eye className="size-3.5 mr-1" /> View
                               </Button>
-                              <Button size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-amber-600" onClick={() => { setSelectedLot(item); setIsTagModalOpen(true); }} title="Print Barcode Tag">
-                                <Barcode className="size-3.5" />
+                              <Button size="sm" variant="ghost" className="h-7 text-xs font-bold text-amber-700 hover:text-amber-800 hover:bg-amber-50 dark:hover:bg-slate-800" onClick={() => handleOpenEditProduct(item)}>
+                                <Pencil className="size-3.5 mr-1" /> Edit
                               </Button>
-                              <Button size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-sky-600" onClick={() => { setSelectedLot({ ...item }); setIsEditProductOpen(true); }} title="Edit Product">
-                                <Pencil className="size-3.5" />
-                              </Button>
-                              <Button size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-rose-600" onClick={() => handleDeleteProduct(item._id, item.lot)} title="Delete Product">
+                              <Button size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteProduct(item._id, item.lot)}>
                                 <Trash2 className="size-3.5" />
                               </Button>
                             </div>
                           </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </Panel>
-        </TabsContent>
-
-        {/* TAB 2: CENTRALIZED MOVEMENT LEDGER */}
-        <TabsContent value="stock_ledger" className="mt-4">
-          <Panel title="Stock Movement Accounting Ledger">
-            <div className="overflow-x-auto rounded-md border border-border/60">
-              <Table className="text-xs">
-                <TableHeader className="bg-muted/50">
-                  <TableRow className="border-border/60">
-                    <TableHead className="font-semibold text-muted-foreground">Date</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Type</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Reference</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Product / SKU</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Location</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">In Qty</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">Out Qty</TableHead>
-                    <TableHead className="font-bold text-amber-600 dark:text-amber-400 text-right">Closing Qty</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">Net Wt In</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">Net Wt Out</TableHead>
-                    <TableHead className="font-bold text-amber-600 dark:text-amber-400 text-right">Closing Net Wt</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">Value</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {ledgerMovements.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={12} className="text-center py-8 text-muted-foreground font-medium">No stock movements recorded yet.</TableCell>
-                    </TableRow>
-                  ) : (
-                    ledgerMovements.map((mov) => {
-                      const isIn = ["OPENING", "PURCHASE", "STOCK_IN", "SALE_RETURN", "ADJUSTMENT_IN", "TRANSFER_IN", "FOUND"].includes(mov.movementType);
-                      return (
-                        <TableRow key={mov._id || mov.movementId} className="border-border/60 hover:bg-muted/30">
-                          <TableCell className="text-muted-foreground whitespace-nowrap">{new Date(mov.date || mov.createdAt).toLocaleDateString("en-IN")}</TableCell>
-                          <TableCell>
-                            <Badge className={isIn ? "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300" : "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950 dark:text-rose-300"}>
-                              {mov.movementType}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="font-mono text-foreground font-medium">{mov.referenceId || "Direct"}</TableCell>
-                          <TableCell className="font-semibold text-foreground">{mov.productName || mov.sku}</TableCell>
-                          <TableCell className="text-muted-foreground font-medium">{mov.locationName || "HQ Vault"}</TableCell>
-                          <TableCell className="text-right font-semibold text-emerald-600 dark:text-emerald-400">{mov.quantityIn || 0}</TableCell>
-                          <TableCell className="text-right font-semibold text-rose-600 dark:text-rose-400">{mov.quantityOut || 0}</TableCell>
-                          <TableCell className="text-right font-bold text-amber-600 dark:text-amber-400 bg-amber-50/50 dark:bg-amber-950/20">{mov.closingQty ?? mov.quantityIn}</TableCell>
-                          <TableCell className="text-right font-mono text-emerald-600 dark:text-emerald-400">{mov.netWeightIn ? grams(mov.netWeightIn) : "-"}</TableCell>
-                          <TableCell className="text-right font-mono text-rose-600 dark:text-rose-400">{mov.netWeightOut ? grams(mov.netWeightOut) : "-"}</TableCell>
-                          <TableCell className="text-right font-bold text-amber-600 dark:text-amber-400 bg-amber-50/50 dark:bg-amber-950/20">{grams(mov.closingNetWt ?? mov.netWeightIn)}</TableCell>
-                          <TableCell className="text-right font-semibold text-foreground">{inr(mov.totalValue || 0)}</TableCell>
                         </TableRow>
                       );
                     })
@@ -651,495 +985,789 @@ export function InventoryPage() {
           </Panel>
         </TabsContent>
 
-        {/* TAB 3: VALUATION REPORT */}
-        <TabsContent value="valuation" className="mt-4">
-          <Panel title="Stock Valuation (Weighted Average Cost Method)">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-4">
-              <div className="bg-background p-3.5 rounded-lg border border-border/80 shadow-2xs">
-                <div className="text-xs font-semibold text-muted-foreground">Total Stock Valuation</div>
-                <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{inr(totalValuation)}</div>
-              </div>
-              <div className="bg-background p-3.5 rounded-lg border border-border/80 shadow-2xs">
-                <div className="text-xs font-semibold text-muted-foreground">Total Stock Quantity</div>
-                <div className="text-xl font-bold text-amber-600 dark:text-amber-400 mt-1">{totalPieces} Pcs</div>
-              </div>
-              <div className="bg-background p-3.5 rounded-lg border border-border/80 shadow-2xs">
-                <div className="text-xs font-semibold text-muted-foreground">Total Net Weight</div>
-                <div className="text-xl font-bold text-sky-600 dark:text-sky-400 mt-1">{grams(totalNetWeight)}</div>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto rounded-md border border-border/60">
-              <Table className="text-xs">
-                <TableHeader className="bg-muted/50">
-                  <TableRow className="border-border/60">
-                    <TableHead className="font-semibold text-muted-foreground">SKU / Lot</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Product Name</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Category</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">Quantity</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">Net Weight</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">Avg Rate / Gram</TableHead>
-                    <TableHead className="font-bold text-emerald-600 dark:text-emerald-400 text-right">Total Valuation</TableHead>
+        {/* TAB 2: STOCK LEDGER LOGS */}
+        <TabsContent value="ledger" className="mt-3">
+          <Panel title="Stock Movements Ledger" subtitle="Audit trail of all stock inward, outward, and adjustments.">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Ref ID</TableHead>
+                  <TableHead className="text-right">Qty</TableHead>
+                  <TableHead className="text-right">Net Wt</TableHead>
+                  <TableHead className="text-right">Value (₹)</TableHead>
+                  <TableHead>Remarks</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {ledgerMovements.map((m, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-semibold text-xs">{m.createdAt ? new Date(m.createdAt).toLocaleDateString("en-IN") : "2026-08-22"}</TableCell>
+                    <TableCell>
+                      <Badge className={m.movementType === "PURCHASE" || m.movementType === "INWARD" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}>
+                        {m.movementType}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{m.referenceId}</TableCell>
+                    <TableCell className="num text-right font-bold text-xs">{m.quantity}</TableCell>
+                    <TableCell className="num text-right text-xs">{grams(m.netWeight)}</TableCell>
+                    <TableCell className="num text-right font-bold text-xs">{inr(m.totalValue)}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{m.remarks}</TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {lotList.map((item) => {
-                    const netW = Number(item.currentNetWeight || item.weight) || 0;
-                    const rate = Number(item.ratePerGram) || (item.currentStockValue && netW ? item.currentStockValue / netW : 0);
-                    const val = Number(item.currentStockValue) || rate * netW;
-                    return (
-                      <TableRow key={item._id} className="border-border/60 hover:bg-muted/30">
-                        <TableCell className="font-mono font-semibold text-amber-600 dark:text-amber-400">{item.sku || item.lot}</TableCell>
-                        <TableCell className="font-semibold text-foreground">{item.itemName}</TableCell>
-                        <TableCell className="text-muted-foreground font-medium">{item.category}</TableCell>
-                        <TableCell className="text-right font-medium">{item.pieces || 0}</TableCell>
-                        <TableCell className="text-right font-mono">{grams(netW)}</TableCell>
-                        <TableCell className="text-right font-mono">{inr(rate)} /g</TableCell>
-                        <TableCell className="text-right font-bold text-emerald-600 dark:text-emerald-400">{inr(val)}</TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+                ))}
+              </TableBody>
+            </Table>
           </Panel>
         </TabsContent>
 
-        {/* TAB 4: TRANSFERS */}
-        <TabsContent value="transfers" className="mt-4">
-          <Panel title="Multi-Location Stock Transfer History">
-            <div className="overflow-x-auto rounded-md border border-border/60">
-              <Table className="text-xs">
-                <TableHeader className="bg-muted/50">
-                  <TableRow className="border-border/60">
-                    <TableHead className="font-semibold text-muted-foreground">Transfer #</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Date</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">From Location</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">To Location</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">Total Qty</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">Total Net Wt</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Status</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground text-right">Actions</TableHead>
+        {/* TAB 3: TRANSFERS */}
+        <TabsContent value="transfers" className="mt-3">
+          <Panel title="Vault Transfers" subtitle="Track stock movements across HQ Vaults and Showrooms.">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Transfer ID</TableHead>
+                  <TableHead>From Location</TableHead>
+                  <TableHead>To Location</TableHead>
+                  <TableHead className="text-right">Net Wt</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {transfers.map((t, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-bold text-xs">{t.transferId || `TRF-${i + 1}`}</TableCell>
+                    <TableCell className="text-xs">{t.fromLocationName || "HQ Vault"}</TableCell>
+                    <TableCell className="text-xs">{t.toLocationName || "Showroom"}</TableCell>
+                    <TableCell className="num text-right text-xs font-bold">{grams(t.netWeight)}</TableCell>
+                    <TableCell><Badge>{t.status || "Completed"}</Badge></TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {transfers.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={8} className="text-center py-8 text-muted-foreground font-medium">No stock transfers recorded.</TableCell>
-                    </TableRow>
-                  ) : (
-                    transfers.map((trf) => (
-                      <TableRow key={trf._id} className="border-border/60 hover:bg-muted/30">
-                        <TableCell className="font-mono font-semibold text-amber-600 dark:text-amber-400">{trf.transferNumber}</TableCell>
-                        <TableCell className="text-muted-foreground">{new Date(trf.date || trf.createdAt).toLocaleDateString("en-IN")}</TableCell>
-                        <TableCell className="font-medium text-foreground">{trf.fromLocationName}</TableCell>
-                        <TableCell className="font-medium text-foreground">{trf.toLocationName}</TableCell>
-                        <TableCell className="text-right font-bold">{trf.totalQuantity}</TableCell>
-                        <TableCell className="text-right font-mono">{grams(trf.totalNetWeight)}</TableCell>
-                        <TableCell>
-                          <Badge className={trf.status === "RECEIVED" ? "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300" : "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950 dark:text-amber-300 animate-pulse"}>
-                            {trf.status}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {trf.status === "SENT" && (
-                            <Button size="sm" className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold" onClick={() => handleReceiveTransfer(trf._id)}>
-                              Receive Stock
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </Panel>
-        </TabsContent>
-
-        {/* TAB 5: LOW & DEAD STOCK */}
-        <TabsContent value="low_dead_stock" className="mt-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Panel title="Low Stock Alerts">
-              <div className="space-y-2">
-                {lowStockList.length === 0 ? (
-                  <div className="text-muted-foreground text-xs py-6 text-center font-medium">No low stock items. Everything is healthy!</div>
-                ) : (
-                  lowStockList.map((item) => (
-                    <div key={item._id} className="flex items-center justify-between bg-background p-3 rounded-lg border border-border/80 shadow-2xs text-xs">
-                      <div>
-                        <div className="font-semibold text-foreground">{item.itemName}</div>
-                        <div className="text-muted-foreground font-mono text-[11px]">{item.sku} • Reorder: {item.reorderLevel}</div>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-rose-600 dark:text-rose-400 font-bold">{item.pieces || 0} Pcs left</span>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </Panel>
-
-            <Panel title="Dead Stock (> 90 Days No Sales)">
-              <div className="space-y-2">
-                {deadStockList.length === 0 ? (
-                  <div className="text-muted-foreground text-xs py-6 text-center font-medium">No dead stock detected. Fast moving inventory!</div>
-                ) : (
-                  deadStockList.map((item) => (
-                    <div key={item._id} className="flex items-center justify-between bg-background p-3 rounded-lg border border-border/80 shadow-2xs text-xs">
-                      <div>
-                        <div className="font-semibold text-foreground">{item.itemName}</div>
-                        <div className="text-muted-foreground font-mono text-[11px]">{item.sku} • {item.pieces} Pcs in vault</div>
-                      </div>
-                      <div className="text-right">
-                        <Badge className="bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950 dark:text-rose-300">{item.daysUnsold || 90}+ days idle</Badge>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </Panel>
-          </div>
-        </TabsContent>
-
-        {/* TAB 6: LOCATIONS MASTER */}
-        <TabsContent value="locations" className="mt-4">
-          <Panel title="Store & Vault Locations Master">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {locations.map((loc) => (
-                <div key={loc.locationId} className="bg-background p-4 rounded-lg border border-border/80 shadow-2xs text-xs space-y-1.5">
-                  <div className="font-bold text-amber-600 dark:text-amber-400 flex items-center justify-between">
-                    <span>{loc.name}</span>
-                    {loc.isDefault && <Badge className="bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950 dark:text-amber-300 text-[10px]">Default</Badge>}
-                  </div>
-                  <div className="text-foreground font-medium">Type: {loc.type}</div>
-                  <div className="text-muted-foreground">City: {loc.city || "Jaipur"}</div>
-                  <div className="text-muted-foreground">Contact: {loc.contactPerson || "Manager"}</div>
-                </div>
-              ))}
-            </div>
-          </Panel>
-        </TabsContent>
-
-        {/* TAB 7: AUDIT LOG */}
-        <TabsContent value="audit_log" className="mt-4">
-          <Panel title="Inventory Action Audit Trail">
-            <div className="overflow-x-auto rounded-md border border-border/60">
-              <Table className="text-xs">
-                <TableHeader className="bg-muted/50">
-                  <TableRow className="border-border/60">
-                    <TableHead className="font-semibold text-muted-foreground">Date</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">User</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Action</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Product / SKU</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Previous State</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">New State</TableHead>
-                    <TableHead className="font-semibold text-muted-foreground">Reference</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {auditLogs.map((log) => (
-                    <TableRow key={log._id} className="border-border/60 hover:bg-muted/30">
-                      <TableCell className="text-muted-foreground whitespace-nowrap">{new Date(log.date || log.createdAt).toLocaleString("en-IN")}</TableCell>
-                      <TableCell className="font-semibold text-foreground">{log.user || "Admin"}</TableCell>
-                      <TableCell><Badge className="bg-muted text-foreground border-border">{log.action}</Badge></TableCell>
-                      <TableCell className="font-mono text-amber-600 dark:text-amber-400 font-semibold">{log.productName || log.sku}</TableCell>
-                      <TableCell className="text-muted-foreground">{log.previousValue}</TableCell>
-                      <TableCell className="text-foreground font-medium">{log.newValue}</TableCell>
-                      <TableCell className="text-muted-foreground">{log.reference}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                ))}
+              </TableBody>
+            </Table>
           </Panel>
         </TabsContent>
       </Tabs>
 
-      {/* DIALOG 1: ADD PRODUCT / OPENING STOCK */}
-      <Dialog open={isAddProductOpen} onOpenChange={setIsAddProductOpen}>
-        <DialogContent className="bg-background border-border text-foreground max-w-xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-amber-600 dark:text-amber-400 text-base font-bold flex items-center gap-2">
-              <Plus className="size-4" /> Add Inventory Product Master & Opening Stock
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <Label>Product Name *</Label>
-              <Input value={newProduct.itemName} onChange={(e) => setNewProduct({ ...newProduct, itemName: e.target.value })} placeholder="e.g. Royal Gold Necklace 22K" className="bg-background border-border mt-1 h-9" />
-            </div>
-            <div>
-              <Label>SKU / Lot Code (Auto if empty)</Label>
-              <Input value={newProduct.sku} onChange={(e) => setNewProduct({ ...newProduct, sku: e.target.value })} placeholder="e.g. NECK-001" className="bg-background border-border mt-1 h-9 font-mono" />
-            </div>
-            <div>
-              <Label>Category</Label>
-              <select value={newProduct.category} onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })} className="w-full rounded-md border border-border bg-background px-3 py-1.5 mt-1 h-9 text-xs">
-                <option>Gold Jewellery</option>
-                <option>Silver Ornaments</option>
-                <option>Diamond Studded</option>
-                <option>Imitation Jewellery</option>
-                <option>Bullion Bar</option>
-              </select>
-            </div>
-            <div>
-              <Label>Metal & Purity</Label>
-              <div className="flex gap-2 mt-1">
-                <Input value={newProduct.metal} onChange={(e) => setNewProduct({ ...newProduct, metal: e.target.value })} placeholder="Gold" className="bg-background border-border h-9" />
-                <Input value={newProduct.purity} onChange={(e) => setNewProduct({ ...newProduct, purity: e.target.value })} placeholder="916 (22K)" className="bg-background border-border h-9" />
-              </div>
-            </div>
-
-            <div>
-              <Label>Opening Pieces (Qty)</Label>
-              <Input type="number" value={newProduct.pieces} onChange={(e) => setNewProduct({ ...newProduct, pieces: Number(e.target.value), openingQuantity: Number(e.target.value) })} className="bg-background border-border mt-1 h-9 font-bold text-amber-600 dark:text-amber-400" />
-            </div>
-            <div>
-              <Label>Rate Per Gram (₹)</Label>
-              <Input type="number" value={newProduct.ratePerGram} onChange={(e) => setNewProduct({ ...newProduct, ratePerGram: Number(e.target.value) })} className="bg-background border-border mt-1 h-9 font-bold text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div>
-              <Label>Gross Weight (grams)</Label>
-              <Input type="number" value={newProduct.grossWeight} onChange={(e) => setNewProduct({ ...newProduct, grossWeight: Number(e.target.value), openingGrossWeight: Number(e.target.value) })} className="bg-background border-border mt-1 h-9" />
-            </div>
-            <div>
-              <Label>Net Weight (grams)</Label>
-              <Input type="number" value={newProduct.weight} onChange={(e) => setNewProduct({ ...newProduct, weight: Number(e.target.value), openingNetWeight: Number(e.target.value) })} className="bg-background border-border mt-1 h-9" />
-            </div>
-
-            {newProduct.category === "Imitation Jewellery" && (
-              <>
-                <div>
-                  <Label>Plating / Polish</Label>
-                  <Input value={newProduct.plating} onChange={(e) => setNewProduct({ ...newProduct, plating: e.target.value })} placeholder="18K Gold Plated / Matte" className="bg-background border-border mt-1 h-9" />
+      {/* ========================================================================= */}
+      {/* MODAL 1: OPEN.STOCK OPENING STOCK VOUCHER FORM */}
+      <Dialog open={isOpenStockModalOpen} onOpenChange={setIsOpenStockModalOpen}>
+        <DialogContent className="max-w-[96vw] xl:max-w-[1520px] border-amber-300 dark:border-slate-800 shadow-2xl max-h-[95vh] overflow-y-auto rounded-2xl p-4 sm:p-6 bg-white dark:bg-slate-950">
+          <div>
+            {/* Window Header */}
+            <div className="flex items-center justify-between border-b border-amber-200 dark:border-slate-800 pb-3 mb-3 pr-8">
+              <div className="flex items-center gap-2">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-amber-600 text-white font-black shadow-xs">
+                  <Layers className="size-5" />
                 </div>
                 <div>
-                  <Label>Base Metal / Material</Label>
-                  <Input value={newProduct.baseMetal} onChange={(e) => setNewProduct({ ...newProduct, baseMetal: e.target.value })} placeholder="Brass / Copper / Zinc" className="bg-background border-border mt-1 h-9" />
+                  <h3 className="text-lg font-black text-amber-950 dark:text-amber-100">
+                    OPEN.STOCK — Opening Stock Entry Voucher
+                  </h3>
+                  <p className="text-xs text-muted-foreground font-medium">Jewellery Opening Stock & Gold Fine Calculation</p>
                 </div>
-              </>
-            )}
-
-            <div>
-              <Label>Reorder Alert Level</Label>
-              <Input type="number" value={newProduct.reorderLevel} onChange={(e) => setNewProduct({ ...newProduct, reorderLevel: Number(e.target.value) })} className="bg-background border-border mt-1 h-9" />
-            </div>
-            <div>
-              <Label>Storage Location</Label>
-              <select value={newProduct.locationId} onChange={(e) => setNewProduct({ ...newProduct, locationId: e.target.value })} className="w-full rounded-md border border-border bg-background px-3 py-1.5 mt-1 h-9 text-xs">
-                {locations.map((loc) => (
-                  <option key={loc.locationId} value={loc.locationId}>
-                    {loc.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <DialogFooter className="mt-4">
-            <Button variant="outline" size="sm" onClick={() => setIsAddProductOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={handleCreateProduct} className="bg-amber-600 hover:bg-amber-700 text-white font-semibold">Save Product</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* DIALOG 2: STOCK ADJUSTMENT */}
-      <Dialog open={isAdjustmentOpen} onOpenChange={setIsAdjustmentOpen}>
-        <DialogContent className="bg-background border-border text-foreground max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-amber-600 dark:text-amber-400 flex items-center gap-2 text-base font-bold">
-              <SlidersHorizontal className="size-4" /> Physical Stock Adjustment
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 text-xs">
-            <div>
-              <Label>Select Product *</Label>
-              <select
-                value={adjustmentForm.productId}
-                onChange={(e) => setAdjustmentForm({ ...adjustmentForm, productId: e.target.value })}
-                className="w-full rounded-md border border-border bg-background px-3 py-1.5 mt-1 h-9 text-xs"
-              >
-                <option value="">-- Choose Product --</option>
-                {lotList.map((item) => (
-                  <option key={item._id} value={item._id}>
-                    {item.itemName} ({item.sku}) - System Qty: {item.pieces || 0}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label>Physical Counted Quantity *</Label>
-              <Input
-                type="number"
-                value={adjustmentForm.physicalQuantity}
-                onChange={(e) => setAdjustmentForm({ ...adjustmentForm, physicalQuantity: Number(e.target.value) })}
-                className="bg-background border-border mt-1 h-9 font-bold text-amber-600 dark:text-amber-400"
-              />
-            </div>
-            <div>
-              <Label>Reason *</Label>
-              <select
-                value={adjustmentForm.reason}
-                onChange={(e) => setAdjustmentForm({ ...adjustmentForm, reason: e.target.value })}
-                className="w-full rounded-md border border-border bg-background px-3 py-1.5 mt-1 h-9 text-xs"
-              >
-                <option>Physical Count Correction</option>
-                <option>Damage</option>
-                <option>Missing Stock</option>
-                <option>Found Stock</option>
-                <option>Data Correction</option>
-                <option>Opening Correction</option>
-                <option>Other</option>
-              </select>
-            </div>
-            <div>
-              <Label>Remarks / Audit Note</Label>
-              <Input
-                value={adjustmentForm.remarks}
-                onChange={(e) => setAdjustmentForm({ ...adjustmentForm, remarks: e.target.value })}
-                placeholder="Audit note"
-                className="bg-background border-border mt-1 h-9"
-              />
-            </div>
-          </div>
-          <DialogFooter className="mt-4">
-            <Button variant="outline" size="sm" onClick={() => setIsAdjustmentOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={handleAdjustmentSubmit} className="bg-amber-600 hover:bg-amber-700 text-white font-semibold">Confirm Adjustment</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* DIALOG 3: STOCK TRANSFER */}
-      <Dialog open={isTransferOpen} onOpenChange={setIsTransferOpen}>
-        <DialogContent className="bg-background border-border text-foreground max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-amber-600 dark:text-amber-400 flex items-center gap-2 text-base font-bold">
-              <ArrowLeftRight className="size-4" /> Inter-Location Stock Transfer
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 text-xs">
-            <div>
-              <Label>Product *</Label>
-              <select
-                value={transferForm.productId}
-                onChange={(e) => setTransferForm({ ...transferForm, productId: e.target.value })}
-                className="w-full rounded-md border border-border bg-background px-3 py-1.5 mt-1 h-9 text-xs"
-              >
-                <option value="">-- Choose Product --</option>
-                {lotList.map((item) => (
-                  <option key={item._id} value={item._id}>
-                    {item.itemName} ({item.sku})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <Label>From Location</Label>
-                <select
-                  value={transferForm.fromLocationId}
-                  onChange={(e) => {
-                    const loc = locations.find((l) => l.locationId === e.target.value);
-                    setTransferForm({ ...transferForm, fromLocationId: e.target.value, fromLocationName: loc?.name || e.target.value });
-                  }}
-                  className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 mt-1 h-9 text-xs"
-                >
-                  {locations.map((loc) => (
-                    <option key={loc.locationId} value={loc.locationId}>
-                      {loc.name}
-                    </option>
-                  ))}
-                </select>
               </div>
-              <div>
-                <Label>To Location</Label>
-                <select
-                  value={transferForm.toLocationId}
-                  onChange={(e) => {
-                    const loc = locations.find((l) => l.locationId === e.target.value);
-                    setTransferForm({ ...transferForm, toLocationId: e.target.value, toLocationName: loc?.name || e.target.value });
-                  }}
-                  className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 mt-1 h-9 text-xs"
-                >
-                  {locations.map((loc) => (
-                    <option key={loc.locationId} value={loc.locationId}>
-                      {loc.name}
-                    </option>
-                  ))}
-                </select>
+
+              {/* Header Date & Bill No */}
+              <div className="flex items-center gap-4 text-xs bg-amber-50/70 dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-slate-800 shadow-2xs">
+                <div className="flex items-center gap-2">
+                  <Label className="font-black text-amber-950 dark:text-amber-100">Date</Label>
+                  <Input
+                    type="date"
+                    value={openStockDate}
+                    onChange={(e) => setOpenStockDate(e.target.value)}
+                    className="h-7 text-xs bg-white dark:bg-slate-950 font-semibold cursor-pointer w-36 border-amber-300"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Label className="font-black text-amber-950 dark:text-amber-100">Bill No</Label>
+                  <Input
+                    value={openStockBillNo}
+                    onChange={(e) => setOpenStockBillNo(e.target.value)}
+                    className="h-7 text-xs bg-white dark:bg-slate-950 font-black w-20 text-center border-amber-300"
+                  />
+                </div>
               </div>
             </div>
-            <div>
-              <Label>Quantity (Pcs)</Label>
+
+            {/* Narration */}
+            <div className="flex items-center gap-3 mb-3 bg-amber-50/70 dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-slate-800 text-xs">
+              <Label className="font-black text-amber-950 dark:text-amber-100 shrink-0">Narration</Label>
               <Input
-                type="number"
-                value={transferForm.quantity}
-                onChange={(e) => setTransferForm({ ...transferForm, quantity: Number(e.target.value) })}
-                className="bg-background border-border mt-1 h-9 font-bold text-amber-600 dark:text-amber-400"
+                value={openStockNarration}
+                onChange={(e) => setOpenStockNarration(e.target.value)}
+                placeholder="Opening stock voucher remarks..."
+                className="h-7 text-xs bg-white dark:bg-slate-950 border-amber-300 shadow-none"
               />
             </div>
+
+            {/* OPEN.STOCK Interactive Multi-Row Grid (Spreadsheet Grid) */}
+            <div className="rounded-xl border border-amber-300 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-hidden mb-3 shadow-xs">
+              <div className="bg-amber-100/80 dark:bg-slate-900 px-4 py-2 border-b border-amber-300 dark:border-slate-800 flex justify-between items-center">
+                <span className="text-xs font-black text-amber-950 dark:text-amber-100 uppercase tracking-wider">
+                  Opening Stock Items Grid
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleAddOpenStockRow}
+                  className="h-7 text-xs font-black gap-1.5 border-amber-400 text-amber-950 dark:text-amber-100 bg-amber-50 hover:bg-amber-100 dark:bg-slate-950 shadow-2xs"
+                >
+                  <Plus className="size-4" /> Add Row
+                </Button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <Table className="w-full border-collapse">
+                  <TableHeader className="bg-amber-100/90 dark:bg-slate-900 text-[11px] font-black border-b border-amber-300 dark:border-slate-800">
+                    <TableRow>
+                      <TableHead className="w-12 text-center font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">S.No</TableHead>
+                      <TableHead className="min-w-[150px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Item Name</TableHead>
+                      <TableHead className="w-[80px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Stamp</TableHead>
+                      <TableHead className="w-[75px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Unit</TableHead>
+                      <TableHead className="w-[60px] text-center font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Pc</TableHead>
+                      <TableHead className="w-[95px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Gr.Wt. (g)</TableHead>
+                      <TableHead className="w-[75px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Less</TableHead>
+                      <TableHead className="w-[95px] text-right font-black text-amber-950 bg-amber-200/80 dark:bg-amber-950/80 p-1 border-r border-amber-300 dark:border-slate-800">Net.Wt. (g)</TableHead>
+                      <TableHead className="w-[75px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Tunch</TableHead>
+                      <TableHead className="w-[75px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Wstg</TableHead>
+                      <TableHead className="w-[90px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Rate (₹)</TableHead>
+                      <TableHead className="w-[75px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Lbr.</TableHead>
+                      <TableHead className="w-[70px] text-center font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">On</TableHead>
+                      <TableHead className="w-[110px] text-right font-black text-amber-950 bg-amber-200/90 dark:bg-amber-950/80 p-1 border-r border-amber-300 dark:border-slate-800">
+                        Gold Fine (g)
+                      </TableHead>
+                      <TableHead className="w-[100px] text-right font-black text-amber-950 bg-amber-300/80 dark:bg-amber-900/80 p-1 border-r border-amber-300 dark:border-slate-800">Total (₹)</TableHead>
+                      <TableHead className="w-10 text-center font-black p-1">Act</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="text-xs">
+                    {openStockRows.map((row, idx) => (
+                      <TableRow key={row.id} className="hover:bg-amber-50/70 dark:hover:bg-slate-800/50 border-b border-amber-200 dark:border-slate-800">
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800 text-center font-bold text-muted-foreground">{idx + 1}</TableCell>
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
+                          <input
+                            list="mmi-item-master-list"
+                            data-grid-r={idx}
+                            data-grid-c={0}
+                            value={row.itemName}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "itemName", e.target.value)}
+                            onKeyDown={(e) => handleGridKeyDown(e, idx, 0)}
+                            className="w-full h-7 px-1.5 text-xs font-extrabold bg-transparent border-0 rounded-none focus:bg-amber-100/80 uppercase"
+                            placeholder="Select or Type Item..."
+                          />
+                          <datalist id="mmi-item-master-list">
+                            {Array.from(
+                              new Set([
+                                "BENGAL",
+                                "LADIES RING",
+                                "GOLD CHAIN",
+                                "KUNDAN HAR",
+                                "24K FINE GOLD BAR",
+                                "SILVER PAYAL",
+                                "TEMPLE JADAU RING",
+                                "BANGLES",
+                                ...lotList.map((l) => l.itemName?.toUpperCase()).filter(Boolean),
+                              ])
+                            ).map((name) => (
+                              <option key={name} value={name} />
+                            ))}
+                          </datalist>
+                        </TableCell>
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
+                          <select
+                            value={row.stamp}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "stamp", e.target.value)}
+                            data-grid-r={idx}
+                            data-grid-c={1}
+                            onKeyDown={(e) => handleGridKeyDown(e, idx, 1)}
+                            className="w-full h-7 px-1 text-xs font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80 cursor-pointer text-center"
+                          >
+                            <option value="24K">24K</option>
+                            <option value="22K">22K</option>
+                            <option value="20K">20K</option>
+                            <option value="18K">18K</option>
+                          </select>
+                        </TableCell>
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
+                          <select
+                            value={row.unit}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "unit", e.target.value)}
+                            data-grid-r={idx}
+                            data-grid-c={2}
+                            onKeyDown={(e) => handleGridKeyDown(e, idx, 2)}
+                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-amber-100/80 cursor-pointer"
+                          >
+                            <option value="Gm">Gm</option>
+                            <option value="Pc">Pc</option>
+                            <option value="Kg">Kg</option>
+                          </select>
+                        </TableCell>
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
+                          <input
+                            data-grid-r={idx}
+                            data-grid-c={3}
+                            type="number"
+                            value={row.pc}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "pc", Number(e.target.value))}
+                            onKeyDown={(e) => handleGridKeyDown(e, idx, 3)}
+                            className="w-full h-7 px-1 text-xs text-center font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
+                          />
+                        </TableCell>
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
+                          <input
+                            data-grid-r={idx}
+                            data-grid-c={4}
+                            type="number"
+                            step="0.001"
+                            placeholder="0.000"
+                            value={row.grossWeight || ""}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "grossWeight", Number(e.target.value))}
+                            onKeyDown={(e) => handleGridKeyDown(e, idx, 4)}
+                            className="w-full h-7 px-1 text-xs text-right font-extrabold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
+                          />
+                        </TableCell>
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
+                          <input
+                            data-grid-r={idx}
+                            data-grid-c={5}
+                            type="number"
+                            step="0.001"
+                            placeholder="0.000"
+                            value={row.lessWeight || ""}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "lessWeight", Number(e.target.value))}
+                            onKeyDown={(e) => handleGridKeyDown(e, idx, 5)}
+                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
+                          />
+                        </TableCell>
+                        <TableCell className="p-1 border-r border-amber-300 dark:border-slate-800 text-right font-black text-amber-950 bg-amber-100/70 dark:bg-slate-900 text-xs">
+                          {row.netWeight.toFixed(3)}
+                        </TableCell>
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
+                          <input
+                            data-grid-r={idx}
+                            data-grid-c={6}
+                            type="number"
+                            step="0.01"
+                            value={row.tunch}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "tunch", Number(e.target.value))}
+                            onKeyDown={(e) => handleGridKeyDown(e, idx, 6)}
+                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
+                          />
+                        </TableCell>
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
+                          <input
+                            data-grid-r={idx}
+                            data-grid-c={7}
+                            type="number"
+                            step="0.01"
+                            value={row.wstg}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "wstg", Number(e.target.value))}
+                            onKeyDown={(e) => handleGridKeyDown(e, idx, 7)}
+                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
+                          />
+                        </TableCell>
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
+                          <input
+                            data-grid-r={idx}
+                            data-grid-c={8}
+                            type="number"
+                            value={row.rate || ""}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "rate", Number(e.target.value))}
+                            onKeyDown={(e) => handleGridKeyDown(e, idx, 8)}
+                            className="w-full h-7 px-1 text-xs text-right font-extrabold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
+                            placeholder="0"
+                          />
+                        </TableCell>
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
+                          <input
+                            data-grid-r={idx}
+                            data-grid-c={9}
+                            type="number"
+                            value={row.labourRate || ""}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "labourRate", Number(e.target.value))}
+                            onKeyDown={(e) => handleGridKeyDown(e, idx, 9)}
+                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
+                            placeholder="0"
+                          />
+                        </TableCell>
+                        <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
+                          <select
+                            value={row.labourOn}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "labourOn", e.target.value)}
+                            data-grid-r={idx}
+                            data-grid-c={10}
+                            onKeyDown={(e) => handleGridKeyDown(e, idx, 10)}
+                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-amber-100/80 cursor-pointer"
+                          >
+                            <option value="Wt">Wt</option>
+                            <option value="Pc">Pc</option>
+                          </select>
+                        </TableCell>
+                        {/* CALCULATED GOLD FINE (Gold Fine = Net.Wt * (Tunch + Wstg) / 100) */}
+                        <TableCell className="p-1 border-r border-amber-300 dark:border-slate-800 text-right font-black text-amber-950 dark:text-amber-200 bg-amber-200/80 dark:bg-amber-950/60 text-xs">
+                          {row.goldFineWeight.toFixed(3)}
+                        </TableCell>
+                        <TableCell className="p-1 border-r border-amber-300 dark:border-slate-800 text-right font-black text-amber-950 bg-amber-300/80 dark:bg-amber-900 text-xs">
+                          {row.total.toLocaleString("en-IN")}
+                        </TableCell>
+                        <TableCell className="p-0 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteOpenStockRow(row.id)}
+                            className="text-muted-foreground hover:text-destructive p-1"
+                          >
+                            <X className="size-4" />
+                          </button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+
+            {/* Bottom Summary Display Bar */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-amber-100/70 dark:bg-slate-900 p-3 rounded-xl border border-amber-300 dark:border-slate-800 text-xs">
+              <div className="sm:col-span-8 flex flex-wrap items-center gap-4 font-bold text-amber-950 dark:text-amber-100">
+                <div className="bg-white dark:bg-slate-950 px-3 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex gap-2">
+                  <span className="text-muted-foreground">Fine:</span>
+                  <strong className="text-amber-800 dark:text-amber-300 text-sm font-black">{totalOpenStockGoldFine.toFixed(3)} g</strong>
+                </div>
+                <div className="bg-white dark:bg-slate-950 px-3 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex gap-2">
+                  <span className="text-muted-foreground">T-G.W.-G:</span>
+                  <strong className="text-foreground">{totalOpenStockGrossWt.toFixed(3)} g</strong>
+                </div>
+                <div className="bg-white dark:bg-slate-950 px-3 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex gap-2">
+                  <span className="text-muted-foreground">No.:</span>
+                  <strong className="text-foreground">{totalOpenStockPieces}</strong>
+                </div>
+                <div className="bg-white dark:bg-slate-950 px-3 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex gap-2">
+                  <span className="text-muted-foreground">Rows:</span>
+                  <strong className="text-foreground">{openStockRows.length}</strong>
+                </div>
+              </div>
+
+              <div className="sm:col-span-4 flex items-center justify-end font-black text-sm text-amber-950 dark:text-amber-100 bg-white dark:bg-slate-950 px-4 py-1.5 rounded-lg border border-amber-300 shadow-2xs">
+                Total Value: {inr(totalOpenStockValue)}
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <DialogFooter className="border-t border-amber-200 dark:border-slate-800 pt-3 mt-3 flex justify-between items-center w-full">
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsOpenStockPrintOpen(true)}
+                  className="gap-1 font-bold border-amber-300 text-amber-950 dark:text-amber-100 bg-white dark:bg-slate-950"
+                >
+                  <Printer className="size-3.5" /> Print Options
+                </Button>
+              </div>
+
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setIsOpenStockModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="button" size="sm" onClick={handleSaveOpenStockVoucher} className="font-extrabold bg-amber-600 hover:bg-amber-700 text-white shadow-xs">
+                  <CheckCircle2 className="size-4 mr-1" /> Save OPEN.STOCK Voucher
+                </Button>
+              </div>
+            </DialogFooter>
           </div>
-          <DialogFooter className="mt-4">
-            <Button variant="outline" size="sm" onClick={() => setIsTransferOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={handleTransferSubmit} className="bg-amber-600 hover:bg-amber-700 text-white font-semibold">Dispatch Transfer</Button>
+        </DialogContent>
+      </Dialog>
+
+      {/* OPEN.STOCK Print Options Sub-Modal (Screenshot 2) */}
+      <Dialog open={isOpenStockPrintOpen} onOpenChange={setIsOpenStockPrintOpen}>
+        <DialogContent className="sm:max-w-md border-amber-400 p-5 rounded-2xl">
+          <DialogHeader className="border-b border-border pb-2">
+            <DialogTitle className="text-sm font-bold flex items-center gap-2">
+              <Printer className="size-4 text-amber-600" /> Print Options — OPEN.STOCK
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="py-3 space-y-3 text-xs">
+            <div className="flex justify-center gap-3">
+              <Button size="sm" variant="outline" className="font-bold">List Format</Button>
+              <Button size="sm" variant="outline" className="font-bold">Series Format</Button>
+            </div>
+            <div className="grid gap-2 border-t border-border pt-2">
+              <Label className="font-semibold">Format Type</Label>
+              <Select defaultValue="General">
+                <SelectTrigger className="h-8 text-xs bg-background">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="General">General Stock Voucher</SelectItem>
+                  <SelectItem value="Detailed">Detailed Tag / Fine Breakdown</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <DialogFooter className="flex justify-end gap-2 border-t border-border pt-2">
+            <Button size="sm" variant="outline" onClick={() => setIsOpenStockPrintOpen(false)}>Close</Button>
+            <Button size="sm" className="bg-amber-600 text-white font-bold" onClick={() => { window.print(); setIsOpenStockPrintOpen(false); }}>
+              1.Printer / Send
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* DIALOG 4: CSV IMPORT */}
-      <Dialog open={isImportOpen} onOpenChange={setIsImportOpen}>
-        <DialogContent className="bg-background border-border text-foreground max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-amber-600 dark:text-amber-400 flex items-center gap-2 text-base font-bold">
-              <Upload className="size-4" /> Bulk CSV Opening Stock Import
+      {/* ========================================================================= */}
+      {/* MODAL 2: MMI ITEMS MASTER SETUP FORM (Screenshot 3)                         */}
+      {/* ========================================================================= */}
+      <Dialog open={isItemMasterOpen} onOpenChange={setIsItemMasterOpen}>
+        <DialogContent className="sm:max-w-3xl border-amber-400 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
+          <form onSubmit={handleSaveItemMaster}>
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-foreground">
+                <Gem className="size-5 text-amber-600" />
+                Items Master — Inventory Definition Setup
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                Configure item master specs, groups, stock rules, and display controls.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="py-4 space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-muted/40 p-3 rounded-xl border border-border/80">
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">
+                    Item Name <span className="text-amber-500 font-bold">*</span>
+                  </Label>
+                  <Input
+                    value={itemMasterName}
+                    onChange={(e) => setItemMasterName(e.target.value)}
+                    placeholder="e.g. BENGAL, LADIES RING, KUNDAN HAR"
+                    className="bg-background font-bold uppercase"
+                    required
+                  />
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Item Group</Label>
+                  <Select value={itemMasterGroup} onValueChange={setItemMasterGroup}>
+                    <SelectTrigger className="bg-background font-bold text-xs h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="GOLD JEWELLERY">GOLD JEWELLERY</SelectItem>
+                      <SelectItem value="SILVER JEWELLERY">SILVER JEWELLERY</SelectItem>
+                      <SelectItem value="DIAMOND JEWELLERY">DIAMOND JEWELLERY</SelectItem>
+                      <SelectItem value="BULLION">BULLION</SelectItem>
+                      <SelectItem value="LOOSE STONES">LOOSE STONES</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Item Type</Label>
+                  <Select value={itemMasterType} onValueChange={setItemMasterType}>
+                    <SelectTrigger className="bg-background text-xs h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="General">General</SelectItem>
+                      <SelectItem value="Studded">Studded</SelectItem>
+                      <SelectItem value="Bullion">Bullion</SelectItem>
+                      <SelectItem value="Serial Bar">Serial Bar</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Stock Method</Label>
+                  <Select value={itemMasterStockMethod} onValueChange={setItemMasterStockMethod}>
+                    <SelectTrigger className="bg-background text-xs h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Default">Default</SelectItem>
+                      <SelectItem value="Barcode / Tag Wise">Barcode / Tag Wise</SelectItem>
+                      <SelectItem value="Batch Wise">Batch Wise</SelectItem>
+                      <SelectItem value="Gross Weight Basis">Gross Weight Basis</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {/* Stock Configuration & Restriction Options (Screenshot 3 Right Box) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2 p-3 rounded-xl border border-border bg-background">
+                  <span className="font-bold text-foreground block border-b border-border pb-1">Stock Control Flags</span>
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="m-pc" checked={itemMasterMaintainPc} onCheckedChange={(c) => setItemMasterMaintainPc(Boolean(c))} />
+                    <Label htmlFor="m-pc" className="font-semibold cursor-pointer">Maintain Pc Stock</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="m-less" checked={itemMasterLessDetails} onCheckedChange={(c) => setItemMasterLessDetails(Boolean(c))} />
+                    <Label htmlFor="m-less" className="font-semibold cursor-pointer">Less Details</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="m-wstg" checked={itemMasterAddWstgPolish} onCheckedChange={(c) => setItemMasterAddWstgPolish(Boolean(c))} />
+                    <Label htmlFor="m-wstg" className="font-semibold cursor-pointer">Add.Wstg./Polish</Label>
+                  </div>
+                </div>
+
+                <div className="space-y-2 p-3 rounded-xl border border-border bg-background">
+                  <span className="font-bold text-foreground block border-b border-border pb-1">Display & Transaction Control</span>
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="d-sale" checked={itemMasterDisplaySale} onCheckedChange={(c) => setItemMasterDisplaySale(Boolean(c))} />
+                    <Label htmlFor="d-sale" className="font-semibold cursor-pointer">Display Item In Sale</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="d-pur" checked={itemMasterDisplayPurchase} onCheckedChange={(c) => setItemMasterDisplayPurchase(Boolean(c))} />
+                    <Label htmlFor="d-pur" className="font-semibold cursor-pointer">Display Item In Purchase</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="d-stamp" checked={itemMasterUseStamp} onCheckedChange={(c) => setItemMasterUseStamp(Boolean(c))} />
+                    <Label htmlFor="d-stamp" className="font-semibold cursor-pointer">Use Stamp (18K/22K/24K)</Label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsItemMasterOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="font-bold bg-amber-600 hover:bg-amber-700 text-white">
+                <CheckCircle2 className="size-4 mr-1" /> Save Item Master
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* VIEW PRODUCT DETAIL MODAL */}
+      <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
+        {selectedLot && (
+          <DialogContent className="sm:max-w-md border-amber-400 rounded-2xl p-5 text-xs">
+            <DialogHeader className="border-b border-border pb-2">
+              <DialogTitle className="font-bold text-base">{selectedLot.itemName}</DialogTitle>
+              <DialogDescription>Lot Code: {selectedLot.lot}</DialogDescription>
+            </DialogHeader>
+
+            <div className="grid grid-cols-2 gap-2 bg-muted/40 p-3 rounded-xl border border-border">
+              <div>
+                <p className="text-muted-foreground">Purity / Stamp:</p>
+                <p className="font-bold text-amber-700">{selectedLot.stamp || selectedLot.purity}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Tunch + Wstg:</p>
+                <p className="font-bold">{selectedLot.tunch || 91.6}% {selectedLot.wstg ? `+ ${selectedLot.wstg}%` : ""}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Net Weight:</p>
+                <p className="font-bold">{grams(selectedLot.weight)}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Gold Fine Wt:</p>
+                <p className="font-bold text-amber-800">{grams(selectedLot.goldFineWeight || ((selectedLot.weight || 0) * ((selectedLot.tunch || 91.6) / 100)))}</p>
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-2">
+              <Button size="sm" onClick={() => setIsDetailOpen(false)}>Close</Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      {/* EDIT PRODUCT / INVENTORY LOT MODAL */}
+      <Dialog open={isEditProductOpen} onOpenChange={setIsEditProductOpen}>
+        <DialogContent className="sm:max-w-xl border-amber-400 rounded-2xl p-5 text-xs max-h-[90vh] overflow-y-auto">
+          <DialogHeader className="border-b border-border pb-2">
+            <DialogTitle className="font-extrabold text-base text-amber-900 dark:text-amber-300 flex items-center gap-2">
+              <Pencil className="size-4" /> Edit Inventory Item / Stock Lot
             </DialogTitle>
-            <DialogDescription className="text-muted-foreground text-xs">
-              CSV Format: <code className="text-amber-600 dark:text-amber-400 font-mono">SKU, ProductName, Category, Qty, GrossWt, NetWt, Rate</code>
+            <DialogDescription>
+              Lot Code: <strong className="text-foreground">{editProduct.lot}</strong>
             </DialogDescription>
           </DialogHeader>
 
-          <textarea
-            rows={6}
-            value={importCsvText}
-            onChange={(e) => setImportCsvText(e.target.value)}
-            placeholder={`SKU-001, Royal Gold Ring, Gold Jewellery, 10, 50, 45, 7200\nSKU-002, Diamond Pendant, Diamond Studded, 5, 20, 18, 9500`}
-            className="w-full rounded-md border border-border bg-background p-3 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-amber-500"
-          />
-
-          <DialogFooter className="mt-3">
-            <Button variant="outline" size="sm" onClick={() => setIsImportOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={handleCsvImport} className="bg-amber-600 hover:bg-amber-700 text-white font-semibold">Import Products</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* DIALOG 5: BARCODE PRINT TAG */}
-      {selectedLot && (
-        <Dialog open={isTagModalOpen} onOpenChange={setIsTagModalOpen}>
-          <DialogContent className="bg-background border-border text-foreground max-w-xs text-center">
-            <DialogHeader>
-              <DialogTitle className="text-amber-600 dark:text-amber-400 text-sm font-bold">Jewellery Barcode Tag</DialogTitle>
-            </DialogHeader>
-            <div className="p-3 bg-white text-slate-950 rounded font-sans space-y-1 my-2 border border-slate-200 shadow-2xs">
-              <div className="font-extrabold text-xs uppercase">{selectedLot.itemName}</div>
-              <div className="font-mono text-[11px] text-slate-700">SKU: {selectedLot.sku || selectedLot.lot}</div>
-              <div className="font-bold text-[11px] text-amber-800">{selectedLot.metal} {selectedLot.purity} • G: {grams(selectedLot.currentGrossWeight || selectedLot.grossWeight)} • N: {grams(selectedLot.currentNetWeight || selectedLot.weight)}</div>
-              <div className="flex justify-center py-1">
-                <Barcode className="h-10 w-40 text-slate-950" />
+          <form onSubmit={handleSaveEditProduct} className="space-y-4 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="font-bold">Item Name *</Label>
+                <Input
+                  required
+                  value={editProduct.itemName}
+                  onChange={(e) => setEditProduct({ ...editProduct, itemName: e.target.value })}
+                  placeholder="e.g. CHAIN, RING, BANGLES"
+                  className="h-8 text-xs font-semibold"
+                />
               </div>
-              <div className="font-mono text-[9px] text-slate-500">* {selectedLot.barcode || selectedLot.sku || selectedLot.lot} *</div>
+
+              <div className="space-y-1">
+                <Label className="font-bold">Category</Label>
+                <Select
+                  value={editProduct.category}
+                  onValueChange={(val) => setEditProduct({ ...editProduct, category: val })}
+                >
+                  <SelectTrigger className="h-8 text-xs font-semibold">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Gold Jewellery">Gold Jewellery</SelectItem>
+                    <SelectItem value="Silver Jewellery">Silver Jewellery</SelectItem>
+                    <SelectItem value="Diamond Jewellery">Diamond Jewellery</SelectItem>
+                    <SelectItem value="Bullion">Bullion</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="font-bold">Stamp / Purity</Label>
+                <Select
+                  value={editProduct.stamp}
+                  onValueChange={(val) => setEditProduct({ ...editProduct, stamp: val })}
+                >
+                  <SelectTrigger className="h-8 text-xs font-semibold">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="24K">24K (99.5%)</SelectItem>
+                    <SelectItem value="22K">22K (91.6%)</SelectItem>
+                    <SelectItem value="18K">18K (75.0%)</SelectItem>
+                    <SelectItem value="14K">14K (58.5%)</SelectItem>
+                    <SelectItem value="925">925 Silver</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="font-bold">Pieces (Pc)</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={editProduct.pieces}
+                  onChange={(e) => setEditProduct({ ...editProduct, pieces: Number(e.target.value) })}
+                  className="h-8 text-xs font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="font-bold">Gross Wt (g)</Label>
+                <Input
+                  type="number"
+                  step="0.001"
+                  value={editProduct.grossWeight || ""}
+                  onChange={(e) => {
+                    const gr = Number(e.target.value);
+                    const less = editProduct.lessWeight || 0;
+                    setEditProduct({
+                      ...editProduct,
+                      grossWeight: gr,
+                      weight: Math.max(0, gr - less),
+                    });
+                  }}
+                  className="h-8 text-xs font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="font-bold">Less Weight (g)</Label>
+                <Input
+                  type="number"
+                  step="0.001"
+                  value={editProduct.lessWeight || ""}
+                  onChange={(e) => {
+                    const less = Number(e.target.value);
+                    const gr = editProduct.grossWeight || 0;
+                    setEditProduct({
+                      ...editProduct,
+                      lessWeight: less,
+                      weight: Math.max(0, gr - less),
+                    });
+                  }}
+                  className="h-8 text-xs font-bold"
+                />
+              </div>
+
+              <div className="space-y-1 bg-amber-50 dark:bg-slate-900 p-2 rounded-lg border border-amber-200">
+                <Label className="font-extrabold text-amber-900 dark:text-amber-300">Net Weight (Calculated)</Label>
+                <div className="text-sm font-black text-amber-950 dark:text-amber-200">
+                  {grams(Math.max(0, (editProduct.grossWeight || 0) - (editProduct.lessWeight || 0)))}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="font-bold">Tunch (%)</Label>
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={editProduct.tunch}
+                  onChange={(e) => setEditProduct({ ...editProduct, tunch: Number(e.target.value) })}
+                  className="h-8 text-xs font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="font-bold">Wastage (%)</Label>
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={editProduct.wstg}
+                  onChange={(e) => setEditProduct({ ...editProduct, wstg: Number(e.target.value) })}
+                  className="h-8 text-xs font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="font-bold">Rate per Gram (₹)</Label>
+                <Input
+                  type="number"
+                  value={editProduct.ratePerGram || ""}
+                  onChange={(e) => setEditProduct({ ...editProduct, ratePerGram: Number(e.target.value) })}
+                  className="h-8 text-xs font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="font-bold">Labour Rate</Label>
+                <Input
+                  type="number"
+                  value={editProduct.labourRate || ""}
+                  onChange={(e) => setEditProduct({ ...editProduct, labourRate: Number(e.target.value) })}
+                  className="h-8 text-xs font-bold"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="font-bold">Labour On</Label>
+                <Select
+                  value={editProduct.labourOn}
+                  onValueChange={(val) => setEditProduct({ ...editProduct, labourOn: val })}
+                >
+                  <SelectTrigger className="h-8 text-xs font-semibold">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Wt">Per Gram Weight</SelectItem>
+                    <SelectItem value="Pc">Per Piece</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <DialogFooter>
-              <Button size="sm" onClick={() => window.print()} className="w-full bg-amber-600 hover:bg-amber-700 text-white gap-1.5 text-xs font-semibold">
-                <Printer className="size-3.5" /> Print Tag
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsEditProductOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="font-extrabold bg-amber-600 hover:bg-amber-700 text-white">
+                <CheckCircle2 className="size-4 mr-1" /> Update Inventory Item
               </Button>
             </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
-export default InventoryPage;
