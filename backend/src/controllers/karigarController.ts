@@ -1,5 +1,7 @@
 import { Request, Response } from "express";
 import Karigar from "../models/Karigar";
+import LedgerEntry from "../models/LedgerEntry";
+import Jobwork from "../models/Jobwork";
 
 export const getKarigars = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -12,9 +14,29 @@ export const getKarigars = async (req: Request, res: Response): Promise<void> =>
 
 export const createKarigar = async (req: Request, res: Response): Promise<void> => {
   try {
+    if (!req.body.fineGoldBalance && req.body.openingFineGold) {
+      req.body.fineGoldBalance = Number(req.body.openingFineGold) || 0;
+    }
+    if (!req.body.cashBalance && req.body.openingCash) {
+      req.body.cashBalance = Number(req.body.openingCash) || 0;
+    }
     const karigar = new Karigar(req.body);
     const saved = await karigar.save();
     res.status(201).json(saved);
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+  }
+};
+
+export const updateKarigar = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const updated = await Karigar.findByIdAndUpdate(id, req.body, { new: true });
+    if (!updated) {
+      res.status(404).json({ error: "Karigar not found" });
+      return;
+    }
+    res.json(updated);
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
   }
@@ -25,6 +47,63 @@ export const deleteKarigar = async (req: Request, res: Response): Promise<void> 
     const { id } = req.params;
     await Karigar.findByIdAndDelete(id);
     res.json({ message: "Karigar deleted successfully" });
+  } catch (error) {
+    res.status(500).json({ error: (error as Error).message });
+  }
+};
+
+// Get Karigar/Sub-Supplier Fine Metal & Cash Ledger Statement
+export const getKarigarLedger = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const karigar = await Karigar.findById(id).lean();
+    if (!karigar) {
+      res.status(404).json({ error: "Karigar not found" });
+      return;
+    }
+
+    const searchName = karigar.name;
+    const entries = await LedgerEntry.find({
+      $or: [{ party: searchName }, { account: searchName }],
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    res.json({
+      karigar,
+      entries,
+    });
+  } catch (error) {
+    res.status(500).json({ error: (error as Error).message });
+  }
+};
+
+// Live Work-in-Progress (WIP) Summary across Karigars & Sub-Suppliers
+export const getKarigarWipSummary = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const activeJobs = await Jobwork.find({ status: "Issued / In Production" }).lean();
+    const karigars = await Karigar.find().lean();
+
+    const summaryMap: Record<string, { karigarName: string; isSubSupplier: boolean; jobCount: number; fineGoldIssued: number }> = {};
+
+    karigars.forEach((k) => {
+      summaryMap[k._id.toString()] = {
+        karigarName: k.name,
+        isSubSupplier: k.isSubSupplier || false,
+        jobCount: 0,
+        fineGoldIssued: 0,
+      };
+    });
+
+    activeJobs.forEach((job) => {
+      const kId = job.karigarId;
+      if (summaryMap[kId]) {
+        summaryMap[kId].jobCount += 1;
+        summaryMap[kId].fineGoldIssued += job.fineGoldIssued || 0;
+      }
+    });
+
+    res.json(Object.values(summaryMap));
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
   }
