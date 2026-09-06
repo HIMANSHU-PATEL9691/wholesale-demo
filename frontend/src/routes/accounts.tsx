@@ -115,12 +115,26 @@ export function AccountsPage() {
     const handleCustomOpen = (e: any) => {
       if (e.detail === "new_voucher") setIsNewVoucherOpen(true);
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === "Insert") {
+        const activeModal = document.querySelector('[role="dialog"]');
+        if (!activeModal) {
+          if (e.target && (e.target as HTMLElement).tagName === "TEXTAREA") return;
+          e.preventDefault();
+          setIsNewVoucherOpen(true);
+        }
+      }
+    };
     window.addEventListener("open-app-form", handleCustomOpen);
+    window.addEventListener("keydown", handleKeyDown);
 
     if (location.search.includes("new=1")) {
       setIsNewVoucherOpen(true);
     }
-    return () => window.removeEventListener("open-app-form", handleCustomOpen);
+    return () => {
+      window.removeEventListener("open-app-form", handleCustomOpen);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [location.search]);
 
   const handleCreateVoucher = async (e: React.FormEvent) => {
@@ -348,8 +362,7 @@ export function AccountsPage() {
         {/* --- TAB 1: DAILY DAY BOOK --- */}
         <TabsContent value="daily" className="mt-4 space-y-4">
           <Panel
-            title="Daily Day Book & Master Transaction Ledger"
-            subtitle="Chronological audit statement across sales invoices, receipts, purchase bills, and journal vouchers"
+            title="Daily Day Book"
             action={
               <div className="flex flex-wrap items-center gap-2">
                 <Input
@@ -374,7 +387,7 @@ export function AccountsPage() {
               </div>
             }
           >
-            <div className="overflow-x-auto rounded-2xl border border-amber-200/80 bg-card shadow-xs">
+            <div className="rounded-2xl border border-amber-200/80 bg-card shadow-xs">
               {loading ? (
                 <div className="flex items-center justify-center py-16 gap-2 text-muted-foreground">
                   <Loader2 className="size-5 animate-spin text-amber-600" /> Loading Master Day Book...
@@ -457,8 +470,7 @@ export function AccountsPage() {
         {/* --- TAB 2: PARTY ACCOUNT KHATTA --- */}
         <TabsContent value="party-ledger" className="mt-4 space-y-4">
           <Panel
-            title="Individual Party Ledger Account (Khatta Dossier)"
-            subtitle="View full account statement, debit/credit entries, and running dues for any customer, supplier, or karigar"
+            title="Individual Party Ledger"
             action={
               <div className="flex items-center gap-2">
                 <Label className="text-xs font-bold text-muted-foreground uppercase">Select Party:</Label>
@@ -478,7 +490,7 @@ export function AccountsPage() {
               </div>
             }
           >
-            <div className="overflow-x-auto rounded-2xl border border-amber-200/80 bg-card text-xs shadow-xs">
+            <div className="rounded-2xl border border-amber-200/80 bg-card text-xs shadow-xs">
               <Table>
                 <TableHeader className="bg-amber-50 dark:bg-amber-950 text-[11px] font-extrabold text-muted-foreground uppercase">
                   <TableRow>
@@ -536,7 +548,7 @@ export function AccountsPage() {
         {/* --- TAB 3: FINE GOLD METAL LEDGER --- */}
         <TabsContent value="gold-ledger" className="mt-4 space-y-4">
           <Panel title="Fine Gold Metal Ledger (Fine Weight Jama / Udhar)">
-            <div className="overflow-x-auto rounded-2xl border border-amber-200/80 bg-card text-xs shadow-xs">
+            <div className="rounded-2xl border border-amber-200/80 bg-card text-xs shadow-xs">
               <Table>
                 <TableHeader className="bg-amber-50 dark:bg-amber-950 text-[11px] font-extrabold text-muted-foreground uppercase">
                   <TableRow>
@@ -619,7 +631,7 @@ export function AccountsPage() {
         {/* --- TAB 5: TRIAL BALANCE & PROFIT & LOSS --- */}
         <TabsContent value="trial" className="mt-4 space-y-4">
           <Panel title="Trial Balance Statement (Double-Entry Verification)">
-            <div className="overflow-x-auto rounded-2xl border border-amber-200/80 bg-card text-xs shadow-xs">
+            <div className="rounded-2xl border border-amber-200/80 bg-card text-xs shadow-xs">
               <Table>
                 <TableHeader className="bg-amber-50 dark:bg-amber-950 text-[11px] font-extrabold text-muted-foreground uppercase">
                   <TableRow>

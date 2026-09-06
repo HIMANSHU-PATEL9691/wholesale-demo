@@ -311,27 +311,36 @@ export function InventoryPage() {
 
   useEffect(() => {
     const handleCustomOpen = (e: any) => {
-      const formId = e.detail;
-      if (formId === "new_product") setIsAddProductOpen(true);
-      else if (formId === "new_adjustment") setIsAdjustmentOpen(true);
-      else if (formId === "new_transfer") setIsTransferOpen(true);
-      else if (formId === "open_stock") setIsOpenStockModalOpen(true);
+      setIsOpenStockModalOpen(true);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === "Insert") {
+        const activeModal = document.querySelector('[role="dialog"]');
+        if (!activeModal) {
+          if (e.target && (e.target as HTMLElement).tagName === "TEXTAREA") return;
+          e.preventDefault();
+          setIsOpenStockModalOpen(true);
+        }
+      }
     };
 
     window.addEventListener("open-app-form", handleCustomOpen);
+    window.addEventListener("keydown", handleKeyDown);
 
     const search = location.search;
-    if (search.includes("new=1")) {
-      setIsAddProductOpen(true);
+    if (search.includes("new=1") || search.includes("open_stock=1")) {
+      setIsOpenStockModalOpen(true);
     } else if (search.includes("action=adjustment")) {
       setIsAdjustmentOpen(true);
     } else if (search.includes("action=transfer")) {
       setIsTransferOpen(true);
-    } else if (search.includes("open_stock=1")) {
-      setIsOpenStockModalOpen(true);
     }
 
-    return () => window.removeEventListener("open-app-form", handleCustomOpen);
+    return () => {
+      window.removeEventListener("open-app-form", handleCustomOpen);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [location.search]);
 
   // Recalculate Open Stock Row Calculations + Auto Fetch Specs from Item Master
@@ -760,8 +769,8 @@ export function InventoryPage() {
     <div className="mx-auto max-w-[1600px] space-y-6">
       {/* Page Header */}
       <PageHeader
-        title="Jewellery Inventory Master & Stock Management"
-        description="Full MMI-style Items Master configuration, OPEN.STOCK Opening Stock Voucher with exact Gold Fine formulas."
+        title="Vault Stock & Inventory"
+        description="Manage inventory stock lots, barcode tags, and vault locations."
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -878,25 +887,25 @@ export function InventoryPage() {
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-border/80 shadow-xs">
-              <Table className="w-full text-xs min-w-[1350px]">
+            <div className="rounded-xl border border-border/80 shadow-2xs">
+              <Table className="w-full text-[11px]">
                 <TableHeader className="bg-amber-500/10 dark:bg-amber-950/30">
                   <TableRow className="border-b border-border/80">
-                    <TableHead className="w-12 text-center font-bold">S.No</TableHead>
-                    <TableHead className="font-bold">Item Name & Lot</TableHead>
-                    <TableHead className="font-bold">Category</TableHead>
-                    <TableHead className="font-bold">Stamp</TableHead>
-                    <TableHead className="text-right font-bold">Pc</TableHead>
-                    <TableHead className="text-right font-bold">Gross Wt (g)</TableHead>
-                    <TableHead className="text-right font-bold">Less Wt (g)</TableHead>
-                    <TableHead className="text-right font-bold">Net Wt (g)</TableHead>
-                    <TableHead className="text-right font-bold">Tunch + Wstg</TableHead>
-                    <TableHead className="text-right font-extrabold text-amber-800 dark:text-amber-300">Gold Fine (g)</TableHead>
-                    <TableHead className="text-right font-bold">Rate / Gm (₹)</TableHead>
-                    <TableHead className="text-right font-bold">Labour</TableHead>
-                    <TableHead className="text-right font-extrabold">Stock Value (₹)</TableHead>
-                    <TableHead className="font-bold">Vault Location</TableHead>
-                    <TableHead className="text-right font-bold">Actions</TableHead>
+                    <TableHead className="w-8 text-center font-bold px-1.5 py-2">#</TableHead>
+                    <TableHead className="font-bold px-2 py-2">Item & Lot</TableHead>
+                    <TableHead className="font-bold px-1.5 py-2">Category</TableHead>
+                    <TableHead className="font-bold px-1.5 py-2">Stamp</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Pcs</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Gross (g)</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Less (g)</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Net (g)</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Tunch</TableHead>
+                    <TableHead className="text-right font-extrabold text-amber-800 dark:text-amber-300 px-1.5 py-2">Fine Gold</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Rate (₹)</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Labour</TableHead>
+                    <TableHead className="text-right font-extrabold px-1.5 py-2">Value (₹)</TableHead>
+                    <TableHead className="font-bold px-1.5 py-2">Location</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -923,54 +932,54 @@ export function InventoryPage() {
 
                       return (
                         <TableRow key={item._id || item.lot} className="hover:bg-muted/40 transition-colors border-b border-border/40">
-                          <TableCell className="text-center font-bold text-xs text-muted-foreground">{idx + 1}</TableCell>
-                          <TableCell>
+                          <TableCell className="text-center font-bold text-[11px] text-muted-foreground px-1.5 py-1.5">{idx + 1}</TableCell>
+                          <TableCell className="px-2 py-1.5">
                             <div className="flex flex-col">
-                              <span className="font-extrabold text-foreground text-xs">{item.itemName}</span>
-                              <span className="text-[11px] text-muted-foreground">Lot: {item.lot}</span>
+                              <span className="font-extrabold text-foreground text-[11px] leading-tight">{item.itemName}</span>
+                              <span className="text-[10px] text-muted-foreground leading-tight">{item.lot}</span>
                             </div>
                           </TableCell>
-                          <TableCell>
-                            <Badge variant="outline" className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 font-semibold text-[10px]">
-                              {item.category || "Gold Jewellery"}
+                          <TableCell className="px-1.5 py-1.5">
+                            <Badge variant="outline" className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 font-semibold text-[10px] px-1 py-0">
+                              {item.category || "Jewellery"}
                             </Badge>
                           </TableCell>
-                          <TableCell>
-                            <Badge variant="outline" className="bg-amber-50 text-amber-900 border-amber-300 font-bold text-[10px]">
+                          <TableCell className="px-1.5 py-1.5">
+                            <Badge variant="outline" className="bg-amber-50 text-amber-900 border-amber-300 font-bold text-[10px] px-1 py-0">
                               {stamp}
                             </Badge>
                           </TableCell>
-                          <TableCell className="num text-right font-bold text-xs">{item.pieces || 1}</TableCell>
-                          <TableCell className="num text-right font-semibold text-xs">{grams(gr)}</TableCell>
-                          <TableCell className="num text-right font-semibold text-xs text-slate-700 dark:text-slate-300">{grams(less)}</TableCell>
-                          <TableCell className="num text-right font-bold text-xs text-amber-950 dark:text-amber-100">{grams(net)}</TableCell>
-                          <TableCell className="num text-right text-xs">
-                            {tunch}% {wstg > 0 ? `+ ${wstg}%` : ""}
+                          <TableCell className="num text-right font-bold text-[11px] px-1.5 py-1.5">{item.pieces || 1}</TableCell>
+                          <TableCell className="num text-right font-semibold text-[11px] px-1.5 py-1.5">{grams(gr)}</TableCell>
+                          <TableCell className="num text-right font-semibold text-[11px] text-slate-700 dark:text-slate-300 px-1.5 py-1.5">{grams(less)}</TableCell>
+                          <TableCell className="num text-right font-bold text-[11px] text-amber-950 dark:text-amber-100 px-1.5 py-1.5">{grams(net)}</TableCell>
+                          <TableCell className="num text-right text-[11px] px-1.5 py-1.5">
+                            {tunch}%{wstg > 0 ? `+${wstg}%` : ""}
                           </TableCell>
-                          <TableCell className="num text-right font-extrabold text-amber-800 dark:text-amber-300 text-xs">
+                          <TableCell className="num text-right font-extrabold text-amber-800 dark:text-amber-300 text-[11px] px-1.5 py-1.5">
                             {grams(fineGold)}
                           </TableCell>
-                          <TableCell className="num text-right font-semibold text-xs">
+                          <TableCell className="num text-right font-semibold text-[11px] px-1.5 py-1.5">
                             {rate ? inr(rate) : "—"}
                           </TableCell>
-                          <TableCell className="num text-right text-xs">
+                          <TableCell className="num text-right text-[11px] px-1.5 py-1.5">
                             {lbr ? `₹${lbr}/${lbrOn === "Pc" ? "pc" : "g"}` : "—"}
                           </TableCell>
-                          <TableCell className="num text-right font-extrabold text-foreground text-xs">
+                          <TableCell className="num text-right font-extrabold text-foreground text-[11px] px-1.5 py-1.5">
                             {inr(val)}
                           </TableCell>
-                          <TableCell className="text-xs text-muted-foreground font-medium">
-                            {item.warehouse || "HQ Vault (Rajkot)"}
+                          <TableCell className="text-[11px] text-muted-foreground font-medium px-1.5 py-1.5 whitespace-nowrap">
+                            {item.warehouse || "HQ Vault"}
                           </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-1">
-                              <Button size="sm" variant="ghost" className="h-7 text-xs font-bold" onClick={() => handleOpenProductDetail(item)}>
-                                <Eye className="size-3.5 mr-1" /> View
+                          <TableCell className="text-right px-1.5 py-1.5">
+                            <div className="flex justify-end gap-0.5">
+                              <Button size="icon" variant="ghost" className="size-6 text-muted-foreground hover:text-foreground" title="View Details" onClick={() => handleOpenProductDetail(item)}>
+                                <Eye className="size-3.5" />
                               </Button>
-                              <Button size="sm" variant="ghost" className="h-7 text-xs font-bold text-amber-700 hover:text-amber-800 hover:bg-amber-50 dark:hover:bg-slate-800" onClick={() => handleOpenEditProduct(item)}>
-                                <Pencil className="size-3.5 mr-1" /> Edit
+                              <Button size="icon" variant="ghost" className="size-6 text-amber-700 hover:text-amber-800 hover:bg-amber-50 dark:hover:bg-slate-800" title="Edit Lot" onClick={() => handleOpenEditProduct(item)}>
+                                <Pencil className="size-3.5" />
                               </Button>
-                              <Button size="icon" variant="ghost" className="size-7 text-muted-foreground hover:text-destructive" onClick={() => handleDeleteProduct(item._id, item.lot)}>
+                              <Button size="icon" variant="ghost" className="size-6 text-muted-foreground hover:text-destructive" title="Delete Lot" onClick={() => handleDeleteProduct(item._id, item.lot)}>
                                 <Trash2 className="size-3.5" />
                               </Button>
                             </div>

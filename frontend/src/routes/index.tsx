@@ -491,250 +491,7 @@ export function Dashboard() {
             </Link>
           </div>
 
-          {/* ==================== 1. SALES OVERVIEW SECTION ==================== */}
-          <div className="space-y-4 rounded-3xl border border-amber-500/20 bg-amber-500/5 p-6 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between border-b border-amber-500/20 pb-3.5 gap-2">
-              <div className="flex items-center gap-3">
-                <div className="size-9 rounded-xl bg-amber-600 text-white flex items-center justify-center font-bold shadow-xs">
-                  <TrendingUp className="size-5" />
-                </div>
-                <div>
-                  <h2 className="font-extrabold text-base text-foreground uppercase tracking-wider">
-                    Sales & Revenue Overview
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Wholesale sales invoicing, cash & online collections, and unpaid bill balances
-                  </p>
-                </div>
-              </div>
-              <Button asChild size="sm" variant="ghost" className="h-7 text-xs font-bold text-amber-700 hover:text-amber-800 gap-1">
-                <Link to="/billing">View All Invoices <ArrowRight className="size-3.5" /></Link>
-              </Button>
-            </div>
 
-            {/* Sales Stats Grid */}
-            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-              <Link to="/billing" className="block p-4 rounded-2xl bg-card border border-border space-y-1 transition-all hover:shadow-md hover:border-amber-400/60 hover:scale-[1.01] cursor-pointer">
-                <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-                  <span>Total Sales Invoiced</span>
-                  <Receipt className="size-4 text-amber-600" />
-                </div>
-                <p className="text-2xl font-extrabold text-foreground num">{inr(totalSales)}</p>
-                <p className="text-[11px] text-muted-foreground font-medium">{invoices.length} Total Bills Generated</p>
-              </Link>
-
-              <Link to="/billing" className="block p-4 rounded-2xl bg-card border border-emerald-500/30 space-y-1 transition-all hover:shadow-md hover:border-emerald-400/60 hover:scale-[1.01] cursor-pointer">
-                <div className="flex items-center justify-between text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                  <span>Cash Payments Received</span>
-                  <Coins className="size-4 text-emerald-600" />
-                </div>
-                <p className="text-2xl font-extrabold text-emerald-900 dark:text-emerald-200 num">{inr(totalCashPayments)}</p>
-                <p className="text-[11px] text-muted-foreground font-medium">Physical Cash Collected</p>
-              </Link>
-
-              <Link to="/billing" className="block p-4 rounded-2xl bg-card border border-blue-500/30 space-y-1 transition-all hover:shadow-md hover:border-blue-400/60 hover:scale-[1.01] cursor-pointer">
-                <div className="flex items-center justify-between text-xs font-bold text-blue-800 dark:text-blue-300">
-                  <span>Online / Bank Received</span>
-                  <CreditCard className="size-4 text-blue-600" />
-                </div>
-                <p className="text-2xl font-extrabold text-blue-900 dark:text-blue-200 num">{inr(totalOnlinePayments)}</p>
-                <p className="text-[11px] text-muted-foreground font-medium">Digital Transfer / UPI</p>
-              </Link>
-
-              <Link to="/customers" className="block p-4 rounded-2xl bg-card border border-rose-500/30 space-y-1 transition-all hover:shadow-md hover:border-rose-400/60 hover:scale-[1.01] cursor-pointer">
-                <div className="flex items-center justify-between text-xs font-bold text-rose-800 dark:text-rose-300">
-                  <span>Sales Unpaid Balance</span>
-                  <Wallet className="size-4 text-rose-600" />
-                </div>
-                <p className="text-2xl font-extrabold text-rose-900 dark:text-rose-200 num">{inr(totalSalesUnpaidDue)}</p>
-                <p className="text-[11px] text-muted-foreground font-medium">Pending Sales Collection</p>
-              </Link>
-            </div>
-
-            {/* Sales Chart & Recent Invoices Table */}
-            <div className="grid gap-5 xl:grid-cols-3">
-              <Panel title="Sales Monthly Revenue Trend" className="xl:col-span-1 shadow-2xs">
-                <div className="h-64 pt-2">
-                  {salesChartData.length === 0 ? (
-                    <div className="flex items-center justify-center h-full text-muted-foreground text-xs">
-                      No sales data recorded yet.
-                    </div>
-                  ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={salesChartData} margin={{ left: -12, right: 8, top: 8 }}>
-                        <defs>
-                          <linearGradient id="gSalesOnly" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#d97706" stopOpacity={0.4} />
-                            <stop offset="100%" stopColor="#d97706" stopOpacity={0} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid stroke="var(--color-border)" vertical={false} strokeDasharray="3 3" />
-                        <XAxis dataKey="m" {...axis} />
-                        <YAxis {...axis} tickFormatter={(v: number) => `₹${(v / 100000).toFixed(0)}L`} />
-                        {ChartTooltip()}
-                        <Area type="monotone" dataKey="sales" name="Sales Revenue" stroke="#d97706" fill="url(#gSalesOnly)" strokeWidth={2.5} />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  )}
-                </div>
-              </Panel>
-
-              <Panel title="Recent Wholesale Sales Invoices" className="xl:col-span-2 shadow-2xs">
-                <div className="rounded-xl border border-border/70 overflow-hidden text-xs">
-                  <Table>
-                    <TableHeader className="bg-muted/40">
-                      <TableRow>
-                        <TableHead className="font-bold">Bill No</TableHead>
-                        <TableHead className="font-bold">Customer / Party Name</TableHead>
-                        <TableHead className="font-bold">Date</TableHead>
-                        <TableHead className="text-right font-bold">Cash Paid</TableHead>
-                        <TableHead className="text-right font-bold">Online Paid</TableHead>
-                        <TableHead className="text-right font-bold">Total (₹)</TableHead>
-                        <TableHead className="font-bold">Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {invoices.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={7} className="py-6 text-center text-muted-foreground">
-                            No invoices generated yet.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        invoices.slice(0, 5).map((inv) => (
-                          <TableRow key={inv._id || inv.no || inv.billNo} onClick={() => navigate("/billing")} className="hover:bg-amber-500/10 cursor-pointer transition-colors">
-                            <TableCell className="num font-bold text-amber-700 dark:text-amber-400">{inv.no || inv.billNo}</TableCell>
-                            <TableCell className="font-semibold text-foreground">{inv.party || inv.partyName}</TableCell>
-                            <TableCell className="text-muted-foreground text-[11px]">{inv.date}</TableCell>
-                            <TableCell className="num text-right font-semibold text-emerald-600">{inr(inv.cashAmount || 0)}</TableCell>
-                            <TableCell className="num text-right font-semibold text-blue-600">{inr(inv.onlineAmount || 0)}</TableCell>
-                            <TableCell className="num text-right font-extrabold text-foreground">{inr(inv.total || inv.closingBalAmount || 0)}</TableCell>
-                            <TableCell>
-                              <StatusPill status={inv.status || "Paid"} />
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              </Panel>
-            </div>
-          </div>
-
-          {/* ==================== 2. PURCHASE OVERVIEW SECTION ==================== */}
-          <div className="space-y-4 rounded-3xl border border-blue-500/20 bg-blue-500/5 p-6 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between border-b border-blue-500/20 pb-3.5 gap-2">
-              <div className="flex items-center gap-3">
-                <div className="size-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shadow-xs">
-                  <ShoppingCart className="size-5" />
-                </div>
-                <div>
-                  <h2 className="font-extrabold text-base text-foreground uppercase tracking-wider">
-                    Purchase Procurement Overview
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Bullion purchases, supplier vendor payables, and pending inward orders
-                  </p>
-                </div>
-              </div>
-              <Button asChild size="sm" variant="ghost" className="h-7 text-xs font-bold text-blue-700 hover:text-blue-800 gap-1">
-                <Link to="/purchase">View All Purchase Orders <ArrowRight className="size-3.5" /></Link>
-              </Button>
-            </div>
-
-            {/* Purchase Stats Grid */}
-            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-              <Link to="/purchase" className="block p-4 rounded-2xl bg-card border border-border space-y-1 transition-all hover:shadow-md hover:border-blue-400/60 hover:scale-[1.01] cursor-pointer">
-                <div className="flex items-center justify-between text-xs font-bold text-muted-foreground">
-                  <span>Total Purchase Orders</span>
-                  <ShoppingCart className="size-4 text-blue-600" />
-                </div>
-                <p className="text-2xl font-extrabold text-foreground num">{inr(totalPurchase)}</p>
-                <p className="text-[11px] text-muted-foreground font-medium">{purchaseOrders.length} Total POs Issued</p>
-              </Link>
-
-              <Link to="/purchase" className="block p-4 rounded-2xl bg-card border border-amber-500/30 space-y-1 transition-all hover:shadow-md hover:border-amber-400/60 hover:scale-[1.01] cursor-pointer">
-                <div className="flex items-center justify-between text-xs font-bold text-amber-800 dark:text-amber-300">
-                  <span>Purchased Metal Weight</span>
-                  <Scale className="size-4 text-amber-600" />
-                </div>
-                <p className="text-2xl font-extrabold text-amber-900 dark:text-amber-200 num">{grams(totalPurchaseWeight)}</p>
-                <p className="text-[11px] text-muted-foreground font-medium">Inward Procurement Volume</p>
-              </Link>
-
-              <Link to="/purchase" className="block p-4 rounded-2xl bg-card border border-purple-500/30 space-y-1 transition-all hover:shadow-md hover:border-purple-400/60 hover:scale-[1.01] cursor-pointer">
-                <div className="flex items-center justify-between text-xs font-bold text-purple-800 dark:text-purple-300">
-                  <span>Pending Inward POs</span>
-                  <Clock className="size-4 text-purple-600" />
-                </div>
-                <p className="text-2xl font-extrabold text-purple-900 dark:text-purple-200 num">{pendingOrders}</p>
-                <p className="text-[11px] text-muted-foreground font-medium">Approval / Delivery Pipeline</p>
-              </Link>
-            </div>
-
-            {/* Purchase Chart & Recent POs Table */}
-            <div className="grid gap-5 xl:grid-cols-3">
-              <Panel title="Purchase Procurement Trend" className="xl:col-span-1 shadow-2xs">
-                <div className="h-64 pt-2">
-                  {purchaseChartData.length === 0 ? (
-                    <div className="flex items-center justify-center h-full text-muted-foreground text-xs">
-                      No purchase data recorded yet.
-                    </div>
-                  ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={purchaseChartData} margin={{ left: -12, right: 8, top: 8 }}>
-                        <CartesianGrid stroke="var(--color-border)" vertical={false} strokeDasharray="3 3" />
-                        <XAxis dataKey="m" {...axis} />
-                        <YAxis {...axis} tickFormatter={(v: number) => `₹${(v / 100000).toFixed(0)}L`} />
-                        {ChartTooltip()}
-                        <Bar dataKey="purchase" name="Purchase Volume" fill="#6366f1" radius={[6, 6, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  )}
-                </div>
-              </Panel>
-
-              <Panel title="Recent Supplier Purchase Orders" className="xl:col-span-2 shadow-2xs">
-                <div className="rounded-xl border border-border/70 overflow-hidden text-xs">
-                  <Table>
-                    <TableHeader className="bg-muted/40">
-                      <TableRow>
-                        <TableHead className="font-bold w-12 text-center">S.No</TableHead>
-                        <TableHead className="font-bold">Supplier Vendor</TableHead>
-                        <TableHead className="font-bold">Metal Specifications</TableHead>
-                        <TableHead className="text-right font-bold">Net Weight</TableHead>
-                        <TableHead className="text-right font-bold">Total Amount</TableHead>
-                        <TableHead className="font-bold">Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {purchaseOrders.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={6} className="py-6 text-center text-muted-foreground">
-                            No purchase orders issued yet.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        purchaseOrders.slice(0, 5).map((po, idx) => (
-                          <TableRow key={po._id || po.no} onClick={() => navigate("/purchase")} className="hover:bg-blue-500/10 cursor-pointer transition-colors">
-                            <TableCell className="num font-bold text-center text-foreground">{idx + 1}</TableCell>
-                            <TableCell className="font-semibold text-foreground">{po.supplier}</TableCell>
-                            <TableCell className="font-medium text-xs">{po.metal}</TableCell>
-                            <TableCell className="num text-right font-bold">{grams(po.weight || 0)}</TableCell>
-                            <TableCell className="num text-right font-extrabold text-foreground">{inr(po.amount || 0)}</TableCell>
-                            <TableCell>
-                              <StatusPill status={po.status || "Approved"} />
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              </Panel>
-            </div>
-          </div>
 
           {/* ==================== 3. VAULT STOCK & CONSOLIDATED DATA TABS ==================== */}
           <div className="space-y-4 pt-2">
@@ -742,11 +499,8 @@ export function Dashboard() {
               <div>
                 <h2 className="text-lg font-black text-foreground tracking-tight flex items-center gap-2">
                   <BookOpen className="size-5 text-amber-600" />
-                  Consolidated Live ERP Data Across All Pages
+                  Live System Data
                 </h2>
-                <p className="text-xs text-muted-foreground">
-                  Inspect live inventory lots, customers, Karigars & ledger
-                </p>
               </div>
             </div>
 
@@ -769,11 +523,10 @@ export function Dashboard() {
               {/* 1. Stock Lots Tab */}
               <TabsContent value="lots" className="mt-4">
                 <Panel
-                  title="Live Stock Lots & Vault Inventory Data (Inventory Page)"
-                  subtitle="Detailed inventory stock batches, gross weight, less weight, net weight, purity tunch & fine gold weight"
+                  title="Stock Lots & Vault Inventory"
                   action={
                     <Button asChild size="sm" variant="ghost" className="h-7 text-xs font-bold text-purple-700 hover:text-purple-800 gap-1">
-                      <Link to="/inventory">Go to Inventory Page <ArrowRight className="size-3.5" /></Link>
+                      <Link to="/inventory">Go to Inventory <ArrowRight className="size-3.5" /></Link>
                     </Button>
                   }
                 >

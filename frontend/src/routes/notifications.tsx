@@ -83,6 +83,30 @@ export function NotificationsPage() {
   const [newCategory, setNewCategory] = useState<NotificationItem["category"]>("System");
   const [newPriority, setNewPriority] = useState<NotificationItem["priority"]>("Normal");
 
+  useEffect(() => {
+    const handleCustomOpen = (e: any) => {
+      if (e.detail === "new_announcement" || e.detail === "new_notification") {
+        setIsModalOpen(true);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === "Insert") {
+        const activeModal = document.querySelector('[role="dialog"]');
+        if (!activeModal) {
+          if (e.target && (e.target as HTMLElement).tagName === "TEXTAREA") return;
+          e.preventDefault();
+          setIsModalOpen(true);
+        }
+      }
+    };
+    window.addEventListener("open-app-form", handleCustomOpen);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("open-app-form", handleCustomOpen);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
   const fetchLiveAlerts = async () => {
     setLoading(true);
     try {

@@ -84,7 +84,7 @@ export function StatCard({
           <Sparkles className="size-3.5 text-amber-500/60" />
         )}
       </div>
-      <p className="num mt-2 text-lg md:text-xl leading-none font-extrabold text-foreground tracking-tight group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+      <p className="num mt-2 text-xl md:text-2xl leading-none font-black text-slate-900 dark:text-slate-50 tracking-tight group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
         {value}
       </p>
       <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground font-medium">

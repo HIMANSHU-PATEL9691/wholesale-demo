@@ -275,8 +275,16 @@
 
   .num {
     font-family: var(--font-sans);
-    font-variant-numeric: tabular-nums;
-    font-weight: 700;
+    font-variant-numeric: tabular-nums lining-nums;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+  }
+
+  .num-bold {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums lining-nums;
+    font-weight: 900;
+    letter-spacing: -0.02em;
   }
 
   /* Hide scrollbars cleanly */

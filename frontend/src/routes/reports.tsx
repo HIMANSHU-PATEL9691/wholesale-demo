@@ -202,8 +202,8 @@ export function ReportsPage() {
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       <PageHeader
-        title="Ledgers, Daily Books & Financial Suite"
-        description="Complete wholesale accounting ledgers, daily cash/metal books, stock registers, and trial balance"
+        title="Reports & Financial Statements"
+        description="Wholesale accounting ledgers, daily cash/metal books, stock registers, and trial balance"
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -279,8 +279,7 @@ export function ReportsPage() {
            ========================================== */}
         <TabsContent value="daily_books">
           <Panel
-            title="Daily Transaction Registers & Books"
-            subtitle="View itemized Day Book, Cash Book, Gold Book, and Silver Book transaction logs"
+            title="Daily Transaction Registers (Rojnamcha)"
             action={
               <div className="flex flex-wrap items-center gap-2">
                 {/* Sub-Tab Filter Buttons */}
@@ -391,7 +390,7 @@ export function ReportsPage() {
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-border/70">
+            <div className="rounded-lg border border-border/70">
               {loading ? (
                 <div className="flex items-center justify-center py-12 text-muted-foreground text-sm gap-2">
                   <Loader2 className="size-4 animate-spin" /> Loading daily books...
@@ -492,8 +491,7 @@ export function ReportsPage() {
            ========================================== */}
         <TabsContent value="stock_summary">
           <Panel
-            title="Stock Ledger & Vault Purity Breakdown"
-            subtitle="Itemized stock registers, stamp-wise purity holds, and vault stock valuation"
+            title="Vault Stock Registers"
             action={
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
@@ -536,7 +534,7 @@ export function ReportsPage() {
           >
             {stockSubTab === "stamp" ? (
               /* Stamp-Wise Purity Table */
-              <div className="overflow-x-auto rounded-lg border border-border/70">
+              <div className="rounded-lg border border-border/70">
                 <Table>
                   <TableHeader className="bg-muted/50">
                     <TableRow className="text-xs">
@@ -576,7 +574,7 @@ export function ReportsPage() {
               </div>
             ) : (
               /* Item Stock Ledger Table */
-              <div className="overflow-x-auto rounded-lg border border-border/70">
+              <div className="rounded-lg border border-border/70">
                 <Table>
                   <TableHeader className="bg-muted/50">
                     <TableRow className="text-xs">
@@ -630,8 +628,7 @@ export function ReportsPage() {
            ========================================== */}
         <TabsContent value="party_outstandings">
           <Panel
-            title="Party Wise Trade Debtors & Creditors Ledger"
-            subtitle="Itemized outstandings in both Cash Currency (₹) and Metal Purity (Fine Gold grams)"
+            title="Outstanding Dues & Balances"
             action={
               <Button
                 size="sm"
@@ -643,7 +640,7 @@ export function ReportsPage() {
               </Button>
             }
           >
-            <div className="overflow-x-auto rounded-lg border border-border/70">
+            <div className="rounded-lg border border-border/70">
               <Table>
                 <TableHeader className="bg-muted/50">
                   <TableRow className="text-xs">
@@ -696,8 +693,7 @@ export function ReportsPage() {
            ========================================== */}
         <TabsContent value="administrative">
           <Panel
-            title="Financial Statements & Weight Trial Balance"
-            subtitle="General Ledger Trial Balance, Metal Fine Gold Weight Trial, and Trading Profit & Loss"
+            title="Financial Statements & Trial Balance"
             action={
               <div className="flex items-center gap-2">
                 <div className="flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
@@ -740,7 +736,7 @@ export function ReportsPage() {
           >
             {adminSubTab === "trial" ? (
               /* Financial Trial Balance (₹) */
-              <div className="overflow-x-auto rounded-lg border border-border/70">
+              <div className="rounded-lg border border-border/70">
                 <Table>
                   <TableHeader className="bg-muted/50">
                     <TableRow className="text-xs">
@@ -787,7 +783,7 @@ export function ReportsPage() {
               </div>
             ) : adminSubTab === "weight_trial" ? (
               /* Weight Trial Audit (g) */
-              <div className="overflow-x-auto rounded-lg border border-border/70">
+              <div className="rounded-lg border border-border/70">
                 <Table>
                   <TableHeader className="bg-muted/50">
                     <TableRow className="text-xs">

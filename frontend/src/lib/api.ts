@@ -266,8 +266,20 @@ export async function createKarigarApi(karigar: any) {
     body: JSON.stringify(karigar),
   });
 }
+export async function updateKarigarApi(id: string, karigar: any) {
+  return fetchApi<any>(`/karigars/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(karigar),
+  });
+}
 export async function deleteKarigarApi(id: string) {
   return fetchApi<any>(`/karigars/${id}`, { method: "DELETE" });
+}
+export async function getKarigarLedgerApi(id: string) {
+  return fetchApi<any>(`/karigars/${id}/ledger`);
+}
+export async function getKarigarWipSummaryApi() {
+  return fetchApi<any[]>("/karigars/wip-summary");
 }
 
 // Jobwork Orders API
@@ -288,5 +300,17 @@ export async function updateJobworkApi(id: string, jobwork: any) {
 }
 export async function deleteJobworkApi(id: string) {
   return fetchApi<any>(`/jobworks/${id}`, { method: "DELETE" });
+}
+export async function addStageChallanApi(jobworkId: string, challanData: any) {
+  return fetchApi<any>(`/jobworks/${jobworkId}/stage-challan`, {
+    method: "POST",
+    body: JSON.stringify(challanData),
+  });
+}
+export async function settleKarigarLabourApi(settlementData: any) {
+  return fetchApi<any>("/jobworks/settle-labour", {
+    method: "POST",
+    body: JSON.stringify(settlementData),
+  });
 }
 

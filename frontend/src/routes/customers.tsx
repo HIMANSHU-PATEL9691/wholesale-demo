@@ -200,12 +200,26 @@ export function CustomersPage() {
         handleOpenAddModal("CUSTOMER");
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === "Insert") {
+        const activeModal = document.querySelector('[role="dialog"]');
+        if (!activeModal) {
+          if (e.target && (e.target as HTMLElement).tagName === "TEXTAREA") return;
+          e.preventDefault();
+          handleOpenAddModal("CUSTOMER");
+        }
+      }
+    };
     window.addEventListener("open-app-form", handleCustomOpen);
+    window.addEventListener("keydown", handleKeyDown);
 
     if (location.search.includes("new=1")) {
       handleOpenAddModal("CUSTOMER");
     }
-    return () => window.removeEventListener("open-app-form", handleCustomOpen);
+    return () => {
+      window.removeEventListener("open-app-form", handleCustomOpen);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [location.search]);
 
   // Open Add Account Master Modal
@@ -533,8 +547,8 @@ export function CustomersPage() {
     <div className="mx-auto max-w-[1600px] space-y-6">
       {/* Top Header */}
       <PageHeader
-        title="Party Accounts & Item Movement Master"
-        description="Full MMI ERP Account Master management for Customers & Suppliers with Gold Fine & Cash Dr/Cr Ledger ('Diya / Liya' Item Movements)."
+        title="Party Accounts & Customer Dues"
+        description="Manage customer party directory, outstanding cash/fine balances, and ledger movement."
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -629,7 +643,6 @@ export function CustomersPage() {
         <TabsContent value={activeTab} className="mt-3">
           <Panel
             title="Party Accounts Directory"
-            subtitle="Manage Customer & Supplier accounts, fine gold Dr/Cr balances, and track 'Diya / Liya' item movements."
           >
             {/* Search Filter */}
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">

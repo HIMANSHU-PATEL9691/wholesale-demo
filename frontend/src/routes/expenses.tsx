@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Receipt,
@@ -76,6 +77,7 @@ const DEFAULT_EXPENSE_HEADS = [
 ];
 
 export function ExpensesPage() {
+  const location = useLocation();
   const [loading, setLoading] = useState(true);
   const [expenseVouchers, setExpenseVouchers] = useState<any[]>([]);
   const [expenseAccounts, setExpenseAccounts] = useState<any[]>([]);
@@ -161,6 +163,34 @@ export function ExpensesPage() {
     });
     setIsVoucherModalOpen(true);
   };
+
+  useEffect(() => {
+    const handleCustomOpen = (e: any) => {
+      if (e.detail === "new_expense" || e.detail === "new_voucher") {
+        handleOpenVoucherModal();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === "Insert") {
+        const activeModal = document.querySelector('[role="dialog"]');
+        if (!activeModal) {
+          if (e.target && (e.target as HTMLElement).tagName === "TEXTAREA") return;
+          e.preventDefault();
+          handleOpenVoucherModal();
+        }
+      }
+    };
+    window.addEventListener("open-app-form", handleCustomOpen);
+    window.addEventListener("keydown", handleKeyDown);
+
+    if (location.search.includes("new=1") || location.search.includes("action=new")) {
+      handleOpenVoucherModal();
+    }
+    return () => {
+      window.removeEventListener("open-app-form", handleCustomOpen);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [location.search, expenseVouchers.length]);
 
   // Save Expense Voucher
   const handleSaveVoucher = async (e: React.FormEvent) => {
@@ -280,7 +310,7 @@ export function ExpensesPage() {
       {/* Page Header */}
       <PageHeader
         title="Expense Vouchers & Cost Center"
-        description="Record and audit direct manufacturing costs (refining, hallmarking, labour) & indirect overhead expenses (rent, salaries, utilities)."
+        description="Record and manage direct manufacturing costs and indirect overhead expenses."
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -335,7 +365,7 @@ export function ExpensesPage() {
       </div>
 
       {/* Main Expense Vouchers Table Panel */}
-      <Panel title="Expense Vouchers Register" subtitle="View and audit all direct and indirect expense vouchers.">
+      <Panel title="Expense Vouchers Register">
         {/* Search and Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <Tabs defaultValue="all" value={activeTab} onValueChange={setActiveTab} className="w-full sm:w-auto">
@@ -367,8 +397,8 @@ export function ExpensesPage() {
         </div>
 
         {/* Expenses Directory Table */}
-        <div className="overflow-x-auto rounded-xl border border-border/80 shadow-xs">
-          <Table className="w-full text-xs min-w-[1000px]">
+        <div className="rounded-xl border border-border/80 shadow-2xs">
+          <Table className="w-full text-xs">
             <TableHeader className="bg-amber-500/10 dark:bg-amber-950/30">
               <TableRow className="border-b border-border/80">
                 <TableHead className="w-12 text-center font-bold">S.No</TableHead>

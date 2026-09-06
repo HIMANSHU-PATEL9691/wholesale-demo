@@ -200,12 +200,26 @@ export function BillingPage() {
     const handleCustomOpen = (e: any) => {
       if (e.detail === "new_invoice") setIsFormOpen(true);
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === "Insert") {
+        const activeModal = document.querySelector('[role="dialog"]');
+        if (!activeModal) {
+          if (e.target && (e.target as HTMLElement).tagName === "TEXTAREA") return;
+          e.preventDefault();
+          setIsFormOpen(true);
+        }
+      }
+    };
     window.addEventListener("open-app-form", handleCustomOpen);
+    window.addEventListener("keydown", handleKeyDown);
 
     if (location.search.includes("new=1")) {
       setIsFormOpen(true);
     }
-    return () => window.removeEventListener("open-app-form", handleCustomOpen);
+    return () => {
+      window.removeEventListener("open-app-form", handleCustomOpen);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [location.search]);
 
   const [activeBill, setActiveBill] = useState<WholesaleBill>(sampleWholesaleBill);
@@ -1645,8 +1659,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
       {/* Main Full-Width Invoices & Wholesale Bills Table View */}
       <Panel
-        title="Invoices & Wholesale Metal Bills"
-        subtitle="Click View button or any row to inspect, print, or share the complete authentic wholesale bill"
+        title="Invoices & Wholesale Bills"
       >
         {/* Search & Date Range Filters for Invoices */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">

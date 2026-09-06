@@ -89,8 +89,11 @@ function TopBar({ currentUser }: { currentUser: any }) {
       }
 
       const triggerFormOpen = (url: string, formId: string) => {
-        navigate(url);
-        window.dispatchEvent(new CustomEvent("open-app-form", { detail: formId }));
+        const urlWithNew = url.includes("?") ? `${url}&t=${Date.now()}` : `${url}?new=1&t=${Date.now()}`;
+        navigate(urlWithNew);
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent("open-app-form", { detail: formId }));
+        }, 20);
       };
 
       // 3. Alt Navigation & Form Direct Open Shortcuts
@@ -122,6 +125,30 @@ function TopBar({ currentUser }: { currentUser: any }) {
       if (e.key === "F8") { e.preventDefault(); triggerFormOpen("/expenses?new=1", "new_expense"); }
       if (e.key === "F9") { e.preventDefault(); navigate("/reports"); }
       if (e.key === "F10") { e.preventDefault(); navigate("/notifications"); }
+
+      // 5. Enter / Insert Key: Open current page's primary form if no modal is active
+      if (e.key === "Enter" || e.key === "Insert") {
+        const activeModal = document.querySelector('[role="dialog"]');
+        if (!activeModal) {
+          if (target.tagName === "TEXTAREA" || target.tagName === "BUTTON" || target.tagName === "A") {
+            return;
+          }
+          e.preventDefault();
+          e.stopPropagation();
+
+          const path = window.location.pathname;
+          if (path.includes("/billing")) { triggerFormOpen("/billing", "new_invoice"); }
+          else if (path.includes("/purchase")) { triggerFormOpen("/purchase", "new_po"); }
+          else if (path.includes("/inventory")) { triggerFormOpen("/inventory", "open_stock"); }
+          else if (path.includes("/suppliers")) { triggerFormOpen("/suppliers", "new_supplier"); }
+          else if (path.includes("/customers")) { triggerFormOpen("/customers", "new_customer"); }
+          else if (path.includes("/karigars")) { triggerFormOpen("/karigars", "new_jobwork"); }
+          else if (path.includes("/accounts")) { triggerFormOpen("/accounts", "new_voucher"); }
+          else if (path.includes("/expenses")) { triggerFormOpen("/expenses", "new_expense"); }
+          else if (path.includes("/notifications")) { triggerFormOpen("/notifications", "new_announcement"); }
+          else if (path === "/") { triggerFormOpen("/billing?new=1", "new_invoice"); }
+        }
+      }
     };
 
     window.addEventListener("keydown", handleKeyDown, true);

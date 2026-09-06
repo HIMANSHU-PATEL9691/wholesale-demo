@@ -337,11 +337,26 @@ export function PurchasePage() {
     const handleCustomOpen = (e: any) => {
       if (e.detail === "new_po") setIsSeriesModalOpen(true);
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === "Insert") {
+        const activeModal = document.querySelector('[role="dialog"]');
+        if (!activeModal) {
+          if (e.target && (e.target as HTMLElement).tagName === "TEXTAREA") return;
+          e.preventDefault();
+          setIsSeriesModalOpen(true);
+        }
+      }
+    };
     window.addEventListener("open-app-form", handleCustomOpen);
+    window.addEventListener("keydown", handleKeyDown);
+
     if (location.search.includes("new=1")) {
       setIsSeriesModalOpen(true);
     }
-    return () => window.removeEventListener("open-app-form", handleCustomOpen);
+    return () => {
+      window.removeEventListener("open-app-form", handleCustomOpen);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [location.search]);
 
   // Selected Party Info
@@ -827,8 +842,8 @@ export function PurchasePage() {
     <div className="mx-auto max-w-[1600px] space-y-6">
       {/* Top Header */}
       <PageHeader
-        title="Purchase Voucher & Inward Management"
-        description="Full MMI-style Purchase Voucher entry for Registered (RD) and Unregistered (URD) Dealer procurement."
+        title="Purchase Inward Management"
+        description="Inward purchase vouchers and bullion procurement."
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -955,8 +970,8 @@ export function PurchasePage() {
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-border/80 shadow-xs">
-              <Table className="w-full text-xs min-w-[1350px]">
+            <div className="rounded-xl border border-border/80 shadow-2xs">
+              <Table className="w-full text-xs">
                 <TableHeader className="bg-amber-500/10 dark:bg-amber-950/30">
                   <TableRow className="border-b border-border/80">
                     <TableHead className="w-12 text-center font-bold">S.No</TableHead>

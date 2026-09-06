@@ -189,13 +189,27 @@ export function SuppliersPage() {
         handleOpenAdd();
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === "Insert") {
+        const activeModal = document.querySelector('[role="dialog"]');
+        if (!activeModal) {
+          if (e.target && (e.target as HTMLElement).tagName === "TEXTAREA") return;
+          e.preventDefault();
+          handleOpenAdd();
+        }
+      }
+    };
     window.addEventListener("open-app-form", handleCustomOpen);
+    window.addEventListener("keydown", handleKeyDown);
 
     if (location.search.includes("new=1") || location.search.includes("action=add")) {
       handleOpenAdd();
     }
 
-    return () => window.removeEventListener("open-app-form", handleCustomOpen);
+    return () => {
+      window.removeEventListener("open-app-form", handleCustomOpen);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [location.search, suppliers.length]);
 
   // Open Add Account Master Modal
@@ -401,8 +415,8 @@ export function SuppliersPage() {
     <div className="mx-auto max-w-[1600px] space-y-6">
       {/* Page Header */}
       <PageHeader
-        title="Supplier Masters & Accounts Ledger"
-        description="Complete Supplier Account Masters with Triple Balances (Gold Fine, Silver Fine, Cash Amount) & Khata Statements."
+        title="Supplier Masters & Accounts"
+        description="Manage supplier masters, metal balances, and account statements."
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -482,8 +496,8 @@ export function SuppliersPage() {
         </div>
 
         {/* Supplier Master Table */}
-        <div className="overflow-x-auto rounded-xl border border-border/80 shadow-xs">
-          <Table className="w-full text-xs min-w-[1200px]">
+        <div className="rounded-xl border border-border/80 shadow-2xs">
+          <Table className="w-full text-xs">
             <TableHeader className="bg-amber-500/10 dark:bg-amber-950/30">
               <TableRow className="border-b border-border/80">
                 <TableHead className="w-12 text-center font-bold">S.No</TableHead>
