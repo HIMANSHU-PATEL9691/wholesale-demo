@@ -120,18 +120,18 @@ export interface WholesaleBill {
   [key: string]: any;
 }
 
-// Default Authentic Sample Wholesale Bill
+// Default Clean Wholesale Bill Template
 const sampleWholesaleBill: WholesaleBill = {
-  billNo: "1",
+  billNo: "",
   date: new Date().toLocaleDateString("en-GB"),
   phone: "",
   partyName: "",
   contactPerson: "",
   address: "",
-  ewb: "—",
-  firmName: "ANKIT JEWELLERS",
+  ewb: "",
+  firmName: "",
   items: [
-    { id: "1", type: "S", description: "GOLD JEWELLERY", netWt: 0, touch: 92.0, labour: 0, fineGold: 0, amount: 0 },
+    { id: "1", type: "S", description: "", netWt: 0, touch: 0, labour: 0, fineGold: 0, amount: 0 },
   ] as WholesaleBillItem[],
   deductions: [] as DeductionItem[],
   previousBalGold: 0,

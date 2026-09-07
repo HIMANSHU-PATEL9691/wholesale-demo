@@ -101,28 +101,28 @@ export function SuppliersPage() {
   const [isCashVoucherOpen, setIsCashVoucherOpen] = useState(false);
   const [isGoldVoucherOpen, setIsGoldVoucherOpen] = useState(false);
 
-  // MMI Accounts Info — Create Account Master Form State (Matching Screenshot)
+  // Accounts Info — Create Account Master Form State
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [firmName, setFirmName] = useState("");
   const [group, setGroup] = useState("SUPPLIER");
-  const [acNo, setAcNo] = useState("1002");
+  const [acNo, setAcNo] = useState("");
   const [type, setType] = useState("Bullion Dealer");
 
   // Triple Balances & Date
-  const [goldFineOpening, setGoldFineOpening] = useState("0.000");
+  const [goldFineOpening, setGoldFineOpening] = useState("");
   const [goldFineType, setGoldFineType] = useState<"Dr" | "Cr">("Dr");
-  const [silverFineOpening, setSilverFineOpening] = useState("0.000");
+  const [silverFineOpening, setSilverFineOpening] = useState("");
   const [silverFineType, setSilverFineType] = useState<"Dr" | "Cr">("Dr");
-  const [cashAmountOpening, setCashAmountOpening] = useState("0.00");
+  const [cashAmountOpening, setCashAmountOpening] = useState("");
   const [cashAmountType, setCashAmountType] = useState<"Dr" | "Cr">("Dr");
   const [balDate, setBalDate] = useState(() => new Date().toISOString().split("T")[0]);
-  const [profitPercent, setProfitPercent] = useState("0.00");
+  const [profitPercent, setProfitPercent] = useState("");
 
   // Tabbed Sub-Details
   const [address, setAddress] = useState("");
-  const [city, setCity] = useState("Rajkot");
-  const [state, setState] = useState("Gujarat");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [gstin, setGstin] = useState("");

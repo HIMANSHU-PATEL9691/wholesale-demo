@@ -278,6 +278,9 @@ export async function deleteKarigarApi(id: string) {
 export async function getKarigarLedgerApi(id: string) {
   return fetchApi<any>(`/karigars/${id}/ledger`);
 }
+export async function getKarigarProfileApi(id: string) {
+  return fetchApi<any>(`/karigars/${id}/profile`);
+}
 export async function getKarigarWipSummaryApi() {
   return fetchApi<any[]>("/karigars/wip-summary");
 }
@@ -313,4 +316,30 @@ export async function settleKarigarLabourApi(settlementData: any) {
     body: JSON.stringify(settlementData),
   });
 }
+
+// Karigar Vouchers & Register Report API
+export async function getKarigarVouchersApi(params?: Record<string, string>) {
+  const query = params ? "?" + new URLSearchParams(params).toString() : "";
+  return fetchApi<any[]>(`/karigar-vouchers${query}`);
+}
+
+export async function createKarigarIssueVoucherApi(voucher: any) {
+  return fetchApi<any>("/karigar-vouchers/issue", {
+    method: "POST",
+    body: JSON.stringify(voucher),
+  });
+}
+
+export async function createKarigarReceiveVoucherApi(voucher: any) {
+  return fetchApi<any>("/karigar-vouchers/receive", {
+    method: "POST",
+    body: JSON.stringify(voucher),
+  });
+}
+
+export async function getKarigarRegisterReportApi(params?: Record<string, string>) {
+  const query = params ? "?" + new URLSearchParams(params).toString() : "";
+  return fetchApi<any>(`/karigar-vouchers/register-report${query}`);
+}
+
 

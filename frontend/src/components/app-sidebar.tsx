@@ -160,7 +160,7 @@ export function AppSidebar() {
                             <span className="truncate">{item.title}</span>
                           </div>
                           {!collapsed && item.shortcut && (
-                            <span className="mmi-shortcut-key shrink-0 ml-1">
+                            <span className="shortcut-key shrink-0 ml-1">
                               {item.shortcut}
                             </span>
                           )}

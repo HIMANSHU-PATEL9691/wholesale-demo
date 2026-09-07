@@ -129,29 +129,29 @@ export function InventoryPage() {
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // MMI Items Master Setup Modal State (Screenshot 3)
+  // Items Master Setup Modal State
   const [isItemMasterOpen, setIsItemMasterOpen] = useState(false);
   const [itemMasterName, setItemMasterName] = useState("");
   const [itemMasterGroup, setItemMasterGroup] = useState("GOLD JEWELLERY");
   const [itemMasterType, setItemMasterType] = useState("General");
   const [itemMasterStockMethod, setItemMasterStockMethod] = useState("Default");
   const [itemMasterUsedStudding, setItemMasterUsedStudding] = useState(false);
-  const [itemMasterAllowedLoss, setItemMasterAllowedLoss] = useState("0.00");
+  const [itemMasterAllowedLoss, setItemMasterAllowedLoss] = useState("");
   const [itemMasterMaintainPc, setItemMasterMaintainPc] = useState(true);
   const [itemMasterLessDetails, setItemMasterLessDetails] = useState(true);
   const [itemMasterAddWstgPolish, setItemMasterAddWstgPolish] = useState(true);
-  const [itemMasterPolishPercent, setItemMasterPolishPercent] = useState("0");
+  const [itemMasterPolishPercent, setItemMasterPolishPercent] = useState("");
   const [itemMasterUseStamp, setItemMasterUseStamp] = useState(true);
   const [itemMasterDisplaySale, setItemMasterDisplaySale] = useState(true);
   const [itemMasterDisplayPurchase, setItemMasterDisplayPurchase] = useState(true);
 
-  // MMI OPEN.STOCK Opening Stock Voucher Modal State (Screenshot 1 & 2)
+  // OPEN.STOCK Opening Stock Voucher Modal State
   const [isOpenStockModalOpen, setIsOpenStockModalOpen] = useState(false);
   const [openStockDate, setOpenStockDate] = useState(() => new Date().toISOString().split("T")[0]);
-  const [openStockBillNo, setOpenStockBillNo] = useState("1");
+  const [openStockBillNo, setOpenStockBillNo] = useState("");
   const [openStockNarration, setOpenStockNarration] = useState("");
 
-  // Print Popup inside OPEN.STOCK (Screenshot 2)
+  // Print Popup inside OPEN.STOCK
   const [isOpenStockPrintOpen, setIsOpenStockPrintOpen] = useState(false);
 
   // Initial Clean Row for Manual Data Entry
@@ -159,13 +159,13 @@ export function InventoryPage() {
     {
       id: "1",
       itemName: "",
-      stamp: "22K",
+      stamp: "",
       unit: "Gm",
-      pc: 1,
+      pc: 0,
       grossWeight: 0,
       lessWeight: 0,
       netWeight: 0,
-      tunch: 91.6,
+      tunch: 0,
       wstg: 0,
       rate: 0,
       labourRate: 0,
