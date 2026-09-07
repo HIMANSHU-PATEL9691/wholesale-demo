@@ -15,6 +15,8 @@ export interface IKarigar extends Document {
   // Fine Metal & Cash Balances
   fineGoldBalance: number; // gms (Positive = Karigar owes fine gold to vault, Negative = Vault owes Karigar)
   silverFineBalance: number; // gms
+  diamondBalance: number; // carats (Positive = Karigar holds diamonds)
+  diamondPcs: number; // pieces
   cashBalance: number; // INR (Positive = Dr / Receivable, Negative = Cr / Payable)
   openingFineGold: number;
   openingCash: number;
@@ -48,6 +50,8 @@ const KarigarSchema: Schema = new Schema(
 
     fineGoldBalance: { type: Number, default: 0 },
     silverFineBalance: { type: Number, default: 0 },
+    diamondBalance: { type: Number, default: 0 },
+    diamondPcs: { type: Number, default: 0 },
     cashBalance: { type: Number, default: 0 },
     openingFineGold: { type: Number, default: 0 },
     openingCash: { type: Number, default: 0 },

@@ -108,3 +108,139 @@ export const getKarigarWipSummary = async (req: Request, res: Response): Promise
     res.status(500).json({ error: (error as Error).message });
   }
 };
+
+// Dedicated Isolated Karigar Profile & Complete History Data
+export const getKarigarProfile = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = String(req.params.id);
+    let query: any = { _id: id };
+    if (!id.match(/^[0-9a-fA-F]{24}$/)) {
+      query = { $or: [{ code: id }, { username: id }, { name: id }] };
+    }
+
+    const karigar = await Karigar.findOne(query).lean();
+    if (!karigar) {
+      res.status(404).json({ error: "Karigar not found" });
+      return;
+    }
+
+    const kId = karigar._id.toString();
+    const kName = karigar.name;
+    const kCode = karigar.code;
+
+    const KarigarVoucher = (await import("../models/KarigarVoucher")).default;
+
+    // Fetch ONLY this Karigar's vouchers (isolated)
+    const vouchers = await KarigarVoucher.find({
+      $or: [{ karigarId: kId }, { karigarId: kCode }, { karigarName: kName }],
+    })
+      .sort({ date: -1, createdAt: -1 })
+      .lean();
+
+    // Fetch ONLY this Karigar's jobworks (isolated)
+    const jobworks = await Jobwork.find({
+      $or: [
+        { karigarId: kId },
+        { karigarId: kCode },
+        { karigarName: kName },
+        { karigar2Id: kId },
+        { karigar2Name: kName },
+        { karigar3Id: kId },
+        { karigar3Name: kName },
+      ],
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // Fetch ONLY this Karigar's ledger entries (isolated)
+    const ledgerEntries = await LedgerEntry.find({
+      $or: [{ party: kName }, { account: kName }],
+    })
+      .sort({ date: -1, createdAt: -1 })
+      .lean();
+
+    // Calculate isolated Karigar Register Rows & Totals
+    const registerRows: any[] = [];
+    let totalIssuedGross = 0;
+    let totalReceivedGross = 0;
+    let totalIssuedNet = 0;
+    let totalReceivedNet = 0;
+    let totalIssuedDiaWt = 0;
+    let totalReceivedDiaWt = 0;
+    let totalIssuedDiaPcs = 0;
+    let totalReceivedDiaPcs = 0;
+    let totalIssuedFine = 0;
+    let totalReceivedFine = 0;
+
+    vouchers.forEach((vch) => {
+      const isIssue = vch.voucherType === "ISSUE";
+      const sign = isIssue ? 1 : -1;
+
+      vch.items.forEach((item) => {
+        const gr = (item.grossWeight || 0) * sign;
+        const less = (item.lessWeight || 0) * sign;
+        const wt = (item.netWeight || 0) * sign;
+        const diaWt = (item.diamondWeight || 0) * sign;
+        const pcs = (item.pieces || 0) * sign;
+        const fine = (item.fineGold || 0) * sign;
+
+        if (isIssue) {
+          totalIssuedGross += item.grossWeight || 0;
+          totalIssuedNet += item.netWeight || 0;
+          totalIssuedDiaWt += item.diamondWeight || 0;
+          totalIssuedDiaPcs += item.pieces || 0;
+          totalIssuedFine += item.fineGold || 0;
+        } else {
+          totalReceivedGross += item.grossWeight || 0;
+          totalReceivedNet += item.netWeight || 0;
+          totalReceivedDiaWt += item.diamondWeight || 0;
+          totalReceivedDiaPcs += item.pieces || 0;
+          totalReceivedFine += item.fineGold || 0;
+        }
+
+        registerRows.push({
+          date: vch.date,
+          type: isIssue ? "I" : "R",
+          refNo: vch.billNo,
+          party: vch.karigarName,
+          itemName: item.itemName,
+          stamp: item.stamp,
+          tagNo: item.tagNo,
+          remarks: item.remarks,
+          pc: pcs,
+          grWt: gr,
+          less: less,
+          wt: wt,
+          diaWt: diaWt,
+          tunch: item.tunch,
+          wstg: item.wastage,
+          lbr: item.labour,
+          fine: fine,
+          total: item.total || 0,
+        });
+      });
+    });
+
+    const summary = {
+      grWtGold: totalIssuedGross - totalReceivedGross,
+      ntWtGold: totalIssuedNet - totalReceivedNet,
+      diaWeight: totalIssuedDiaWt - totalReceivedDiaWt,
+      diaPc: totalIssuedDiaPcs - totalReceivedDiaPcs,
+      goldFineBalance: totalIssuedFine - totalReceivedFine,
+      totalIssuedFine,
+      totalReceivedFine,
+    };
+
+    res.json({
+      karigar,
+      vouchers,
+      jobworks,
+      ledgerEntries,
+      registerRows,
+      summary,
+    });
+  } catch (error) {
+    res.status(500).json({ error: (error as Error).message });
+  }
+};
+

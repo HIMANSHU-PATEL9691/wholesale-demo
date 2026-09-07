@@ -13,6 +13,7 @@ import inventoryRoutes from "./routes/inventoryRoutes";
 import ledgerRoutes from "./routes/ledgerRoutes";
 import karigarRoutes from "./routes/karigarRoutes";
 import jobworkRoutes from "./routes/jobworkRoutes";
+import karigarVoucherRoutes from "./routes/karigarVoucherRoutes";
 
 dotenv.config();
 
@@ -36,6 +37,7 @@ app.use("/api/inventory", inventoryRoutes);
 app.use("/api/ledger", ledgerRoutes);
 app.use("/api/karigars", karigarRoutes);
 app.use("/api/jobworks", jobworkRoutes);
+app.use("/api/karigar-vouchers", karigarVoucherRoutes);
 app.use("/api/seed", seedRoutes);
 
 // Health Check
