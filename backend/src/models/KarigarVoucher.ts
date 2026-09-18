@@ -46,6 +46,8 @@ export interface IKarigarVoucher extends Document {
   closingDiaWeight?: number;
   openingDiaPcs?: number;
   closingDiaPcs?: number;
+  tenantId?: string;
+  createdBy?: string;
 }
 
 const KarigarVoucherItemSchema = new Schema({

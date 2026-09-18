@@ -189,8 +189,9 @@ const InventoryLotSchema = new Schema<IInventoryLot>(
     reorderLevel:        { type: Number, default: 5 },
     reorderQuantity:     { type: Number, default: 10 },
 
-    warehouse:           { type: String, default: "HQ Vault (Rajkot)" },
-    locationId:          { type: String, default: "MAIN_VAULT" },
+    warehouse:           { type: String, default: "" },
+    locationId:          { type: String, default: "" },
+
     supplier:            { type: String, default: "" },
     batchNumber:         { type: String, default: "" },
     status:              { type: String, default: "In Stock" },

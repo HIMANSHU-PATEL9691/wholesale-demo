@@ -3,7 +3,8 @@ import InventoryLot, { IInventoryLot } from "../models/InventoryLot";
 import StockMovement, { MovementType, IStockMovement } from "../models/StockMovement";
 import StockAdjustment from "../models/StockAdjustment";
 import StockTransfer from "../models/StockTransfer";
-import InventoryAuditLog from "../models/InventoryAuditLog";
+import LedgerEntry from "../models/LedgerEntry";
+import { LedgerService } from "./LedgerService";
 
 export interface StockChangeParams {
   tenantId?: string;
@@ -16,6 +17,8 @@ export interface StockChangeParams {
   grossWeight?: number;
   netWeight?: number;
   stoneWeight?: number;
+  tunch?: number;
+  goldFineWeight?: number;
   rate?: number;
   unitCost?: number;
   totalValue?: number;
@@ -65,6 +68,7 @@ export class InventoryService {
       "TRANSFER_IN",
       "FOUND",
       "PRODUCTION_IN",
+      "KARIGAR_RESTOCK",
     ].includes(params.movementType);
 
     const isOutbound = [
@@ -77,6 +81,7 @@ export class InventoryService {
       "LOST",
       "CONSUMPTION",
       "PRODUCTION_OUT",
+      "KARIGAR_ISSUE",
     ].includes(params.movementType);
 
     const quantityIn = isInbound ? qty : 0;
@@ -90,9 +95,14 @@ export class InventoryService {
 
     // Check stock availability for outbound movements if negative stock is disabled
     if (isOutbound && !params.allowNegativeStock) {
-      const currentAvailable = item.pieces || 0;
-      if (qty > currentAvailable) {
-        throw new Error(`Insufficient stock available for '${item.itemName || item.lot}'. Requested: ${qty}, Available: ${currentAvailable}.`);
+      const currentAvailablePcs = item.pieces || 0;
+      const currentAvailableNet = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
+
+      // If net weight is specified, validate net weight stock; if only pcs specified, validate pcs stock
+      if (netWt > 0 && currentAvailableNet > 0 && netWt > currentAvailableNet) {
+        throw new Error(`Insufficient stock weight available for '${item.itemName || item.lot}'. Available: ${currentAvailableNet}g, Requested: ${netWt}g.`);
+      } else if (netWt === 0 && qty > currentAvailablePcs && currentAvailablePcs > 0) {
+        throw new Error(`Insufficient stock available for '${item.itemName || item.lot}'. Requested: ${qty}, Available: ${currentAvailablePcs}.`);
       }
     }
 
@@ -100,6 +110,14 @@ export class InventoryService {
     const totalVal = params.totalValue || (unitCost > 0 ? unitCost * (netWt || qty) : 0);
 
     const movementId = `MV-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    const resolvedTunch = params.tunch !== undefined && params.tunch !== null
+      ? params.tunch
+      : (item.tunch || (item.purity ? Number(item.purity.replace(/[^0-9.]/g, '')) : 0) || (item.itemName?.toLowerCase().includes("fine") ? 99.9 : 91.6));
+
+    const resolvedFine = params.goldFineWeight !== undefined && params.goldFineWeight !== null
+      ? params.goldFineWeight
+      : (item.goldFineWeight || parseFloat(((netWt * (resolvedTunch + (item.wstg || 0))) / 100).toFixed(3)));
 
     const movement = await StockMovement.create({
       movementId,
@@ -120,11 +138,14 @@ export class InventoryService {
       netWeightOut,
       stoneWeightIn,
       stoneWeightOut,
+      tunch: resolvedTunch,
+      goldFineWeight: resolvedFine,
       rate: params.rate || item.ratePerGram || 0,
       unitCost,
       totalValue: totalVal,
-      locationId: params.locationId || item.locationId || "MAIN_VAULT",
-      locationName: params.locationName || item.warehouse || "Main HQ Vault",
+      locationId: params.locationId || item.locationId || "",
+      locationName: params.locationName || item.warehouse || "",
+
       batchId: params.batchId || item.batchNumber || "",
       userId: params.userId || "SYSTEM",
       userName: params.userName || "Admin",
@@ -132,10 +153,13 @@ export class InventoryService {
     });
 
     // Update Product Stock Summaries atomically
+    const curNet = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
+    const curGross = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0);
+
     if (isInbound) {
       item.pieces = (item.pieces || 0) + quantityIn;
-      item.currentGrossWeight = (item.currentGrossWeight || 0) + grossWeightIn;
-      item.currentNetWeight = (item.currentNetWeight || 0) + netWeightIn;
+      item.currentGrossWeight = curGross + grossWeightIn;
+      item.currentNetWeight = curNet + netWeightIn;
       item.weight = item.currentNetWeight;
       item.grossWeight = item.currentGrossWeight;
       item.currentStockValue = (item.currentStockValue || 0) + totalVal;
@@ -144,8 +168,8 @@ export class InventoryService {
       }
     } else if (isOutbound) {
       item.pieces = Math.max(0, (item.pieces || 0) - quantityOut);
-      item.currentGrossWeight = Math.max(0, (item.currentGrossWeight || 0) - grossWeightOut);
-      item.currentNetWeight = Math.max(0, (item.currentNetWeight || 0) - netWeightOut);
+      item.currentGrossWeight = Math.max(0, curGross - grossWeightOut);
+      item.currentNetWeight = Math.max(0, curNet - netWeightOut);
       item.weight = item.currentNetWeight;
       item.grossWeight = item.currentGrossWeight;
       item.currentStockValue = Math.max(0, (item.currentStockValue || 0) - totalVal);
@@ -155,24 +179,62 @@ export class InventoryService {
     }
 
     item.availableQuantity = Math.max(0, item.pieces - (item.reservedQuantity || 0));
-    item.status = item.pieces <= 0 ? "Out of Stock" : item.pieces <= item.reorderLevel ? "Low Stock" : "In Stock";
+    if (params.movementType === "KARIGAR_ISSUE" && (item.pieces <= 0 || item.currentNetWeight <= 0)) {
+      item.status = "Issued to Karigar";
+    } else {
+      item.status = (item.pieces <= 0 && item.currentNetWeight <= 0) ? "Out of Stock" : item.pieces <= item.reorderLevel ? "Low Stock" : "In Stock";
+    }
     await item.save();
 
-    // Log Audit Trail
-    await InventoryAuditLog.create({
-      tenantId,
-      user: params.userName || "Admin",
-      action: isInbound ? "Stock In" : "Stock Out",
-      productId: String(item._id),
-      productName: item.itemName || item.lot,
-      sku: item.sku || item.lot,
-      previousValue: `Qty: ${item.pieces - (isInbound ? quantityIn : -quantityOut)}`,
-      newValue: `Qty: ${item.pieces}`,
-      quantityDiff: isInbound ? quantityIn : -quantityOut,
-      weightDiff: isInbound ? netWeightIn : -netWeightOut,
-      reference: `${params.movementType} (${params.referenceId || "Direct"})`,
-      date,
-    });
+    // Universal Ledger Entry Recording
+    try {
+      // If movement is part of Jobwork, syncJobworkLedgerEntries handles the UniversalLedgerEntry with complete party and stage traceability
+      if (params.movementType === "KARIGAR_ISSUE" || params.movementType === "KARIGAR_RESTOCK" || params.referenceType === "JOBWORK") {
+        return movement;
+      }
+
+      await LedgerService.recordTransaction({
+        tenantId,
+        module: "INVENTORY",
+        subModule: params.referenceType || "STOCK_MOVEMENT",
+        transactionType: params.movementType,
+        transactionDate: date,
+        referenceType: params.referenceType || "MANUAL",
+        referenceId: params.referenceId || movementId,
+        referenceNumber: params.referenceId || movementId,
+        productId: String(item._id),
+        productName: item.itemName || item.lot,
+        sku: item.sku || item.lot,
+        barcode: item.barcode || item.lot,
+        category: item.category || "",
+        locationId: params.locationId || item.locationId || "",
+        locationName: params.locationName || item.warehouse || "",
+
+        quantity: qty,
+        unit: "Pcs",
+        grossWeight: grossWt,
+        stoneWeight: stoneWt,
+        netWeight: netWt,
+        purity: resolvedTunch,
+        fineWeight: resolvedFine,
+        rate: params.rate || item.ratePerGram || 0,
+        amount: totalVal,
+        totalAmount: totalVal,
+        debitAmount: 0,
+        creditAmount: 0,
+        inQuantity: quantityIn,
+        outQuantity: quantityOut,
+        inWeight: netWeightIn,
+        outWeight: netWeightOut,
+        inFineWeight: isInbound ? resolvedFine : 0,
+        outFineWeight: isOutbound ? resolvedFine : 0,
+        performedBy: params.userName || "Admin",
+        performedByUserId: params.userId || "",
+        notes: params.remarks || `${params.movementType} stock movement`,
+      });
+    } catch (uErr) {
+      console.warn("[InventoryService Universal Ledger Warning]", uErr);
+    }
 
     return movement;
   }

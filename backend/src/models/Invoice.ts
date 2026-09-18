@@ -25,6 +25,8 @@ export interface IInvoice extends Document {
   ewb: string;
   status: string;
   items?: any[];
+  tenantId?: string;
+  createdBy?: string;
 }
 
 const InvoiceSchema: Schema = new Schema(

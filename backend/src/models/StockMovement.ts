@@ -17,7 +17,9 @@ export type MovementType =
   | "FOUND"
   | "CONSUMPTION"
   | "PRODUCTION_IN"
-  | "PRODUCTION_OUT";
+  | "PRODUCTION_OUT"
+  | "KARIGAR_ISSUE"
+  | "KARIGAR_RESTOCK";
 
 export interface IStockMovement extends Document {
   movementId: string;
@@ -38,6 +40,8 @@ export interface IStockMovement extends Document {
   netWeightOut: number;
   stoneWeightIn: number;
   stoneWeightOut: number;
+  tunch?: number;
+  goldFineWeight?: number;
   rate: number;
   unitCost: number;
   totalValue: number;
@@ -71,11 +75,14 @@ const StockMovementSchema = new Schema<IStockMovement>(
     netWeightOut:  { type: Number, default: 0 },
     stoneWeightIn: { type: Number, default: 0 },
     stoneWeightOut:{ type: Number, default: 0 },
+    tunch:         { type: Number },
+    goldFineWeight:{ type: Number },
     rate:          { type: Number, default: 0 },
     unitCost:      { type: Number, default: 0 },
     totalValue:    { type: Number, default: 0 },
-    locationId:    { type: String, default: "MAIN_VAULT", index: true },
-    locationName:  { type: String, default: "Main HQ Vault" },
+    locationId:    { type: String, default: "", index: true },
+    locationName:  { type: String, default: "" },
+
     batchId:       { type: String, default: "" },
     userId:        { type: String, default: "SYSTEM" },
     userName:      { type: String, default: "Admin" },

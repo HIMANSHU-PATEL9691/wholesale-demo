@@ -8,6 +8,8 @@ import StockAdjustment from "../models/StockAdjustment";
 import InventoryAuditLog from "../models/InventoryAuditLog";
 import Invoice from "../models/Invoice";
 import { InventoryService } from "../services/InventoryService";
+import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
+
 
 // GET /api/inventory (Current Stock Table & Filter)
 export const getLots = async (req: Request, res: Response): Promise<void> => {
@@ -43,7 +45,26 @@ export const getLots = async (req: Request, res: Response): Promise<void> => {
     }
 
     const lots = await InventoryLot.find(query).sort({ updatedAt: -1 }).lean();
-    res.json(lots || []);
+
+    // Ensure currentNetWeight, currentGrossWeight, weight, grossWeight, and goldFineWeight are strictly synced
+    const syncedLots = (lots || []).map((item) => {
+      const curNet = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
+      const curGross = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0);
+      const tunch = Number(item.tunch) || 91.6;
+      const wstg = Number(item.wstg) || 0;
+      const calcFine = parseFloat(((curNet * (tunch + wstg)) / 100).toFixed(3));
+
+      return {
+        ...item,
+        currentNetWeight: curNet,
+        currentGrossWeight: curGross,
+        weight: curNet,
+        grossWeight: curGross,
+        goldFineWeight: calcFine,
+      };
+    });
+
+    res.json(syncedLots);
   } catch (error) {
     console.error("[getLots Error]", error);
     res.json([]);
@@ -94,15 +115,20 @@ export const createLot = async (req: Request, res: Response): Promise<void> => {
       body.itemName = body.lot;
     }
 
-    body.pieces = Number(body.pieces || body.openingQuantity || 1);
-    body.openingQuantity = Number(body.openingQuantity || body.pieces || 1);
-    body.grossWeight = Number(body.grossWeight || body.openingGrossWeight || 0);
-    body.openingGrossWeight = Number(body.openingGrossWeight || body.grossWeight || 0);
-    body.weight = Number(body.weight || body.openingNetWeight || 0);
-    body.openingNetWeight = Number(body.openingNetWeight || body.weight || 0);
-    body.currentGrossWeight = body.grossWeight;
-    body.currentNetWeight = body.weight;
-    body.availableQuantity = Math.max(0, body.pieces - (body.reservedQuantity || 0));
+    const initialPcs = Number(body.pieces || body.openingQuantity || 1);
+    const initialGross = Number(body.grossWeight || body.openingGrossWeight || 0);
+    const initialNet = Number(body.weight || body.openingNetWeight || 0);
+
+    body.openingQuantity = initialPcs;
+    body.grossWeight = initialGross;
+    body.openingGrossWeight = initialGross;
+    body.weight = initialNet;
+    body.openingNetWeight = initialNet;
+    body.pieces = 0;
+    body.currentGrossWeight = 0;
+    body.currentNetWeight = 0;
+    body.currentStockValue = 0;
+    body.availableQuantity = 0;
 
     let lot;
     try {
@@ -119,7 +145,7 @@ export const createLot = async (req: Request, res: Response): Promise<void> => {
     }
 
     // Record Opening Stock Movement if quantity/weight > 0
-    if (body.pieces > 0 || body.weight > 0) {
+    if (initialPcs > 0 || initialNet > 0) {
       try {
         await InventoryService.recordMovement({
           tenantId: body.tenantId || "default-tenant",
@@ -127,17 +153,18 @@ export const createLot = async (req: Request, res: Response): Promise<void> => {
           movementType: "OPENING",
           referenceType: "OPENING",
           referenceId: lot.lot,
-          quantity: body.pieces,
-          grossWeight: body.grossWeight,
-          netWeight: body.weight,
+          quantity: initialPcs,
+          grossWeight: initialGross,
+          netWeight: initialNet,
           stoneWeight: body.stoneWeight || 0,
           rate: body.ratePerGram || 0,
-          totalValue: body.openingValue || (body.ratePerGram ? body.ratePerGram * body.weight : 0),
+          totalValue: body.openingValue || (body.ratePerGram ? body.ratePerGram * initialNet : 0),
           locationId: body.locationId || "MAIN_VAULT",
           locationName: body.warehouse || "Main HQ Vault",
           batchId: body.batchNumber || "",
           remarks: body.remark || "Opening Stock Entry",
         });
+        lot = (await InventoryLot.findById(lot._id)) || lot;
       } catch (movErr) {
         console.warn("[recordMovement Warning]", movErr);
       }
@@ -182,11 +209,33 @@ export const deleteLot = async (req: Request, res: Response): Promise<void> => {
     if (!deleted) {
       deleted = await InventoryLot.findOneAndDelete({ lot: id });
     }
-    res.json({ message: "Inventory item deleted", deleted });
+
+    if (deleted) {
+      const lotId = String(deleted._id);
+      const lotCode = deleted.lot;
+      await StockMovement.deleteMany({
+        $or: [
+          { productId: lotId },
+          { referenceId: lotCode },
+          { barcode: lotCode },
+          { sku: lotCode },
+        ],
+      });
+      await UniversalLedgerEntry.deleteMany({
+        $or: [
+          { referenceId: lotId },
+          { referenceId: lotCode },
+          { referenceNumber: lotCode },
+        ],
+      });
+    }
+
+    res.json({ message: "Inventory item and associated movements deleted", deleted });
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
   }
 };
+
 
 // GET /api/inventory/ledger (Central Stock Ledger with Running Balances)
 export const getInventoryLedger = async (req: Request, res: Response): Promise<void> => {
@@ -213,16 +262,35 @@ export const getInventoryLedger = async (req: Request, res: Response): Promise<v
 
     const rawMovements = await StockMovement.find(filter).sort({ date: 1, _id: 1 }).lean();
 
-    // Clean up & filter out movements for deleted invoices
-    const activeInvoices = await Invoice.find().select("no billNo").lean();
-    const activeInvNumbers = new Set(
-      activeInvoices.flatMap((i: any) => [i.no, i.billNo, String(i._id)]).filter(Boolean)
-    );
+    // Clean up & filter out movements for non-existent / deleted items, POs, Jobworks, or Invoices
+    const [activeInvoices, activeLots, activePOs, activeJobs] = await Promise.all([
+      Invoice.find().select("no billNo _id").lean(),
+      InventoryLot.find().select("lot sku barcode _id itemName tunch wstg purity stamp goldFineWeight weight grossWeight").lean(),
+      (await import("../models/PurchaseOrder")).default.find().select("poNo billNo _id").lean(),
+      (await import("../models/Jobwork")).default.find().select("jobNo _id").lean(),
+    ]);
+
+    const activeInvNumbers = new Set(activeInvoices.flatMap((i: any) => [i.no, i.billNo, String(i._id)]).filter(Boolean));
+    const activeLotIds = new Set(activeLots.flatMap((l: any) => [l.lot, l.sku, l.barcode, String(l._id)]).filter(Boolean));
+    const activePONumbers = new Set(activePOs.flatMap((p: any) => [p.poNo, p.billNo, String(p._id)]).filter(Boolean));
+    const activeJobNumbers = new Set(activeJobs.flatMap((j: any) => [j.jobNo, String(j._id)]).filter(Boolean));
 
     const movements = rawMovements.filter((m: any) => {
-      // If movement reference is an invoice, ensure the invoice is currently active
-      if (m.referenceType === "INVOICE" || m.referenceType === "CANCEL_INVOICE" || (m.referenceId && m.referenceId.startsWith("INV-"))) {
+      // If movement is linked to a specific lot/product that no longer exists in stock
+      if (m.productId && String(m.productId).match(/^[0-9a-fA-F]{24}$/) && !activeLotIds.has(String(m.productId))) {
+        return false;
+      }
+      if (m.referenceType === "INVOICE" || m.referenceType === "CANCEL_INVOICE" || (m.referenceId && String(m.referenceId).startsWith("INV-"))) {
         return activeInvNumbers.has(m.referenceId);
+      }
+      if (m.referenceType === "PURCHASE" || m.referenceType === "PURCHASE_ORDER" || (m.referenceId && String(m.referenceId).startsWith("PUR-"))) {
+        return activePONumbers.has(m.referenceId);
+      }
+      if (m.referenceType === "JOBWORK" || (m.referenceId && String(m.referenceId).startsWith("JOB-"))) {
+        return activeJobNumbers.has(m.referenceId);
+      }
+      if (m.movementType === "OPENING" || m.referenceType === "IMPORT" || (m.referenceId && String(m.referenceId).startsWith("LOT-"))) {
+        return activeLotIds.has(m.referenceId) || activeLotIds.has(m.productId);
       }
       return true;
     });
@@ -233,13 +301,32 @@ export const getInventoryLedger = async (req: Request, res: Response): Promise<v
     let runningNetWt = 0;
     let runningVal = 0;
 
-    const ledger = movements.map((m) => {
+    const ledger = movements.map((m: any) => {
       const inQty = m.quantityIn || 0;
       const outQty = m.quantityOut || 0;
       const inGrossWt = m.grossWeightIn || 0;
       const outGrossWt = m.grossWeightOut || 0;
       const inNetWt = m.netWeightIn || 0;
       const outNetWt = m.netWeightOut || 0;
+
+      const qty = Math.max(inQty, outQty) || m.quantity || 1;
+      const netWt = Math.max(inNetWt, outNetWt) || m.netWeight || m.weight || 0;
+      const grossWt = Math.max(inGrossWt, outGrossWt) || m.grossWeight || netWt;
+
+      // Try resolving lot details if missing from movement doc
+      const itemLot = activeLots.find(
+        (l: any) => String(l._id) === String(m.productId) || l.lot === m.referenceId || l.sku === m.sku || l.barcode === m.barcode
+      );
+
+      const resolvedTunch = (m.tunch !== undefined && m.tunch !== null && Number(m.tunch) > 0)
+        ? Number(m.tunch)
+        : (itemLot?.tunch || (itemLot?.purity ? Number(itemLot.purity.replace(/[^0-9.]/g, '')) : 0) || ((m.productName?.toLowerCase().includes("fine") || itemLot?.itemName?.toLowerCase().includes("fine")) ? 99.9 : 91.6));
+
+      const resolvedFine = (m.goldFineWeight !== undefined && m.goldFineWeight !== null && Number(m.goldFineWeight) > 0)
+        ? Number(m.goldFineWeight)
+        : (itemLot?.goldFineWeight && Math.abs((itemLot.weight || 0) - netWt) < 0.001
+            ? Number(itemLot.goldFineWeight)
+            : parseFloat(((netWt * (resolvedTunch + (itemLot?.wstg || 0))) / 100).toFixed(3)));
 
       const openingQty = runningQty;
       const openingGrossWt = runningGrossWt;
@@ -249,7 +336,7 @@ export const getInventoryLedger = async (req: Request, res: Response): Promise<v
       runningGrossWt += inGrossWt - outGrossWt;
       runningNetWt += inNetWt - outNetWt;
 
-      if (["OPENING", "PURCHASE", "STOCK_IN", "SALE_RETURN", "ADJUSTMENT_IN", "FOUND"].includes(m.movementType)) {
+      if (["OPENING", "PURCHASE", "STOCK_IN", "SALE_RETURN", "ADJUSTMENT_IN", "FOUND", "KARIGAR_RESTOCK"].includes(m.movementType)) {
         runningVal += m.totalValue || 0;
       } else {
         runningVal = Math.max(0, runningVal - (m.totalValue || 0));
@@ -257,6 +344,13 @@ export const getInventoryLedger = async (req: Request, res: Response): Promise<v
 
       return {
         ...m,
+        quantity: qty,
+        netWeight: netWt,
+        grossWeight: grossWt,
+        tunch: resolvedTunch,
+        goldFineWeight: resolvedFine,
+        itemName: m.productName || (itemLot ? itemLot.itemName : (m.itemName || "Gold Item")),
+        lotCode: m.barcode || m.sku || m.lot || (itemLot ? itemLot.lot : (m.productId || "")),
         openingQty,
         closingQty: runningQty,
         openingGrossWt,
@@ -519,5 +613,16 @@ export const getAuditLog = async (req: Request, res: Response): Promise<void> =>
     res.json(logs || []);
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
+  }
+};
+
+// DELETE /api/inventory/movements/:id
+export const deleteStockMovement = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    await StockMovement.findByIdAndDelete(id);
+    res.json({ message: "Stock movement ledger entry deleted successfully" });
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
   }
 };

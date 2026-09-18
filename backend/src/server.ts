@@ -4,6 +4,7 @@ import dotenv from "dotenv";
 import { connectDB } from "./config/db";
 
 import customerRoutes from "./routes/customerRoutes";
+import supplierRoutes from "./routes/supplierRoutes";
 import metalRateRoutes from "./routes/metalRateRoutes";
 import orderRoutes from "./routes/orderRoutes";
 import invoiceRoutes from "./routes/invoiceRoutes";
@@ -29,6 +30,7 @@ app.use(express.json());
 
 // Routes
 app.use("/api/customers", customerRoutes);
+app.use("/api/suppliers", supplierRoutes);
 app.use("/api/metal-rates", metalRateRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/invoices", invoiceRoutes);

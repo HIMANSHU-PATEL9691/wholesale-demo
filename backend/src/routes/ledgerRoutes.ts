@@ -1,10 +1,45 @@
 import { Router } from "express";
-import { getLedgerEntries, createLedgerEntry, deleteLedgerEntry } from "../controllers/ledgerController";
+import {
+  getLedgerEntries,
+  getCustomerKhata,
+  createJamaVoucher,
+  createDiyaVoucher,
+  createGoldJamaVoucher,
+  createGoldDiyaVoucher,
+  createBhaavKaatVoucher,
+  createGiveGoldItemVoucher,
+  createTransactionVoucher,
+  cancelLedgerEntry,
+  getCustomerStatement,
+  getCustomerReports,
+  createLedgerEntry,
+  deleteLedgerEntry,
+  getUniversalLedgerController,
+  reconcileUniversalLedgerController,
+  getAuditTrailController,
+} from "../controllers/ledgerController";
 
 const router = Router();
 
+router.get("/universal", getUniversalLedgerController);
+router.get("/reconcile", reconcileUniversalLedgerController);
+router.get("/audit-trail", getAuditTrailController);
+
 router.get("/", getLedgerEntries);
+router.get("/khata/:partyName?", getCustomerKhata);
+router.get("/statement", getCustomerStatement);
+router.get("/reports", getCustomerReports);
+
+router.post("/jama", createJamaVoucher);
+router.post("/diya", createDiyaVoucher);
+router.post("/gold-jama", createGoldJamaVoucher);
+router.post("/gold-diya", createGoldDiyaVoucher);
+router.post("/bhaav-kaat", createBhaavKaatVoucher);
+router.post("/give-gold-item", createGiveGoldItemVoucher);
+router.post("/transaction", createTransactionVoucher);
 router.post("/", createLedgerEntry);
+
+router.put("/:id/cancel", cancelLedgerEntry);
 router.delete("/:id", deleteLedgerEntry);
 
 export default router;

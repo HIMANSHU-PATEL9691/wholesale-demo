@@ -19,12 +19,14 @@ import {
   recalculateInventory,
   importOpeningStock,
   getAuditLog,
+  deleteStockMovement,
 } from "../controllers/inventoryController";
 
 const router = Router();
 
 // Specialized Sub-routes (must come BEFORE parameterized /:id routes)
 router.get("/ledger", getInventoryLedger);
+router.delete("/movements/:id", deleteStockMovement);
 router.get("/valuation", getStockValuation);
 router.get("/low-stock", getLowStockItems);
 router.get("/dead-stock", getDeadStockItems);

@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document } from "mongoose";
 
 export interface IKarigar extends Document {
+  tenantId?: string;
   code: string;
   name: string;
   username: string;
@@ -12,12 +13,24 @@ export interface IKarigar extends Document {
   goldReturned: number;
   jobCount: number;
 
-  // Fine Metal & Cash Balances
-  fineGoldBalance: number; // gms (Positive = Karigar owes fine gold to vault, Negative = Vault owes Karigar)
-  silverFineBalance: number; // gms
-  diamondBalance: number; // carats (Positive = Karigar holds diamonds)
-  diamondPcs: number; // pieces
-  cashBalance: number; // INR (Positive = Dr / Receivable, Negative = Cr / Payable)
+  // Dual Balance Model:
+  // 1. Physical Job Material Balance (gold currently in artisan's hands for active jobs)
+  jobMaterialBalance: number; // gms
+
+  // 2. Net Khata Balances (metal difference created: + = Credit/Shop owes, - = Debit/Karigar owes)
+  fineGoldKhata: number; // gms
+  silverFineKhata: number; // gms
+  diamondKhataCarats: number; // carats
+  diamondKhataPcs: number; // pieces
+  cashKhataBalance: number; // INR
+
+  // Legacy field aliases
+  fineGoldBalance: number;
+  silverFineBalance: number;
+  diamondBalance: number;
+  diamondPcs: number;
+  cashBalance: number;
+
   openingFineGold: number;
   openingCash: number;
   balDate?: string;
@@ -37,22 +50,33 @@ export interface IKarigar extends Document {
 
 const KarigarSchema: Schema = new Schema(
   {
+    tenantId: { type: String, default: "default-tenant", index: true },
     code: { type: String, required: true, unique: true },
     name: { type: String, required: true },
-    username: { type: String, required: true, unique: true },
-    password: { type: String, required: true },
-    phone: { type: String, required: true },
+    username: { type: String, default: "" },
+    password: { type: String, default: "" },
+    phone: { type: String, default: "" },
     specialization: { type: String, default: "General Ornaments" },
     status: { type: String, default: "Active" },
     goldIssued: { type: Number, default: 0 },
     goldReturned: { type: Number, default: 0 },
     jobCount: { type: Number, default: 0 },
 
+    // Physical Job Stock vs Net Khata Balances
+    jobMaterialBalance: { type: Number, default: 0 },
+    fineGoldKhata: { type: Number, default: 0 },
+    silverFineKhata: { type: Number, default: 0 },
+    diamondKhataCarats: { type: Number, default: 0 },
+    diamondKhataPcs: { type: Number, default: 0 },
+    cashKhataBalance: { type: Number, default: 0 },
+
+    // Legacy fields
     fineGoldBalance: { type: Number, default: 0 },
     silverFineBalance: { type: Number, default: 0 },
     diamondBalance: { type: Number, default: 0 },
     diamondPcs: { type: Number, default: 0 },
     cashBalance: { type: Number, default: 0 },
+
     openingFineGold: { type: Number, default: 0 },
     openingCash: { type: Number, default: 0 },
     balDate: { type: String, default: () => new Date().toISOString().split("T")[0] },

@@ -7,6 +7,9 @@ import Customer from "../models/Customer";
 import StockMovement from "../models/StockMovement";
 import InventoryAuditLog from "../models/InventoryAuditLog";
 import { InventoryService } from "../services/InventoryService";
+import { LedgerService } from "../services/LedgerService";
+import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
+
 
 export const getInvoices = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -112,6 +115,42 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
       }
     }
 
+    // Record Customer & Sales Universal Ledger Entry
+    try {
+      await LedgerService.recordTransaction({
+        tenantId: saved.tenantId || "default-tenant",
+        module: "CUSTOMER",
+        subModule: "SALES_INVOICE",
+        transactionType: "SALE",
+        transactionDate: saved.date ? new Date(saved.date) : new Date(),
+        referenceType: "INVOICE",
+        referenceId: String(saved._id),
+        referenceNumber: invNo,
+        partyType: "Customer",
+        partyId: partyName,
+        partyName: partyName || "Walk-in Customer",
+        totalAmount: saved.total || 0,
+        debitAmount: saved.total || 0,
+        creditAmount: (saved.cashAmount || 0) + (saved.onlineAmount || 0),
+        fineWeight: netGoldFineChange,
+        outFineWeight: netGoldFineChange,
+        performedBy: saved.createdBy || "System Admin",
+        notes: `Invoice #${invNo} created for ${partyName}`,
+        remarks: `Total: ₹${saved.total || 0}, Paid: ₹${(saved.cashAmount || 0) + (saved.onlineAmount || 0)}`,
+      });
+
+      await LedgerService.logAudit({
+        user: saved.createdBy || "System Admin",
+        action: "SALE",
+        module: "SALES",
+        recordId: invNo,
+        recordTitle: `Sales Invoice ${invNo}`,
+        newValue: saved,
+      });
+    } catch (uErr) {
+      console.warn("[invoiceController Ledger Warning]", uErr);
+    }
+
     res.status(201).json(saved);
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
@@ -171,12 +210,22 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
           ],
         });
 
-        // 2. Delete all associated financial ledger entries for this invoice
+        // 2. Delete all associated financial & universal ledger entries for this invoice
         await LedgerEntry.deleteMany({
           $or: [
             { voucher: regex },
             { vno: regex },
             { particulars: regex },
+          ],
+        });
+
+        await UniversalLedgerEntry.deleteMany({
+          $or: [
+            { referenceId: String(deleted._id) },
+            { referenceId: invNo },
+            { referenceId: regex },
+            { referenceNumber: invNo },
+            { referenceNumber: regex },
           ],
         });
       }

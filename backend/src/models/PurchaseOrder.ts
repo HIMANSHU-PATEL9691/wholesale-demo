@@ -101,6 +101,8 @@ export interface IPurchaseOrder extends Document {
   stage: string;
   status: string;
   jobworkRefs?: string[];
+  tenantId?: string;
+  createdBy?: string;
 }
 
 const PurchaseOrderItemSchema = new Schema({
