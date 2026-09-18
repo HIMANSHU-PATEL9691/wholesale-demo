@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -32,8 +32,9 @@ import { PageHeader, Panel, StatCard, StatusPill } from "@/components/erp/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { UniversalLedger } from "@/components/ledger/UniversalLedger";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -67,48 +68,13 @@ import {
   getKarigarsApi,
   createJobworkApi,
   getJobworksApi,
-  getCustomersApi,
+  getSuppliersApi,
+  updateSupplierApi,
+  createLedgerEntryApi,
 } from "@/lib/api";
 
-// Preset Parties / Vendors Master for Quick Selection
-const PARTY_MASTER: Record<string, { address: string; phone: string; gstin: string; lastBal: number }> = {
-  "A.K.TRADERS": {
-    address: "A-24, Ashok Nagar, Uttar Pradesh",
-    phone: "8432695716",
-    gstin: "66XXXXX0000A6Z5",
-    lastBal: 25000,
-  },
-  "Kalyan Bullion Refinery": {
-    address: "Plot 102, Zaveri Bazaar, Surat, Gujarat",
-    phone: "9825012345",
-    gstin: "24AAACK1234F1Z1",
-    lastBal: 120000,
-  },
-  "Surat Diamond Syndicate": {
-    address: "Ring Road, Surat, Gujarat",
-    phone: "9879054321",
-    gstin: "24AABCS5678G2Z3",
-    lastBal: 45000,
-  },
-  "Rajhans Silver Works": {
-    address: "Manek Chowk, Ahmedabad, Gujarat",
-    phone: "9909011223",
-    gstin: "24AACCR9988H1Z4",
-    lastBal: 0,
-  },
-  "Meena Manufacturing": {
-    address: "Soni Bazaar, Rajkot, Gujarat",
-    phone: "9824233445",
-    gstin: "24AABCM3322J1Z8",
-    lastBal: 65000,
-  },
-  "Standard Bullion Corp": {
-    address: "Bullion House, BKC, Mumbai",
-    phone: "9820099887",
-    gstin: "27AAACS1122K1Z9",
-    lastBal: 210000,
-  },
-};
+// Party Master
+const PARTY_MASTER: Record<string, { address: string; phone: string; gstin: string; lastBal: number; lastGoldBal: number }> = {};
 
 interface PurchaseItemRow {
   id: string;
@@ -161,8 +127,8 @@ export function PurchasePage() {
   // Voucher Form State
   const [voucherDate, setVoucherDate] = useState(new Date().toISOString().split("T")[0]);
   const [seriesType, setSeriesType] = useState<string>("PURCHASE M");
-  const [billNo, setBillNo] = useState("1");
-  const [supplierName, setSupplierName] = useState("SANMATI JEWELLRS");
+  const [billNo, setBillNo] = useState("");
+  const [supplierName, setSupplierName] = useState("");
   const [narration, setNarration] = useState("");
   const [isFinalVoucher, setIsFinalVoucher] = useState(true);
 
@@ -187,21 +153,21 @@ export function PurchasePage() {
   const [goldBhavNarration, setGoldBhavNarration] = useState("");
   const [goldBhavList, setGoldBhavList] = useState<any[]>([]);
 
-  // Dynamic Multi-Item Table State (Matching Screenshot 1: BENGAL 340.000g Net.Wt)
+  // Dynamic Multi-Item Table State
   const [items, setItems] = useState<PurchaseItemRow[]>([
     {
       id: "1",
-      itemName: "BENGAL",
-      stamp: "22K",
+      itemName: "",
+      stamp: "",
       remarks: "",
-      qty: 1,
+      qty: 0,
       unit: "Gm",
-      grossWeight: 340,
+      grossWeight: 0,
       lessWeight: 0,
-      netWeight: 340,
-      tunch: 92,
+      netWeight: 0,
+      tunch: 0,
       wstg: 0,
-      goldFineWeight: 312.8,
+      goldFineWeight: 0,
       silverFineWeight: 0,
       rate: 0,
       labourRate: 0,
@@ -218,8 +184,8 @@ export function PurchasePage() {
   const [packingAmount, setPackingAmount] = useState<number>(0);
   const [freightPercent, setFreightPercent] = useState<number>(0);
   const [freightAmount, setFreightAmount] = useState<number>(0);
-  const [insurancePercent, setInsurancePercent] = useState<number>(2);
-  const [insuranceAmount, setInsuranceAmount] = useState<number>(6700);
+  const [insurancePercent, setInsurancePercent] = useState<number>(0);
+  const [insuranceAmount, setInsuranceAmount] = useState<number>(0);
   const [roundOffAmount, setRoundOffAmount] = useState<number>(0);
 
   // Active MMI Settlement Dock Inline Form Action ("1" through "0" or null)
@@ -300,6 +266,7 @@ export function PurchasePage() {
   const [poEndDate, setPoEndDate] = useState("");
 
   // Modals for Detail / Edit / Print / Issue to Karigar
+  const [editingOrder, setEditingOrder] = useState<any | null>(null);
   const [selectedPO, setSelectedPO] = useState<any | null>(null);
   const [selectedPoForPrint, setSelectedPoForPrint] = useState<any | null>(null);
 
@@ -315,16 +282,18 @@ export function PurchasePage() {
   const [issueExpectedDate, setIssueExpectedDate] = useState("3 Days");
 
   const loadData = async () => {
-    const [pData, kData, jData, cData] = await Promise.all([
+    const [pData, kData, jData, sData] = await Promise.all([
       getPurchaseOrdersApi(),
       getKarigarsApi(),
       getJobworksApi(),
-      getCustomersApi(),
+      getSuppliersApi(),
     ]);
     if (pData) setOrders(pData);
     if (kData) setKarigarList(kData);
     if (jData) setJobworkList(jData);
-    if (cData) setCustomerList(cData);
+    if (sData && Array.isArray(sData)) {
+      setCustomerList(sData);
+    }
   };
 
   const location = useLocation();
@@ -359,43 +328,101 @@ export function PurchasePage() {
     };
   }, [location.search]);
 
-  // Selected Party Info
-  const selectedPartyInfo = PARTY_MASTER[supplierName] || {
-    address: "Main B2B Market, Gujarat",
-    phone: "9876543210",
-    gstin: "24AAAAA0000A1Z5",
-    lastBal: 0,
-  };
+  // Supplier Options extracted exclusively from database supplier accounts
+  const supplierOptions = useMemo(() => {
+    if (!customerList || customerList.length === 0) return [];
+
+    return customerList.map((c: any) => ({
+      id: c.id || c._id || c.code || c.name,
+      name: c.name,
+      firmName: c.firmName || "",
+      city: c.city || "",
+    }));
+  }, [customerList]);
+
+  // Selected Party / Supplier Info lookup from DB customerList with fallback to PARTY_MASTER
+  const selectedPartyInfo = useMemo(() => {
+    const matchedDb = (customerList || []).find(
+      (c) => c.name === supplierName || c.firmName === supplierName || c.id === supplierName || c._id === supplierName
+    );
+    if (matchedDb) {
+      const fullAddress = [matchedDb.address, matchedDb.city, matchedDb.state]
+        .filter(Boolean)
+        .join(", ");
+      return {
+        address: fullAddress || matchedDb.address || "Address not specified",
+        phone: matchedDb.phone || matchedDb.mobile || "N/A",
+        gstin: matchedDb.gstin || "N/A",
+        lastBal: Number(
+          matchedDb.outstanding ??
+            (typeof matchedDb.openingBalance === "number"
+              ? matchedDb.openingBalance
+              : matchedDb.openingBalance?.amount) ??
+            matchedDb.cashAmountOpening ??
+            0
+        ) || 0,
+        lastGoldBal: Number(
+          matchedDb.fineGoldBalance ??
+            matchedDb.goldFineOpening ??
+            matchedDb.openingBalance?.goldFine ??
+            0
+        ) || 0,
+      };
+    }
+    return (
+      PARTY_MASTER[supplierName] || {
+        address: "",
+        phone: "",
+        gstin: "",
+        lastBal: 0,
+        lastGoldBal: 0,
+      }
+    );
+  }, [customerList, supplierName]);
 
   // Calculations for Item Table
   const totalItemQty = items.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
   const itemSubtotal = items.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
 
-  // Auto calculation for Insurance amount if % is set
+  // Auto calculation for Sundry amounts if % is set
   useEffect(() => {
     if (insurancePercent > 0 && itemSubtotal > 0) {
-      setInsuranceAmount(Math.round((itemSubtotal * insurancePercent) / 100));
+      setInsuranceAmount(parseFloat(((itemSubtotal * insurancePercent) / 100).toFixed(2)));
     }
   }, [insurancePercent, itemSubtotal]);
+
+  useEffect(() => {
+    if (packingPercent > 0 && itemSubtotal > 0) {
+      setPackingAmount(parseFloat(((itemSubtotal * packingPercent) / 100).toFixed(2)));
+    }
+  }, [packingPercent, itemSubtotal]);
+
+  useEffect(() => {
+    if (freightPercent > 0 && itemSubtotal > 0) {
+      setFreightAmount(parseFloat(((itemSubtotal * freightPercent) / 100).toFixed(2)));
+    }
+  }, [freightPercent, itemSubtotal]);
 
   // Total Gross Wt & Fine Wt Sums
   const totalGrossWt = items.reduce((sum, i) => sum + (Number(i.grossWeight) || 0), 0);
   const totalGoldFine = items.reduce((sum, i) => sum + (Number(i.goldFineWeight) || 0), 0);
 
   // Total Sundry Charges
-  const totalSundry = packingAmount + freightAmount + insuranceAmount + roundOffAmount;
+  const totalSundry = (Number(packingAmount) || 0) + (Number(freightAmount) || 0) + (Number(insuranceAmount) || 0) + (Number(roundOffAmount) || 0);
 
-  // Tax Calculation (CGST & SGST for RD Purchase - e.g. 14% CGST + 14% SGST or 1.5% + 1.5% for Gold)
-  const isRD = seriesType === "RD PURCHASE";
-  const taxRatePercent = isRD ? 14 : 0;
+  // Tax Calculation (No GST)
   const taxableBase = itemSubtotal + totalSundry;
-  const cgstAmount = isRD ? Math.round((taxableBase * taxRatePercent) / 100) : 0;
-  const sgstAmount = isRD ? Math.round((taxableBase * taxRatePercent) / 100) : 0;
-  const totalTax = cgstAmount + sgstAmount;
+  const cgstAmount = 0;
+  const sgstAmount = 0;
+  const totalTax = 0;
 
-  // Bill Totals & Settlement Dock Cash Adjustments
+  // Bill Totals & Settlement Dock Cash/Gold Adjustments
   const billTotal = taxableBase + totalTax;
   const lastBalance = selectedPartyInfo.lastBal;
+  const lastGoldBalance = selectedPartyInfo.lastGoldBal || 0;
+  const metalPaidWeight = metalPaidList.reduce((sum, m) => sum + (Number(m.fineWeight) || 0), 0);
+  const closingGoldBalance = lastGoldBalance + totalGoldFine - metalPaidWeight;
+
   const totalSettlementCash =
     (receiptList[0]?.amount || 0) +
     (paymentList[0]?.amount || 0) +
@@ -407,7 +434,7 @@ export function PurchasePage() {
     (balAdjustList[0]?.cashAmount || 0) -
     (commisionList[0]?.amount || 0);
 
-  const closingBalance = lastBalance - billTotal + totalSettlementCash;
+  const closingBalance = lastBalance + billTotal - totalSettlementCash;
 
   // Update item row field
   // Recalculate Purchase Item Row Calculations + Item Master Auto-Fetch
@@ -551,14 +578,14 @@ export function PurchasePage() {
       {
         id: newId,
         itemName: "",
-        stamp: "22K",
+        stamp: "",
         remarks: "",
-        qty: 1,
+        qty: 0,
         unit: "Gm",
         grossWeight: 0,
         lessWeight: 0,
         netWeight: 0,
-        tunch: 91.6,
+        tunch: 0,
         wstg: 0,
         goldFineWeight: 0,
         silverFineWeight: 0,
@@ -582,14 +609,131 @@ export function PurchasePage() {
     setItems((prev) => prev.filter((i) => i.id !== id));
   };
 
-  // Start New Entry after Series Selection
-  const handleConfirmSeriesSelection = () => {
-    setSeriesType(selectedSeries);
-    setIsSeriesModalOpen(false);
-
-    // Auto generate next Bill No
-    const nextBillNo = String(orders.length + 259);
+  // Start New Purchase Voucher Entry
+  const handleOpenNewVoucher = () => {
+    setEditingOrder(null);
+    setSeriesType("PURCHASE M");
+    const nextBillNo = String(orders.length + 1);
     setBillNo(nextBillNo);
+    setSupplierName("");
+    setNarration("");
+    setIsFinalVoucher(true);
+    setPackingAmount(0);
+    setFreightAmount(0);
+    setInsuranceAmount(0);
+    setRoundOffAmount(0);
+    setMetalPaidList([]);
+    setGoldBhavList([]);
+    setIsPaymentDockOpen(false);
+    setPaymentAmountInput("");
+    setItems([
+      {
+        id: "1",
+        itemName: "",
+        stamp: "",
+        remarks: "",
+        qty: 0,
+        unit: "Gm",
+        grossWeight: 0,
+        lessWeight: 0,
+        netWeight: 0,
+        tunch: 0,
+        wstg: 0,
+        goldFineWeight: 0,
+        silverFineWeight: 0,
+        rate: 0,
+        labourRate: 0,
+        on: "Wt",
+        otherCharges: 0,
+        discountPercent: 0,
+        discountAmount: 0,
+        total: 0,
+      },
+    ]);
+    setIsVoucherModalOpen(true);
+  };
+
+  // Open Edit Purchase Voucher Modal
+  const handleOpenEditVoucher = (order: any) => {
+    setEditingOrder(order);
+    setVoucherDate(order.date || new Date().toISOString().split("T")[0]);
+    setSeriesType(order.series || order.seriesType || "PURCHASE M");
+    setBillNo(order.billNo || "");
+    setSupplierName(order.supplier || order.supplierName || "");
+    setNarration(order.narration || "");
+    setIsFinalVoucher(typeof order.isFinalVoucher === "boolean" ? order.isFinalVoucher : true);
+
+    if (Array.isArray(order.items) && order.items.length > 0) {
+      setItems(
+        order.items.map((i: any, idx: number) => ({
+          id: String(i.id || i._id || idx + 1),
+          itemName: i.itemName || "",
+          stamp: i.stamp || "",
+          remarks: i.remarks || "",
+          qty: Number(i.qty || i.pieces || 1),
+          unit: i.unit || "Gm",
+          grossWeight: Number(i.grossWeight || i.weight || 0),
+          lessWeight: Number(i.lessWeight || 0),
+          netWeight: Number(i.netWeight || (Number(i.grossWeight || 0) - Number(i.lessWeight || 0))),
+          tunch: Number(i.tunch || 0),
+          wstg: Number(i.wstg || 0),
+          goldFineWeight: Number(i.goldFineWeight || i.fineGoldWeight || 0),
+          silverFineWeight: Number(i.silverFineWeight || 0),
+          rate: Number(i.rate || 0),
+          labourRate: Number(i.labourRate || 0),
+          on: i.on || "Wt",
+          otherCharges: Number(i.otherCharges || 0),
+          discountPercent: Number(i.discountPercent || 0),
+          discountAmount: Number(i.discountAmount || 0),
+          total: Number(i.total || 0),
+        }))
+      );
+    } else {
+      setItems([
+        {
+          id: "1",
+          itemName: order.itemName || "Inward Item",
+          stamp: order.purity || "22K",
+          remarks: "",
+          qty: Number(order.pieces || order.quantity || 1),
+          unit: "Gm",
+          grossWeight: Number(order.grossWeight || order.weight || 0),
+          lessWeight: Number(order.lessWeight || 0),
+          netWeight: Number(order.netWeight || order.weight || 0),
+          tunch: Number(order.tunch || 91.6),
+          wstg: Number(order.wstg || 0),
+          goldFineWeight: Number(order.fineGoldWeight || 0),
+          silverFineWeight: 0,
+          rate: Number(order.rate || 0),
+          labourRate: 0,
+          on: "Wt",
+          otherCharges: 0,
+          discountPercent: 0,
+          discountAmount: 0,
+          total: Number(order.amount || 0),
+        },
+      ]);
+    }
+
+    setPackingAmount(order.sundryCharges?.packing || 0);
+    setFreightAmount(order.sundryCharges?.freight || 0);
+    setInsuranceAmount(order.sundryCharges?.insurance || 0);
+    setRoundOffAmount(order.sundryCharges?.roundOff || 0);
+
+    setMetalPaidList(order.metalPaidDetails || []);
+    setGoldBhavList(order.goldBhavDetails || []);
+
+    if (order.paymentDetails) {
+      setIsPaymentDockOpen(true);
+      setPaymentAmountInput(String(order.paymentDetails.paidAmount || ""));
+      setPaymentMode(order.paymentDetails.paymentMode || "CASH");
+      setPaymentAccount(order.paymentDetails.paymentAccount || "CASH");
+      setPaymentParticulars(order.paymentDetails.paymentRemarks || "Purchase Invoice Payment");
+    } else {
+      setIsPaymentDockOpen(false);
+      setPaymentAmountInput("");
+    }
+
     setIsVoucherModalOpen(true);
   };
 
@@ -605,10 +749,10 @@ export function PurchasePage() {
       return;
     }
 
-    const nextPoNo = `PUR-${String(orders.length + 1).padStart(3, "0")}`;
+    const voucherNo = editingOrder ? editingOrder.no : `PUR-${String(orders.length + 1).padStart(3, "0")}`;
 
-    const newVoucher = {
-      no: nextPoNo,
+    const voucherPayload = {
+      no: voucherNo,
       series: seriesType,
       date: voucherDate,
       billNo: billNo || "259",
@@ -645,9 +789,9 @@ export function PurchasePage() {
       goldBhavDetails: goldBhavList,
       itemName: items.map((i) => i.itemName).filter(Boolean).join(", ") || "General Jewellery Purchase",
       metal: items[0]?.itemName?.toLowerCase().includes("gold") ? "Pure Gold 24K" : "General Goods",
-      weight: totalItemQty,
-      fineGoldWeight: items[0]?.itemName?.toLowerCase().includes("gold") ? totalItemQty : 0,
-      remainingWeight: items[0]?.itemName?.toLowerCase().includes("gold") ? totalItemQty : 0,
+      weight: totalGrossWt,
+      fineGoldWeight: totalGoldFine,
+      remainingWeight: totalGoldFine,
       pieces: totalItemQty,
       rate: items[0]?.rate || 0,
       amount: billTotal,
@@ -673,24 +817,69 @@ export function PurchasePage() {
           paymentRemarks: paymentParticulars,
         }
         : undefined,
-      stage: "Received",
-      status: "Approved",
-      jobworkRefs: [],
+      stage: editingOrder?.stage || "Received",
+      status: editingOrder?.status || "Approved",
+      jobworkRefs: editingOrder?.jobworkRefs || [],
     };
 
     try {
-      const saved = await createPurchaseOrderApi(newVoucher);
-      const finalEntry = saved || newVoucher;
-      setOrders([finalEntry, ...orders]);
+      if (editingOrder) {
+        const editId = editingOrder._id || editingOrder.no;
+        const updated = await updatePurchaseOrderApi(editId, voucherPayload);
+        const finalEntry = updated || { ...editingOrder, ...voucherPayload };
+        setOrders((prev) =>
+          prev.map((o) => ((o._id || o.no) === editId ? finalEntry : o))
+        );
+        toast.success(`Purchase Voucher "${voucherNo}" updated successfully!`);
+      } else {
+        const saved = await createPurchaseOrderApi(voucherPayload);
+        const finalEntry = saved || voucherPayload;
+        setOrders([finalEntry, ...orders]);
 
-      toast.success(
-        `Purchase Voucher "${nextPoNo}" (${seriesType}) saved successfully! Bill Total: ${inr(billTotal)}`
-      );
+        // Auto-link purchase items to Supplier Profile & Khata Ledger
+        try {
+          const itemNamesStr = items.map((i) => i.itemName).filter(Boolean).join(", ");
+          await createLedgerEntryApi({
+            partyName: supplierName,
+            voucherType: "Purchase Inward",
+            voucherNo: voucherNo,
+            date: voucherDate,
+            debitAmount: billTotal,
+            amount: billTotal,
+            weightGrams: totalGoldFine,
+            narration: `Inward Purchase Bill #${billNo || "259"} — Items: ${itemNamesStr} (${totalGrossWt.toFixed(3)}g Gross)`,
+            items: items,
+          });
+
+          // Find supplier in customerList and update their outstanding cash & fine gold balances
+          const matchedSupplier = customerList.find(
+            (c: any) =>
+              c.name?.toLowerCase().trim() === supplierName.toLowerCase().trim() ||
+              (c.firmName && c.firmName.toLowerCase().trim() === supplierName.toLowerCase().trim())
+          );
+          if (matchedSupplier && matchedSupplier._id) {
+            const currentCash = matchedSupplier.outstanding || matchedSupplier.cashAmountOpening || 0;
+            const currentGold = matchedSupplier.fineGoldBalance || matchedSupplier.goldFineOpening || 0;
+            await updateSupplierApi(matchedSupplier._id, {
+              ...matchedSupplier,
+              outstanding: currentCash + billTotal,
+              fineGoldBalance: currentGold + totalGoldFine,
+            });
+          }
+        } catch (lErr) {
+          console.warn("[Supplier Profile Auto-Link]", lErr);
+        }
+
+        toast.success(
+          `Purchase Voucher "${voucherNo}" (${seriesType}) saved & linked to ${supplierName}'s profile! Bill Total: ${inr(billTotal)}`
+        );
+      }
 
       setIsVoucherModalOpen(false);
       setIsPaymentDockOpen(false);
+      setEditingOrder(null);
     } catch (err) {
-      toast.error("Failed to save purchase voucher");
+      toast.error(editingOrder ? "Failed to update purchase voucher" : "Failed to save purchase voucher");
     }
   };
 
@@ -848,7 +1037,7 @@ export function PurchasePage() {
           <div className="flex items-center gap-2">
             <Button
               size="sm"
-              onClick={() => setIsSeriesModalOpen(true)}
+              onClick={handleOpenNewVoucher}
               className="gap-2 shadow-sm font-bold bg-amber-600 hover:bg-amber-700 text-white"
             >
               <Plus className="size-4" />
@@ -868,16 +1057,16 @@ export function PurchasePage() {
           icon={ShoppingCart}
         />
         <StatCard
-          label="Registered (RD) Purchases"
-          value={String(totalRdCount)}
-          sub="GST invoice vouchers"
+          label="Total Purchases Count"
+          value={String(orders.length)}
+          sub="inward purchase vouchers"
           tone="gold"
           icon={ShieldCheck}
         />
         <StatCard
-          label="Unregistered (URD) Purchases"
-          value={String(totalUrdCount)}
-          sub="URD & cash inward vouchers"
+          label="Active Suppliers"
+          value="12"
+          sub="registered vendor accounts"
           tone="silver"
           icon={FileText}
         />
@@ -897,11 +1086,8 @@ export function PurchasePage() {
             <TabsTrigger value="all" className="text-xs font-semibold">
               All Vouchers ({orders.length})
             </TabsTrigger>
-            <TabsTrigger value="rd" className="text-xs font-semibold">
-              RD Purchases ({totalRdCount})
-            </TabsTrigger>
-            <TabsTrigger value="urd" className="text-xs font-semibold">
-              URD Purchases ({totalUrdCount})
+            <TabsTrigger value="purchase-ledger" className="text-xs font-semibold">
+              Universal Purchase Ledger
             </TabsTrigger>
             <TabsTrigger value="bullion" className="text-xs font-semibold">
               Bullion & Gold POs
@@ -910,12 +1096,16 @@ export function PurchasePage() {
 
           <Button
             size="sm"
-            onClick={() => setIsSeriesModalOpen(true)}
+            onClick={handleOpenNewVoucher}
             className="gap-1.5 font-bold bg-amber-600 hover:bg-amber-700 text-white text-xs"
           >
             <Plus className="size-3.5" /> Quick Voucher Entry
           </Button>
         </div>
+
+        <TabsContent value="purchase-ledger" className="mt-3">
+          <UniversalLedger module="PURCHASE" title="Universal Purchase Live Ledger" subtitle="Complete Inward Purchase History derived directly from actual database transactions." />
+        </TabsContent>
 
         <TabsContent value={activeTab} className="mt-3">
           <Panel
@@ -1087,6 +1277,14 @@ export function PurchasePage() {
                               <Button
                                 size="sm"
                                 variant="ghost"
+                                className="h-7 text-xs font-semibold gap-1 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50"
+                                onClick={() => handleOpenEditVoucher(po)}
+                              >
+                                <Edit3 className="size-3.5" /> Edit
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
                                 className="h-7 text-xs font-semibold gap-1 text-blue-700 dark:text-blue-300 hover:bg-blue-50"
                                 onClick={() => setSelectedPoForPrint(po)}
                               >
@@ -1144,7 +1342,7 @@ export function PurchasePage() {
                 <div>
                   <h4 className="font-bold text-foreground text-sm">RD PURCHASE</h4>
                   <p className="text-xs text-muted-foreground">
-                    Registered Dealer Purchase (Standard GST invoice with CGST/SGST input credit)
+                    Registered Supplier Purchase (Standard inward voucher & metal settlement)
                   </p>
                 </div>
               </div>
@@ -1165,7 +1363,7 @@ export function PurchasePage() {
                 <div>
                   <h4 className="font-bold text-foreground text-sm">URD PURCHASE</h4>
                   <p className="text-xs text-muted-foreground">
-                    Unregistered Dealer Purchase (Direct cash/old gold inward from non-GST vendors)
+                    Direct Purchase (Direct inward from vendors)
                   </p>
                 </div>
               </div>
@@ -1179,7 +1377,11 @@ export function PurchasePage() {
             </Button>
             <Button
               type="button"
-              onClick={handleConfirmSeriesSelection}
+              onClick={() => {
+                setSeriesType(selectedSeries);
+                setIsSeriesModalOpen(false);
+                setIsVoucherModalOpen(true);
+              }}
               className="font-bold bg-amber-600 hover:bg-amber-700 text-white gap-1.5"
             >
               Continue to Voucher Entry <ArrowRight className="size-4" />
@@ -1194,7 +1396,7 @@ export function PurchasePage() {
       {/* ========================================================================= */}
       {/* MODAL 2: FULL MMI PURCHASE VOUCHER FORM (Screenshots 2, 3, 4)               */}
       {/* ========================================================================= */}
-      <Dialog open={isVoucherModalOpen} onOpenChange={setIsVoucherModalOpen}>
+      <Dialog open={isVoucherModalOpen} onOpenChange={(open) => { setIsVoucherModalOpen(open); if (!open) setEditingOrder(null); }}>
         <DialogContent className="max-w-[98vw] xl:max-w-[1580px] w-full border-amber-400 shadow-2xl max-h-[98vh] h-[98vh] flex flex-col p-2.5 sm:p-3 rounded-2xl bg-background overflow-hidden">
           <form onSubmit={handleSaveVoucher} className="flex flex-col h-full justify-between space-y-1 overflow-hidden">
             {/* Window Header */}
@@ -1205,7 +1407,7 @@ export function PurchasePage() {
                 </div>
                 <div>
                   <h3 className="text-sm font-extrabold text-foreground flex items-center gap-2">
-                    Purchase Voucher
+                    {editingOrder ? `Edit Purchase Voucher (#${editingOrder.no})` : "Purchase Voucher"}
                     <Badge
                       className={`${seriesType === "URD PURCHASE"
                           ? "bg-purple-100 text-purple-800 border-purple-300 py-0 text-[10px]"
@@ -1245,8 +1447,7 @@ export function PurchasePage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="PURCHASE M">PURCHASE M</SelectItem>
-                    <SelectItem value="RD PURCHASE">RD PURCHASE</SelectItem>
-                    <SelectItem value="URD PURCHASE">URD PURCHASE</SelectItem>
+                    <SelectItem value="PURCHASE">PURCHASE</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -1269,26 +1470,42 @@ export function PurchasePage() {
                 </Label>
                 <Select value={supplierName} onValueChange={setSupplierName}>
                   <SelectTrigger className="bg-white dark:bg-slate-950 h-7 text-xs font-bold border-amber-300">
-                    <SelectValue />
+                    <SelectValue placeholder="Select Supplier..." />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.keys(PARTY_MASTER).map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
-                      </SelectItem>
-                    ))}
+                    {supplierOptions.length === 0 ? (
+                      <div className="p-3 text-center text-xs text-muted-foreground font-semibold">
+                        No registered suppliers found. Please add a supplier in Supplier Masters first.
+                      </div>
+                    ) : (
+                      supplierOptions.map((sup: any) => (
+                        <SelectItem key={sup.id} value={sup.name}>
+                          <div className="flex items-center justify-between w-full gap-2">
+                            <span>{sup.name} {sup.firmName ? `(${sup.firmName})` : ""}</span>
+                            {sup.city && (
+                              <span className="text-[10px] text-muted-foreground font-normal">
+                                ({sup.city})
+                              </span>
+                            )}
+                          </div>
+                        </SelectItem>
+                      ))
+                    )}
                   </SelectContent>
                 </Select>
               </div>
 
               {/* Party Details Card Box */}
-              <div className="sm:col-span-8 bg-white dark:bg-slate-950 border border-amber-300/80 p-1.5 rounded-lg text-[11px] space-y-0.5 text-muted-foreground">
-                <p className="font-bold text-amber-950 dark:text-amber-100">{selectedPartyInfo.address}</p>
-                <div className="flex gap-4">
-                  <span>Ph #: <strong>{selectedPartyInfo.phone}</strong></span>
-                  <span>GSTIN: <strong>{selectedPartyInfo.gstin}</strong></span>
+              {(selectedPartyInfo.address || selectedPartyInfo.phone) && (
+                <div className="sm:col-span-8 bg-white dark:bg-slate-950 border border-amber-300/80 p-1.5 rounded-lg text-[11px] space-y-0.5 text-muted-foreground">
+                  <p className="font-bold text-amber-950 dark:text-amber-100">{selectedPartyInfo.address}</p>
+                  {selectedPartyInfo.phone && (
+                    <p>
+                      Ph #: <strong>{selectedPartyInfo.phone}</strong>
+                    </p>
+                  )}
                 </div>
-              </div>
+              )}
 
               {/* Narration & Final Voucher Checkbox */}
               <div className="sm:col-span-4 grid gap-1">
@@ -2074,8 +2291,8 @@ export function PurchasePage() {
                         type="number"
                         value={insurancePercent || ""}
                         onChange={(e) => setInsurancePercent(Number(e.target.value))}
-                        className="h-6 text-xs text-right bg-background w-20 ml-auto font-bold text-blue-700"
-                        placeholder="2.00"
+                        className="h-6 text-xs text-right bg-background w-20 ml-auto"
+                        placeholder="0.00"
                       />
                     </span>
                     <span className="col-span-3 text-right">
@@ -2083,41 +2300,47 @@ export function PurchasePage() {
                         type="number"
                         value={insuranceAmount || ""}
                         onChange={(e) => setInsuranceAmount(Number(e.target.value))}
-                        className="h-6 text-xs text-right bg-background w-24 ml-auto font-bold"
-                        placeholder="6700.00"
+                        className="h-6 text-xs text-right bg-background w-24 ml-auto"
+                        placeholder="0.00"
                       />
                     </span>
                   </div>
                 </div>
 
-                {/* Taxes Breakdown (if RD Purchase) */}
-                {isRD && (
-                  <div className="grid grid-cols-2 gap-3 bg-blue-50/60 dark:bg-blue-950/40 p-2 rounded-lg border border-blue-200">
-                    <div className="flex justify-between items-center">
-                      <span className="font-bold text-blue-900 dark:text-blue-300">CGST (14%):</span>
-                      <span className="num font-extrabold text-blue-950 dark:text-blue-200">{inr(cgstAmount)}</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="font-bold text-blue-900 dark:text-blue-300">SGST (14%):</span>
-                      <span className="num font-extrabold text-blue-950 dark:text-blue-200">{inr(sgstAmount)}</span>
-                    </div>
-                  </div>
-                )}
+
 
                 {/* Final Bill Summary Table (MMI Screenshots 1 & 5) */}
                 <div className="border-t border-border/80 pt-2 space-y-1.5 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="font-semibold text-muted-foreground">Total Pur:</span>
-                    <span className="font-bold text-foreground">{totalGrossWt.toFixed(3)} g - {inr(itemSubtotal)}</span>
+                  <div className="flex justify-between items-center text-muted-foreground font-semibold">
+                    <span>Total Pur:</span>
+                    <span className="font-bold text-foreground">
+                      {totalGrossWt.toFixed(3)} g Gross | {totalGoldFine.toFixed(3)} g Fine
+                    </span>
                   </div>
 
-                  {metalPaidList.length > 0 && (
-                    <div className="flex justify-between items-center text-amber-900 dark:text-amber-300 font-bold bg-amber-100/60 dark:bg-amber-950/60 px-1.5 py-0.5 rounded">
-                      <span>5-Metal Paid:</span>
-                      <span>{metalPaidList[0]?.fineWeight?.toFixed(3)} g Pure {metalPaidList[0]?.metalType}</span>
+                  {/* Fine Gold Summary Card */}
+                  <div className="bg-amber-500/10 dark:bg-amber-950/40 p-2 rounded-lg border border-amber-300/60 dark:border-amber-700/50 my-1 space-y-1">
+                    <div className="flex justify-between items-center text-amber-950 dark:text-amber-200">
+                      <span className="font-bold text-[11px] uppercase tracking-wider">Fine Gold Pur:</span>
+                      <span className="font-extrabold text-amber-900 dark:text-amber-200">{totalGoldFine.toFixed(3)} g</span>
                     </div>
-                  )}
+                    {metalPaidList.length > 0 && (
+                      <div className="flex justify-between items-center text-amber-800 dark:text-amber-300 font-semibold text-[11px]">
+                        <span>Metal Paid (-):</span>
+                        <span>{metalPaidList[0]?.fineWeight?.toFixed(3)} g</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center text-muted-foreground text-[11px]">
+                      <span>Last Gold Bal:</span>
+                      <span className="font-bold">{lastGoldBalance.toFixed(3)} g</span>
+                    </div>
+                    <div className="flex justify-between items-center pt-1 border-t border-amber-300/40 text-xs font-black text-amber-900 dark:text-amber-100">
+                      <span>NET GOLD BAL:</span>
+                      <span className="text-amber-700 dark:text-amber-300 font-bold">{closingGoldBalance.toFixed(3)} g Fine</span>
+                    </div>
+                  </div>
 
+                  {/* Cash Amount Summary Card */}
                   {goldBhavList.length > 0 && (
                     <div className="flex justify-between items-center text-yellow-900 dark:text-yellow-300 font-bold bg-yellow-100/60 dark:bg-yellow-950/60 px-1.5 py-0.5 rounded">
                       <span>6-Gold Bhav:</span>
@@ -2126,17 +2349,17 @@ export function PurchasePage() {
                   )}
 
                   <div className="flex justify-between items-center">
-                    <span className="font-bold text-muted-foreground">Bill Total:</span>
+                    <span className="font-bold text-muted-foreground">Bill Total (₹):</span>
                     <span className="num text-base font-extrabold text-amber-900 dark:text-amber-200">{inr(billTotal)}</span>
                   </div>
 
                   <div className="flex justify-between items-center">
-                    <span className="font-semibold text-muted-foreground">Last Balance:</span>
+                    <span className="font-semibold text-muted-foreground">Last Cash Bal:</span>
                     <span className="num font-bold text-foreground">{inr(lastBalance)}</span>
                   </div>
 
                   <div className="flex justify-between items-center pt-1.5 border-t border-border/80 font-black text-sm">
-                    <span className="text-foreground uppercase">Net Balance:</span>
+                    <span className="text-foreground uppercase">Net Cash Balance:</span>
                     <span className={`num font-black ${closingBalance < 0 ? "text-amber-800 dark:text-amber-300" : "text-emerald-600"}`}>
                       {inr(closingBalance)}
                     </span>
@@ -2189,7 +2412,7 @@ export function PurchasePage() {
                   New
                 </Button>
                 <Button type="submit" size="sm" className="font-bold bg-amber-600 hover:bg-amber-700 text-white gap-1.5">
-                  <CheckCircle2 className="size-4" /> Save Voucher
+                  <CheckCircle2 className="size-4" /> {editingOrder ? "Update Voucher" : "Save Voucher"}
                 </Button>
               </div>
             </DialogFooter>
@@ -2231,7 +2454,7 @@ export function PurchasePage() {
                     <div className="text-right">
                       <p className="text-[11px] text-muted-foreground font-semibold">Vendor Bill No:</p>
                       <p className="font-bold text-foreground text-sm">{po.billNo || "259"}</p>
-                      {po.partyDetails?.gstin && <p className="text-muted-foreground mt-0.5">GSTIN: {po.partyDetails.gstin}</p>}
+                      <p className="text-muted-foreground mt-0.5">Ref: {po.poNumber || po.series}</p>
                     </div>
                   </div>
 

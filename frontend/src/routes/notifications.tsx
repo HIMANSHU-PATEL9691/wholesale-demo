@@ -132,7 +132,7 @@ export function NotificationsPage() {
             id: `due-c-${cust._id || cust.code}`,
             category: "Credit",
             title: `Customer Outstanding Due: ${cust.name}`,
-            message: `${cust.name} (${cust.city || "Rajkot"}) has an unpaid outstanding balance of ₹${dueAmt.toLocaleString("en-IN")}. Contact: ${cust.phone || "N/A"}.`,
+            message: `${cust.name}${cust.city ? ` (${cust.city})` : ""} has an unpaid outstanding balance of ₹${dueAmt.toLocaleString("en-IN")}. Contact: ${cust.phone || "N/A"}.`,
             time: "Live Account Balance",
             read: false,
             priority: dueAmt > 100000 ? "High" : "Medium",

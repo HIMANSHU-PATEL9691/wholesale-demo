@@ -20,6 +20,7 @@ import {
   Building,
   CheckCircle2,
   Printer,
+  RefreshCw,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
@@ -59,7 +60,11 @@ import {
   getPurchaseOrdersApi,
   getKarigarsApi,
   getLotsApi,
+  clearApiCache,
 } from "@/lib/api";
+import { UniversalLedger } from "@/components/ledger/UniversalLedger";
+import { LedgerReconciliation } from "@/components/ledger/LedgerReconciliation";
+import { AuditTrailLedger } from "@/components/ledger/AuditTrailLedger";
 
 export function AccountsPage() {
   const [ledgerList, setLedgerList] = useState<any[]>([]);
@@ -87,8 +92,11 @@ export function AccountsPage() {
 
   const location = useLocation();
 
-  const loadData = async () => {
+  const loadData = async (forceFresh = false) => {
     setLoading(true);
+    if (forceFresh) {
+      clearApiCache();
+    }
     const [ledData, invData, custData, purData, karData, lotData] = await Promise.all([
       getLedgerEntriesApi(),
       getInvoicesApi(),
@@ -108,7 +116,14 @@ export function AccountsPage() {
   };
 
   useEffect(() => {
-    loadData();
+    loadData(true);
+    const handleLedgerUpdate = () => {
+      loadData(true);
+    };
+    window.addEventListener("ledger-updated", handleLedgerUpdate);
+    return () => {
+      window.removeEventListener("ledger-updated", handleLedgerUpdate);
+    };
   }, []);
 
   useEffect(() => {
@@ -179,7 +194,7 @@ export function AccountsPage() {
   // Combine live system transactions into unified financial ledger
   const masterLedgerStream: any[] = [];
 
-  // 1. Manual Vouchers
+  // 1. Manual Vouchers & Metal Movements
   ledgerList.forEach((e) => {
     masterLedgerStream.push({
       _id: e._id,
@@ -190,7 +205,9 @@ export function AccountsPage() {
       particulars: e.particulars || "Journal Entry",
       debit: Number(e.debit || 0),
       credit: Number(e.credit || 0),
-      goldWeight: Number(e.goldWeight || 0),
+      goldWeight: Number(e.goldWeight || e.fineWeight || e.goldCredit || e.goldDebit || 0),
+      goldDebit: Number(e.goldDebit || 0),
+      goldCredit: Number(e.goldCredit || 0),
       source: "Voucher",
     });
   });
@@ -277,11 +294,26 @@ export function AccountsPage() {
     return matchesSearch && matchesParty && matchesHead;
   });
 
-  // Financial Stats Summary
+  // Financial Stats Summary (Rupees INR)
   const totalDebit = masterLedgerStream.reduce((s, e) => s + (e.debit || 0), 0);
   const totalCredit = masterLedgerStream.reduce((s, e) => s + (e.credit || 0), 0);
-  const totalGoldReceivable = masterLedgerStream.reduce((s, e) => s + (e.goldWeight || 0), 0);
   const netBalance = totalDebit - totalCredit;
+
+  // Fine Gold Weight Summary: Total pure gold inward / restocked into Vault & Purchases
+  const totalGoldReceivable = masterLedgerStream.reduce((s, e) => {
+    if (e.source === "Purchase") return s + Number(e.goldWeight || 0);
+    if (
+      e.voucherType === "VAULT_RESTOCK" ||
+      e.voucherType === "KARIGAR_RESTOCK" ||
+      e.voucherType === "Gold Metal Ledger" ||
+      e.voucherType === "GOLD_JAMA" ||
+      e.voucherType?.includes("Gold Jama") ||
+      (e.voucherType?.includes("Receipt") && e.goldWeight)
+    ) {
+      return s + Number(e.goldWeight || e.goldCredit || 0);
+    }
+    return s;
+  }, 0);
 
   // Extract Unique Party Names
   const allPartyNames = Array.from(
@@ -297,13 +329,26 @@ export function AccountsPage() {
       <PageHeader
         title="Accounts & General Ledger"
         actions={
-          <Button
-            onClick={() => setIsNewVoucherOpen(true)}
-            size="sm"
-            className="gap-1.5 shadow-2xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
-          >
-            <Plus className="size-3.5" /> Post Daily Voucher (Alt+L)
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              onClick={() => {
+                loadData(true);
+                toast.success("Accounts & Ledger refreshed with live database data");
+              }}
+              variant="outline"
+              size="sm"
+              className="gap-1.5 shadow-2xs font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/40"
+            >
+              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+            </Button>
+            <Button
+              onClick={() => setIsNewVoucherOpen(true)}
+              size="sm"
+              className="gap-1.5 shadow-2xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              <Plus className="size-3.5" /> Post Daily Voucher (Alt+L)
+            </Button>
+          </div>
         }
       />
 
@@ -312,36 +357,59 @@ export function AccountsPage() {
         <StatCard
           label="Total Sales & Debit Posted"
           value={inr(totalDebit)}
-          sub={`${masterLedgerStream.length} transactions recorded`}
+          sub={
+            totalDebit === 0
+              ? `0 Debits (${masterLedgerStream.length} Total Events Recorded)`
+              : `${masterLedgerStream.filter((e) => (e.debit || 0) > 0).length} Sales & Debit Bills Posted`
+          }
           tone="gold"
           icon={Landmark}
         />
         <StatCard
           label="Total Receipts & Credit Posted"
           value={inr(totalCredit)}
-          sub="Cash, RTGS & Purchase Bills"
+          sub={
+            totalCredit === 0
+              ? "Cash, RTGS & Purchase Bills (₹0 Settled)"
+              : `${masterLedgerStream.filter((e) => (e.credit || 0) > 0).length} Receipts & Credits Posted`
+          }
           tone="diamond"
           icon={ArrowUpRight}
         />
         <StatCard
           label="Net Balance Position"
           value={inr(Math.abs(netBalance))}
-          sub={netBalance >= 0 ? "Dr (Asset / Receivable Dues)" : "Cr (Liability / Payable Dues)"}
+          sub={
+            netBalance === 0
+              ? "Balanced & Settled (₹0 Dues)"
+              : netBalance > 0
+              ? "Dr (Asset / Receivable Dues)"
+              : "Cr (Liability / Payable Dues)"
+          }
           tone="platinum"
           icon={ArrowDownLeft}
         />
         <StatCard
           label="Fine Gold Weight Ledger"
           value={`${totalGoldReceivable.toFixed(2)} g`}
-          sub="Total Pure Gold Inward & Metal"
+          sub="Total Pure Gold Inward & Metal Restocked"
           tone="gold"
           icon={Sparkles}
         />
       </div>
 
       {/* Main Multi-Module Accounting Tabs Suite */}
-      <Tabs defaultValue="daily" className="w-full">
+      <Tabs defaultValue="universal" className="w-full">
         <TabsList className="bg-amber-500/10 p-1 border border-amber-200 rounded-2xl flex flex-wrap h-auto gap-1">
+          <TabsTrigger value="universal" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
+            <BookOpen className="size-3.5" /> Universal Live Ledger
+          </TabsTrigger>
+          <TabsTrigger value="reconciliation" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
+            <Scale className="size-3.5" /> Live Parity Reconciliation
+          </TabsTrigger>
+          <TabsTrigger value="audit-log" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
+            <Receipt className="size-3.5" /> Audit Trail
+          </TabsTrigger>
           <TabsTrigger value="daily" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 data-[state=active]:bg-amber-600 data-[state=active]:text-white">
             <CalendarIcon className="size-3.5" /> Daily Day Book ({filteredList.length})
           </TabsTrigger>
@@ -351,13 +419,19 @@ export function AccountsPage() {
           <TabsTrigger value="gold-ledger" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
             <Sparkles className="size-3.5" /> Fine Gold Metal Ledger
           </TabsTrigger>
-          <TabsTrigger value="account-books" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
-            <BookOpen className="size-3.5" /> Account Books & Groups
-          </TabsTrigger>
-          <TabsTrigger value="trial" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
-            <Scale className="size-3.5" /> Trial Balance & Profit
-          </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="universal" className="mt-4">
+          <UniversalLedger module="ALL" title="Universal Live Ledger" subtitle="Complete Transaction Traceability across Inventory, Sales, Purchase, Customer & Supplier Khata" />
+        </TabsContent>
+
+        <TabsContent value="reconciliation" className="mt-4">
+          <LedgerReconciliation />
+        </TabsContent>
+
+        <TabsContent value="audit-log" className="mt-4">
+          <AuditTrailLedger />
+        </TabsContent>
 
         {/* --- TAB 1: DAILY DAY BOOK --- */}
         <TabsContent value="daily" className="mt-4 space-y-4">
@@ -576,16 +650,34 @@ export function AccountsPage() {
 
                     let runningGold = 0;
                     return goldEntries.map((e, idx) => {
-                      runningGold += Number(e.goldWeight || 0);
+                      const inward = Number(
+                        e.goldCredit ||
+                          (e.voucherType === "VAULT_RESTOCK" || e.voucherType === "METAL_ADDED" || e.voucherType === "STAGE_HANDOVER" || e.source === "Purchase"
+                            ? e.goldWeight
+                            : 0)
+                      );
+                      const outward = Number(
+                        e.goldDebit ||
+                          (e.voucherType === "ISSUE_TO_KARIGAR" || e.voucherType === "STAGE_RECEIPT" || e.voucherType === "METAL_DEDUCTED"
+                            ? e.goldWeight
+                            : 0)
+                      );
+                      runningGold += (inward - outward);
                       return (
                         <TableRow key={idx} className="hover:bg-amber-500/5 transition-colors">
                           <TableCell className="num text-muted-foreground font-mono">{e.date}</TableCell>
                           <TableCell className="num font-black text-amber-900 dark:text-amber-300">{e.voucher}</TableCell>
                           <TableCell className="font-bold text-foreground">{e.party}</TableCell>
                           <TableCell className="text-muted-foreground">{e.particulars}</TableCell>
-                          <TableCell className="num text-right font-bold text-emerald-600">{(e.goldWeight || 0).toFixed(3)} g</TableCell>
-                          <TableCell className="num text-right font-semibold text-muted-foreground">0.000 g</TableCell>
-                          <TableCell className="num text-right font-black text-amber-900 dark:text-amber-200">{runningGold.toFixed(3)} g</TableCell>
+                          <TableCell className="num text-right font-bold text-emerald-600">
+                            {inward > 0 ? `${inward.toFixed(3)} g` : "—"}
+                          </TableCell>
+                          <TableCell className="num text-right font-bold text-rose-600">
+                            {outward > 0 ? `${outward.toFixed(3)} g` : "—"}
+                          </TableCell>
+                          <TableCell className="num text-right font-black text-amber-900 dark:text-amber-200">
+                            {runningGold.toFixed(3)} g
+                          </TableCell>
                         </TableRow>
                       );
                     });

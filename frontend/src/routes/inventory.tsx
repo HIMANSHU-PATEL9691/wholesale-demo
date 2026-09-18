@@ -26,6 +26,7 @@ import {
   CheckCircle2,
   X,
   PlusCircle,
+  Hammer,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
@@ -34,6 +35,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { UniversalLedger } from "@/components/ledger/UniversalLedger";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -65,6 +67,7 @@ import {
   updateLotApi,
   deleteLotApi,
   getInventoryLedgerApi,
+  deleteStockMovementApi,
   getProductStockLedgerApi,
   createStockAdjustmentApi,
   createStockTransferApi,
@@ -77,6 +80,8 @@ import {
   recalculateInventoryApi,
   importOpeningStockApi,
   getAuditLogApi,
+  getKarigarsApi,
+  issueMetalFromInventoryApi,
 } from "@/lib/api";
 
 const inr = (val: number) =>
@@ -150,6 +155,8 @@ export function InventoryPage() {
   const [openStockDate, setOpenStockDate] = useState(() => new Date().toISOString().split("T")[0]);
   const [openStockBillNo, setOpenStockBillNo] = useState("");
   const [openStockNarration, setOpenStockNarration] = useState("");
+  const [openStockWarehouse, setOpenStockWarehouse] = useState("");
+
 
   // Print Popup inside OPEN.STOCK
   const [isOpenStockPrintOpen, setIsOpenStockPrintOpen] = useState(false);
@@ -184,6 +191,20 @@ export function InventoryPage() {
   const [isTransferOpen, setIsTransferOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+
+  // Issue Pure Metal to Karigar Modal State
+  const [isIssueMetalOpen, setIsIssueMetalOpen] = useState(false);
+  const [karigarList, setKarigarList] = useState<any[]>([]);
+  const [issueMetalForm, setIssueMetalForm] = useState<any>({
+    lotId: "",
+    karigarId: "",
+    weightIssued: "",
+    piecesIssued: "1",
+    itemName: "",
+    targetPurity: "22K (91.6%)",
+    expectedDate: "",
+    remarks: "",
+  });
 
   const [selectedLot, setSelectedLot] = useState<any>(null);
   const [productDetail, setProductDetail] = useState<any>(null);
@@ -276,7 +297,7 @@ export function InventoryPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [lots, ledger, locs, trfs, val, low, dead, logs] = await Promise.all([
+      const [lots, ledger, locs, trfs, val, low, dead, logs, karigars] = await Promise.all([
         getLotsApi(),
         getInventoryLedgerApi(),
         getLocationsApi(),
@@ -285,6 +306,7 @@ export function InventoryPage() {
         getLowStockItemsApi(),
         getDeadStockItemsApi(90),
         getAuditLogApi(),
+        getKarigarsApi(),
       ]);
 
       setLotList(lots || []);
@@ -295,6 +317,7 @@ export function InventoryPage() {
       setLowStockList(low || []);
       setDeadStockList(dead || []);
       setAuditLogs(logs || []);
+      setKarigarList(karigars || []);
     } catch (err) {
       console.error("[Inventory Fetch Error]", err);
       toast.error("Failed to load inventory data");
@@ -365,11 +388,10 @@ export function InventoryPage() {
             if (matchedLot.stamp || matchedLot.purity) updated.stamp = matchedLot.stamp || matchedLot.purity;
             if (matchedLot.tunch) updated.tunch = matchedLot.tunch;
             if (matchedLot.wstg !== undefined) updated.wstg = matchedLot.wstg;
-          } else {
-            // Apply default specs when user enters custom item name
-            if (!updated.stamp) updated.stamp = "22K";
+            const isFine = (updated.itemName || "").toLowerCase().includes("fine");
+            if (!updated.stamp) updated.stamp = isFine ? "24K" : "22K";
             if (!updated.unit) updated.unit = "Gm";
-            if (!updated.tunch) updated.tunch = 91.6;
+            if (!updated.tunch) updated.tunch = isFine || updated.stamp === "24K" ? 99.9 : 91.6;
             if (!updated.labourOn) updated.labourOn = "Wt";
           }
         }
@@ -379,7 +401,8 @@ export function InventoryPage() {
         const less = Number(updated.lessWeight) || 0;
         const net = Math.max(0, gr - less);
 
-        const tunch = Number(updated.tunch) > 0 ? Number(updated.tunch) : 91.6;
+        const isFine = (updated.itemName || "").toLowerCase().includes("fine") || updated.stamp === "24K";
+        const tunch = Number(updated.tunch) > 0 ? Number(updated.tunch) : (isFine ? 99.9 : 91.6);
         const wstg = Number(updated.wstg) || 0;
         const totalTouch = tunch + wstg;
 
@@ -529,6 +552,10 @@ export function InventoryPage() {
       return;
     }
 
+    const selectedWarehouseName = openStockWarehouse || (locations && locations.length > 0 ? locations[0].name : "Main Vault");
+    const matchedLocObj = locations.find((l) => l.name === selectedWarehouseName);
+    const selectedLocationId = matchedLocObj ? matchedLocObj.locationId : "MAIN_VAULT";
+
     try {
       const lotPromises = openStockRows.map(async (row, idx) => {
         const lotCode = `LOT-OPEN-${openStockBillNo}-${String(idx + 1).padStart(2, "0")}`;
@@ -559,11 +586,13 @@ export function InventoryPage() {
           openingValue: row.total || (row.goldFineWeight * 9840),
           currentStockValue: row.total || (row.goldFineWeight * 9840),
           status: "In Stock",
-          warehouse: "HQ Vault (Rajkot)",
+          warehouse: selectedWarehouseName,
+          locationId: selectedLocationId,
           remark: `OPEN.STOCK Voucher Bill No #${openStockBillNo} (${openStockDate})`,
         };
         return createLotApi(lotPayload);
       });
+
 
       await Promise.all(lotPromises);
       toast.success(
@@ -598,24 +627,66 @@ export function InventoryPage() {
     }
   };
 
+  const handleDeleteMovement = async (id: string) => {
+    if (!confirm("Are you sure you want to delete this stock ledger entry?")) return;
+    try {
+      await deleteStockMovementApi(id);
+      toast.success("Stock ledger entry deleted successfully!");
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete stock ledger entry");
+    }
+  };
+
   // Open Edit Product Modal
   const handleOpenEditProduct = (item: any) => {
     const gr = Number(item.grossWeight) || 0;
     const less = Number(item.lessWeight) || 0;
     const net = item.weight !== undefined ? Number(item.weight) : Math.max(0, gr - less);
 
+    let rawStamp = String(item.stamp || item.purity || "").toUpperCase();
+    let stampVal = "22K";
+    if (rawStamp.includes("24K") || rawStamp.includes("99.9") || rawStamp.includes("99.5") || item.itemName?.toLowerCase().includes("fine")) {
+      stampVal = "24K";
+    } else if (rawStamp.includes("18K") || rawStamp.includes("750") || rawStamp.includes("75")) {
+      stampVal = "18K";
+    } else if (rawStamp.includes("14K") || rawStamp.includes("585") || rawStamp.includes("58")) {
+      stampVal = "14K";
+    } else if (rawStamp.includes("925") || rawStamp.includes("SILVER")) {
+      stampVal = "925";
+    } else {
+      stampVal = "22K";
+    }
+
+    const tunchVal =
+      item.tunch !== undefined && item.tunch !== null && !isNaN(Number(item.tunch)) && Number(item.tunch) > 0
+        ? Number(item.tunch)
+        : stampVal === "24K"
+        ? 99.9
+        : stampVal === "18K"
+        ? 75.0
+        : stampVal === "14K"
+        ? 58.5
+        : stampVal === "925"
+        ? 92.5
+        : 91.6;
+
+    const categoryVal =
+      item.category ||
+      (item.itemName?.toLowerCase().includes("fine") || stampVal === "24K" ? "Bullion" : "Gold Jewellery");
+
     setEditProduct({
       _id: item._id,
       lot: item.lot || "",
       itemName: item.itemName || "",
-      category: item.category || "Gold Jewellery",
-      stamp: item.stamp || item.purity || "22K",
-      unit: item.unit || "Gm",
+      category: categoryVal,
+      stamp: stampVal,
+      unit: item.unit || (stampVal === "925" ? "Silver" : "Gm"),
       pieces: Number(item.pieces) || 1,
       grossWeight: gr,
       lessWeight: less,
       weight: net,
-      tunch: Number(item.tunch) || 91.6,
+      tunch: tunchVal,
       wstg: Number(item.wstg) || 0,
       ratePerGram: Number(item.ratePerGram) || 0,
       labourRate: Number(item.labourRate) || 0,
@@ -677,8 +748,10 @@ export function InventoryPage() {
         currentStockValue: totalVal,
         openingValue: totalVal,
         warehouse: editProduct.warehouse,
+        locationId: editProduct.locationId,
         remark: editProduct.remark,
       };
+
 
       await updateLotApi(editProduct._id || editProduct.lot, updatePayload);
       toast.success(`Inventory Lot #${editProduct.lot} updated successfully!`);
@@ -731,20 +804,89 @@ export function InventoryPage() {
     }
   };
 
+  // Open Issue Metal Modal with optional pre-filled lot
+  const handleOpenIssueMetalModal = (lotItem?: any) => {
+    const defaultLot = lotItem || lotList[0];
+    const defaultName = defaultLot ? (defaultLot.itemName || "Fine Gold Bar") : "Fine Gold Bar";
+    const defaultPurity = defaultLot ? (defaultLot.stamp || defaultLot.purity || "24K (99.5%)") : "24K (99.5%)";
+
+    setIssueMetalForm({
+      lotId: defaultLot ? String(defaultLot._id || defaultLot.lot) : (lotList[0]?._id || ""),
+      karigarId: karigarList[0]?._id || karigarList[0]?.code || "",
+      weightIssued: defaultLot ? String(defaultLot.weight || defaultLot.currentNetWeight || "") : "",
+      piecesIssued: "1",
+      itemName: defaultName,
+      targetPurity: defaultPurity,
+      expectedDate: "",
+      remarks: "",
+    });
+    setIsIssueMetalOpen(true);
+  };
+
+  // Submit Issue Pure Metal to Karigar Form
+  const handleIssueMetalSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!issueMetalForm.lotId || !issueMetalForm.karigarId || !issueMetalForm.weightIssued) {
+      toast.error("Please select Stock Lot, Karigar, and Weight to Issue");
+      return;
+    }
+
+    const selectedK = karigarList.find((k) => (k._id || k.code) === issueMetalForm.karigarId);
+    const selectedL = lotList.find((l) => (l._id || l.lot) === issueMetalForm.lotId);
+
+    try {
+      const res = await issueMetalFromInventoryApi({
+        lotId: issueMetalForm.lotId,
+        karigarId: issueMetalForm.karigarId,
+        karigarName: selectedK ? selectedK.name : "Karigar",
+        weightIssued: Number(issueMetalForm.weightIssued),
+        piecesIssued: Number(issueMetalForm.piecesIssued) || 1,
+        itemName: issueMetalForm.itemName || selectedL?.itemName || "Fine Gold Bar",
+        targetPurity: issueMetalForm.targetPurity,
+        expectedDate: issueMetalForm.expectedDate,
+        remarks: issueMetalForm.remarks,
+      });
+
+      if (res && res.jobwork) {
+        toast.success(
+          `Pure Metal ${issueMetalForm.weightIssued}g issued to ${selectedK?.name}! Stock deducted from Lot #${selectedL?.lot}. Job #${res.jobwork.jobNo} created.`
+        );
+        setIsIssueMetalOpen(false);
+        fetchData();
+      } else {
+        toast.error("Failed to issue metal");
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Error issuing metal to Karigar");
+    }
+  };
+
   // Summary Metrics
   const totalProducts = lotList.length;
   const totalPieces = lotList.reduce((s, item) => s + (Number(item.pieces) || 0), 0);
-  const totalGrossWeight = lotList.reduce((s, item) => s + (Number(item.currentGrossWeight || item.grossWeight) || 0), 0);
-  const totalNetWeight = lotList.reduce((s, item) => s + (Number(item.currentNetWeight || item.weight) || 0), 0);
-  const totalGoldFineSum = lotList.reduce(
-    (s, item) =>
-      s +
-      (Number(item.goldFineWeight) ||
-        (Number(item.weight || item.currentNetWeight || 0) *
-          ((Number(item.tunch || 91.6) + Number(item.wstg || 0)) / 100))),
+  const totalGrossWeight = lotList.reduce(
+    (s, item) => s + (item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0)),
     0
   );
-  const totalValuation = valuationData?.totalValuation || lotList.reduce((s, item) => s + (Number(item.currentStockValue) || ((Number(item.ratePerGram) || 0) * (Number(item.weight) || 0))), 0);
+  const totalNetWeight = lotList.reduce(
+    (s, item) => s + (item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0)),
+    0
+  );
+  const totalGoldFineSum = lotList.reduce((s, item) => {
+    if (item.goldFineWeight !== undefined && item.goldFineWeight !== null && Number(item.goldFineWeight) > 0) {
+      return s + Number(item.goldFineWeight);
+    }
+    const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
+    const isFine = (item.itemName || "").toLowerCase().includes("fine") || item.stamp === "24K" || item.purity === "24K";
+    const tunch = Number(item.tunch) > 0 ? Number(item.tunch) : (isFine ? 99.9 : 91.6);
+    const wstg = Number(item.wstg) || 0;
+    return s + (net * (tunch + wstg)) / 100;
+  }, 0);
+  const totalValuation = valuationData?.totalValuation || lotList.reduce((s, item) => {
+    const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
+    const rate = Number(item.ratePerGram) || 0;
+    return s + (rate > 0 && net > 0 ? Math.round(net * rate) : (Number(item.currentStockValue) || 0));
+  }, 0);
 
   // Filtered Stock Items
   const filteredLots = useMemo(() => {
@@ -773,6 +915,13 @@ export function InventoryPage() {
         description="Manage inventory stock lots, barcode tags, and vault locations."
         actions={
           <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              onClick={() => handleOpenIssueMetalModal()}
+              className="gap-1.5 font-bold bg-purple-600 hover:bg-purple-700 text-white text-xs shadow-sm"
+            >
+              <Hammer className="size-3.5" /> Issue Pure Metal to Karigar
+            </Button>
             <Button
               size="sm"
               onClick={() => setIsItemMasterOpen(true)}
@@ -918,17 +1067,21 @@ export function InventoryPage() {
                   ) : (
                     filteredLots.map((item, idx) => {
                       const stamp = item.stamp || item.purity || "22K";
-                      const gr = Number(item.grossWeight) || 0;
+                      const gr = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0);
                       const less = Number(item.lessWeight) || 0;
-                      const net = item.weight !== undefined ? Number(item.weight) : Math.max(0, gr - less);
-                      const tunch = Number(item.tunch) || 91.6;
+                      const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : (item.weight !== undefined ? Number(item.weight) : Math.max(0, gr - less));
+                      const isFine = (item.itemName || "").toLowerCase().includes("fine") || stamp === "24K" || item.purity === "24K";
+                      const tunch = Number(item.tunch) > 0 ? Number(item.tunch) : (isFine ? 99.9 : 91.6);
                       const wstg = Number(item.wstg) || 0;
-                      const fineGold = item.goldFineWeight || (net * (tunch + wstg)) / 100;
+                      const fineGold = item.goldFineWeight !== undefined && item.goldFineWeight !== null && Number(item.goldFineWeight) > 0
+                        ? Number(item.goldFineWeight)
+                        : (net * (tunch + wstg)) / 100;
                       const rate = Number(item.ratePerGram) || 0;
                       const lbr = Number(item.labourRate) || 0;
                       const lbrOn = item.labourOn || "Wt";
                       const lbrAmt = lbrOn === "Pc" ? (Number(item.pieces) || 1) * lbr : net * lbr;
-                      const val = item.currentStockValue || Math.round(net * rate + lbrAmt + (Number(item.otherCharges) || 0));
+                      const calculatedVal = Math.round(net * rate + lbrAmt + (Number(item.otherCharges) || 0));
+                      const val = calculatedVal > 0 ? calculatedVal : (item.currentStockValue || 0);
 
                       return (
                         <TableRow key={item._id || item.lot} className="hover:bg-muted/40 transition-colors border-b border-border/40">
@@ -995,38 +1148,104 @@ export function InventoryPage() {
         </TabsContent>
 
         {/* TAB 2: STOCK LEDGER LOGS */}
-        <TabsContent value="ledger" className="mt-3">
-          <Panel title="Stock Movements Ledger" subtitle="Audit trail of all stock inward, outward, and adjustments.">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Ref ID</TableHead>
-                  <TableHead className="text-right">Qty</TableHead>
-                  <TableHead className="text-right">Net Wt</TableHead>
-                  <TableHead className="text-right">Value (₹)</TableHead>
-                  <TableHead>Remarks</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {ledgerMovements.map((m, i) => (
-                  <TableRow key={i}>
-                    <TableCell className="font-semibold text-xs">{m.createdAt ? new Date(m.createdAt).toLocaleDateString("en-IN") : "2026-08-22"}</TableCell>
-                    <TableCell>
-                      <Badge className={m.movementType === "PURCHASE" || m.movementType === "INWARD" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}>
-                        {m.movementType}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{m.referenceId}</TableCell>
-                    <TableCell className="num text-right font-bold text-xs">{m.quantity}</TableCell>
-                    <TableCell className="num text-right text-xs">{grams(m.netWeight)}</TableCell>
-                    <TableCell className="num text-right font-bold text-xs">{inr(m.totalValue)}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{m.remarks}</TableCell>
+        <TabsContent value="ledger" className="mt-3 space-y-6">
+          <UniversalLedger module="INVENTORY" title="Live Inventory Stock Ledger" subtitle="Complete stock movement history derived directly from actual database transactions." />
+
+          <Panel title="Stock Movements Audit Log" subtitle="Detailed audit trail of all active stock inward, outward, and adjustments.">
+            <div className="rounded-xl border border-border/80 overflow-hidden shadow-2xs">
+              <Table className="w-full text-[11px]">
+                <TableHeader className="bg-amber-500/10 dark:bg-amber-950/30">
+                  <TableRow className="border-b border-border/80">
+                    <TableHead className="font-bold px-2 py-2">Date</TableHead>
+                    <TableHead className="font-bold px-1.5 py-2">Type</TableHead>
+                    <TableHead className="font-bold px-1.5 py-2">Ref ID</TableHead>
+                    <TableHead className="font-bold px-2 py-2">Item & Tag / Lot</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Purity / Touch</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Qty</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Gross (g)</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Net (g)</TableHead>
+                    <TableHead className="text-right font-extrabold text-amber-800 dark:text-amber-300 px-1.5 py-2">Fine Gold (g)</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 py-2">Value (₹)</TableHead>
+                    <TableHead className="font-bold px-2 py-2">Remarks</TableHead>
+                    <TableHead className="text-right font-bold px-2 py-2">Action</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {ledgerMovements.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={12} className="py-10 text-center text-muted-foreground text-xs font-semibold">
+                        No active stock ledger entries recorded.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    ledgerMovements.map((m: any, i: number) => {
+                      const isFineItem = (m.itemName || "").toLowerCase().includes("fine");
+                      const resolvedTunch = m.tunch !== undefined && m.tunch !== null && Number(m.tunch) > 0
+                        ? Number(m.tunch)
+                        : (isFineItem ? 99.9 : 91.6);
+                      const fineWt = m.goldFineWeight !== undefined && m.goldFineWeight !== null && Number(m.goldFineWeight) > 0
+                        ? Number(m.goldFineWeight)
+                        : ((Number(m.netWeight) || 0) * resolvedTunch) / 100;
+                      return (
+                        <TableRow key={m._id || i} className="hover:bg-muted/40">
+                          <TableCell className="font-semibold text-xs px-2 py-2 whitespace-nowrap">
+                            {m.createdAt ? new Date(m.createdAt).toLocaleDateString("en-IN") : (m.date ? new Date(m.date).toLocaleDateString("en-IN") : "—")}
+                          </TableCell>
+                          <TableCell className="px-1.5 py-2 whitespace-nowrap">
+                            <Badge className={m.movementType === "PURCHASE" || m.movementType === "INWARD" || m.movementType === "OPENING" || m.movementType === "KARIGAR_RESTOCK" ? "bg-emerald-100 text-emerald-900 border-emerald-300 font-bold" : "bg-amber-100 text-amber-900 border-amber-300 font-bold"}>
+                              {m.movementType}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="font-mono text-xs font-bold text-amber-950 dark:text-amber-200 px-1.5 py-2 whitespace-nowrap">
+                            {m.referenceId || "—"}
+                          </TableCell>
+                          <TableCell className="px-2 py-2">
+                            <div className="font-bold text-foreground text-xs">{m.itemName || "Stock Item"}</div>
+                            {m.lotCode && (
+                              <div className="text-[10px] text-amber-700 dark:text-amber-400 font-mono font-semibold">
+                                Lot: {m.lotCode}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="num text-right font-bold text-xs px-1.5 py-2 whitespace-nowrap">
+                            {resolvedTunch ? `${resolvedTunch}%` : "—"}
+                          </TableCell>
+                          <TableCell className="num text-right font-bold text-xs px-1.5 py-2 whitespace-nowrap">
+                            {m.quantity ?? 1}
+                          </TableCell>
+                          <TableCell className="num text-right text-xs font-semibold px-1.5 py-2 whitespace-nowrap">
+                            {grams(m.grossWeight || m.netWeight || 0)}
+                          </TableCell>
+                          <TableCell className="num text-right text-xs font-bold text-amber-900 dark:text-amber-200 px-1.5 py-2 whitespace-nowrap">
+                            {grams(m.netWeight || 0)}
+                          </TableCell>
+                          <TableCell className="num text-right text-xs font-extrabold text-amber-700 dark:text-amber-400 px-1.5 py-2 whitespace-nowrap">
+                            {grams(fineWt)}
+                          </TableCell>
+                          <TableCell className="num text-right font-bold text-xs px-1.5 py-2 whitespace-nowrap">
+                            {inr(m.totalValue || 0)}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground px-2 py-2 max-w-[200px] truncate" title={m.remarks}>
+                            {m.remarks || "—"}
+                          </TableCell>
+                          <TableCell className="text-right px-2 py-2">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="size-7 text-destructive hover:bg-destructive/10"
+                              title="Delete Ledger Entry"
+                              onClick={() => handleDeleteMovement(m._id)}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </div>
           </Panel>
         </TabsContent>
 
@@ -1097,8 +1316,28 @@ export function InventoryPage() {
                     className="h-7 text-xs bg-white dark:bg-slate-950 font-black w-20 text-center border-amber-300"
                   />
                 </div>
+                <div className="flex items-center gap-2">
+                  <Label className="font-black text-amber-950 dark:text-amber-100">Vault / Location</Label>
+                  <Select
+                    value={openStockWarehouse || (locations && locations.length > 0 ? locations[0].name : "Main Vault")}
+                    onValueChange={(val) => setOpenStockWarehouse(val)}
+                  >
+                    <SelectTrigger className="h-7 text-xs bg-white dark:bg-slate-950 font-black border-amber-300 min-w-[140px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {locations.map((loc) => (
+                        <SelectItem key={loc._id || loc.locationId} value={loc.name}>
+                          {loc.name}
+                        </SelectItem>
+                      ))}
+                      {locations.length === 0 && <SelectItem value="Main Vault">Main Vault</SelectItem>}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             </div>
+
 
             {/* Narration */}
             <div className="flex items-center gap-3 mb-3 bg-amber-50/70 dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-slate-800 text-xs">
@@ -1636,13 +1875,22 @@ export function InventoryPage() {
                 <Label className="font-bold">Stamp / Purity</Label>
                 <Select
                   value={editProduct.stamp}
-                  onValueChange={(val) => setEditProduct({ ...editProduct, stamp: val })}
+                  onValueChange={(val) => {
+                    let defaultTunch = editProduct.tunch;
+                    if (val === "24K" && editProduct.stamp !== "24K") defaultTunch = 99.9;
+                    else if (val === "22K" && editProduct.stamp !== "22K") defaultTunch = 91.6;
+                    else if (val === "18K" && editProduct.stamp !== "18K") defaultTunch = 75.0;
+                    else if (val === "14K" && editProduct.stamp !== "14K") defaultTunch = 58.5;
+                    else if (val === "925" && editProduct.stamp !== "925") defaultTunch = 92.5;
+
+                    setEditProduct({ ...editProduct, stamp: val, tunch: defaultTunch });
+                  }}
                 >
                   <SelectTrigger className="h-8 text-xs font-semibold">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="24K">24K (99.5%)</SelectItem>
+                    <SelectItem value="24K">24K (99.9% / 99.5%)</SelectItem>
                     <SelectItem value="22K">22K (91.6%)</SelectItem>
                     <SelectItem value="18K">18K (75.0%)</SelectItem>
                     <SelectItem value="14K">14K (58.5%)</SelectItem>
@@ -1764,7 +2012,35 @@ export function InventoryPage() {
                   </SelectContent>
                 </Select>
               </div>
+
+              <div className="space-y-1">
+                <Label className="font-bold">Vault / Location</Label>
+                <Select
+                  value={editProduct.warehouse || (locations && locations.length > 0 ? locations[0].name : "Main Vault")}
+                  onValueChange={(val) => {
+                    const loc = locations.find((l) => l.name === val);
+                    setEditProduct({
+                      ...editProduct,
+                      warehouse: val,
+                      locationId: loc ? loc.locationId : editProduct.locationId,
+                    });
+                  }}
+                >
+                  <SelectTrigger className="h-8 text-xs font-semibold">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {locations.map((loc) => (
+                      <SelectItem key={loc._id || loc.locationId} value={loc.name}>
+                        {loc.name}
+                      </SelectItem>
+                    ))}
+                    {locations.length === 0 && <SelectItem value="Main Vault">Main Vault</SelectItem>}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
+
 
             <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setIsEditProductOpen(false)}>
@@ -1772,6 +2048,164 @@ export function InventoryPage() {
               </Button>
               <Button type="submit" className="font-extrabold bg-amber-600 hover:bg-amber-700 text-white">
                 <CheckCircle2 className="size-4 mr-1" /> Update Inventory Item
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* DIALOG: ISSUE PURE METAL FROM INVENTORY TO KARIGAR */}
+      <Dialog open={isIssueMetalOpen} onOpenChange={setIsIssueMetalOpen}>
+        <DialogContent className="sm:max-w-lg border-purple-400 shadow-2xl bg-background">
+          <form onSubmit={handleIssueMetalSubmit} className="space-y-4 text-xs">
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-purple-950 dark:text-purple-200">
+                <div className="size-8 rounded-lg bg-purple-600 text-white flex items-center justify-center font-bold">
+                  <Hammer className="size-4" />
+                </div>
+                <span>Issue Pure Metal Stock to Karigar</span>
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                Select pure gold lot from Inventory, deduct stock weight, and issue jobwork to Karigar.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3">
+              <div>
+                <Label className="font-extrabold text-xs">Select Inventory Stock Lot *</Label>
+                <Select
+                  value={issueMetalForm.lotId}
+                  onValueChange={(val) => {
+                    const l = lotList.find((item) => String(item._id || item.lot) === val);
+                    setIssueMetalForm({
+                      ...issueMetalForm,
+                      lotId: val,
+                      weightIssued: l ? String(l.weight || l.currentNetWeight || "") : issueMetalForm.weightIssued,
+                      itemName: l ? (l.itemName || "Fine Gold Bar") : issueMetalForm.itemName,
+                      targetPurity: l ? (l.stamp || l.purity || "24K (99.5%)") : issueMetalForm.targetPurity,
+                    });
+                  }}
+                >
+                  <SelectTrigger className="h-9 text-xs font-bold border-purple-300">
+                    <SelectValue placeholder="Select pure gold lot..." />
+                  </SelectTrigger>
+                  <SelectContent className="font-bold">
+                    {lotList
+                      .filter((l) => {
+                        const net = l.currentNetWeight !== undefined && l.currentNetWeight !== null ? Number(l.currentNetWeight) : Number(l.weight || 0);
+                        return net > 0 || (l.pieces || 0) > 0 || (l.goldFineWeight || 0) > 0;
+                      })
+                      .map((l) => {
+                        const availNet = l.currentNetWeight !== undefined && l.currentNetWeight !== null ? Number(l.currentNetWeight) : Number(l.weight || 0);
+                        return (
+                          <SelectItem key={l._id || l.lot} value={String(l._id || l.lot)}>
+                            {l.lot} — {l.itemName} (Available: {availNet}g, {l.stamp || l.purity || '24K'})
+                          </SelectItem>
+                        );
+                      })}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label className="font-extrabold text-xs">Select Artisan / Karigar *</Label>
+                <Select
+                  value={issueMetalForm.karigarId}
+                  onValueChange={(val) => setIssueMetalForm({ ...issueMetalForm, karigarId: val })}
+                >
+                  <SelectTrigger className="h-9 text-xs font-bold border-purple-300">
+                    <SelectValue placeholder="Select Karigar..." />
+                  </SelectTrigger>
+                  <SelectContent className="font-bold">
+                    {karigarList.map((k) => (
+                      <SelectItem key={k._id || k.code} value={String(k._id || k.code)}>
+                        {k.name} ({k.code}) — Bal: {grams(k.fineGoldBalance || 0)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="font-extrabold text-xs">Weight to Issue (gms) *</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    placeholder="e.g. 50.000"
+                    value={issueMetalForm.weightIssued}
+                    onChange={(e) => setIssueMetalForm({ ...issueMetalForm, weightIssued: e.target.value })}
+                    className="h-9 text-xs font-mono font-extrabold text-purple-900 border-purple-300"
+                  />
+                </div>
+
+                <div>
+                  <Label className="font-extrabold text-xs">Pieces to Deduct</Label>
+                  <Input
+                    type="number"
+                    value={issueMetalForm.piecesIssued}
+                    onChange={(e) => setIssueMetalForm({ ...issueMetalForm, piecesIssued: e.target.value })}
+                    className="h-9 text-xs font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="font-extrabold text-xs">Finished Item to Make</Label>
+                  <Input
+                    placeholder="e.g. 22K Designer Bangle"
+                    value={issueMetalForm.itemName}
+                    onChange={(e) => setIssueMetalForm({ ...issueMetalForm, itemName: e.target.value })}
+                    className="h-9 text-xs font-bold"
+                  />
+                </div>
+
+                <div>
+                  <Label className="font-extrabold text-xs">Target Purity</Label>
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      placeholder="e.g. 24K (99.5%) or 91.6"
+                      value={issueMetalForm.targetPurity}
+                      onChange={(e) => setIssueMetalForm({ ...issueMetalForm, targetPurity: e.target.value })}
+                      className="h-9 text-xs font-bold flex-1"
+                    />
+                    <Select
+                      onValueChange={(val) => setIssueMetalForm({ ...issueMetalForm, targetPurity: val })}
+                    >
+                      <SelectTrigger className="h-9 w-28 text-xs font-semibold px-2 bg-muted/40 shrink-0">
+                        <SelectValue placeholder="Quick Pick" />
+                      </SelectTrigger>
+                      <SelectContent className="font-bold">
+                        <SelectItem value="24K (99.5%)">24K (99.5%)</SelectItem>
+                        <SelectItem value="22K (91.6%)">22K (91.6%)</SelectItem>
+                        <SelectItem value="20K (83.3%)">20K (83.3%)</SelectItem>
+                        <SelectItem value="18K (75.0%)">18K (75.0%)</SelectItem>
+                        <SelectItem value="14K (58.5%)">14K (58.5%)</SelectItem>
+                        <SelectItem value="99.9%">99.9% Pure</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <Label className="font-extrabold text-xs">Remarks / Instructions</Label>
+                <Input
+                  placeholder="e.g. Make 2 pcs Antique Bangles with Gloss finish"
+                  value={issueMetalForm.remarks}
+                  onChange={(e) => setIssueMetalForm({ ...issueMetalForm, remarks: e.target.value })}
+                  className="h-9 text-xs font-medium"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsIssueMetalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="font-extrabold bg-purple-600 hover:bg-purple-700 text-white">
+                <Hammer className="size-4 mr-1" /> Deduct Stock & Issue to Karigar
               </Button>
             </DialogFooter>
           </form>

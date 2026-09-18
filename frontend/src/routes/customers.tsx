@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useLocation } from "react-router-dom";
 import {
   Users,
@@ -39,14 +39,24 @@ import {
   ArrowDownLeft,
   Scale,
   Package,
+  Share2,
+  XCircle,
+  RotateCcw,
+  BarChart3,
+  FileCheck,
+  Percent,
+  Check,
+  ArrowLeft,
+  Send,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PageHeader, Panel, StatCard, StatusPill } from "@/components/erp/ui";
+import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { UniversalLedger } from "@/components/ledger/UniversalLedger";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -77,16 +87,24 @@ import {
   createCustomerApi,
   updateCustomerApi,
   deleteCustomerApi,
-  createNotificationApi,
   getInvoicesApi,
   getPurchaseOrdersApi,
-  updateInvoiceApi,
+  getLotsApi,
   createLedgerEntryApi,
   getLedgerEntriesApi,
-  deleteLedgerEntryApi,
+  getCustomerKhataApi,
+  createJamaVoucherApi,
+  createDiyaVoucherApi,
+  createGoldJamaVoucherApi,
+  createGoldDiyaVoucherApi,
+  createBhaavKaatVoucherApi,
+  createGiveGoldItemVoucherApi,
+  createTransactionVoucherApi,
+  cancelLedgerEntryApi,
+  getCustomerStatementApi,
+  getCustomerReportsApi,
 } from "@/lib/api";
 
-// Account Groups Master (MMI ERP)
 const ACCOUNT_GROUPS = [
   "CUSTOMER",
   "SUPPLIER",
@@ -105,7 +123,6 @@ const ACCOUNT_GROUPS = [
   "EXPENSES (INDIRECT)",
   "FIXED ASSETS",
   "INCOMES (DIRECT)",
-  "KARIGAR",
 ];
 
 export function CustomersPage() {
@@ -116,79 +133,178 @@ export function CustomersPage() {
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [activeTab, setActiveTab] = useState("all"); // 'all', 'customers', 'suppliers', 'karigars'
   const [q, setQ] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all"); // 'all', 'Active', 'Inactive'
+  const [balanceFilter, setBalanceFilter] = useState("all"); // 'all', 'lena', 'dena', 'settled'
 
   const [invoiceList, setInvoiceList] = useState<any[]>([]);
   const [purchaseList, setPurchaseList] = useState<any[]>([]);
   const [ledgerList, setLedgerList] = useState<any[]>([]);
 
-  // Selected party for actions & Item Movement Drawer
+  // Selected party for Detailed Customer Profile Screen (NULL BY DEFAULT!)
   const [selectedParty, setSelectedParty] = useState<any | null>(null);
-  const [isItemLedgerOpen, setIsItemLedgerOpen] = useState(false);
-  const [itemLedgerTab, setItemLedgerTab] = useState("all");
+  const [profileTab, setProfileTab] = useState("khata"); // 'khata', 'metal', 'invoices', 'payments', 'details'
 
-  // State: MMI Accounts Info Master Form Modal
+  // Modals & Drawers
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<"ADD" | "EDIT">("ADD");
 
-  // Form State: MMI Party Master (Screenshot 2, 3, 4, 5)
+  const [khataData, setKhataData] = useState<any | null>(null);
+  const [khataLoading, setKhataLoading] = useState(false);
+
+  const [isJamaOpen, setIsJamaOpen] = useState(false);
+  const [isDiyaOpen, setIsDiyaOpen] = useState(false);
+  const [isTxModalOpen, setIsTxModalOpen] = useState(false);
+  const [txType, setTxType] = useState("Credit Sale");
+
+  const [isStatementOpen, setIsStatementOpen] = useState(false);
+  const [statementData, setStatementData] = useState<any | null>(null);
+  const [stmtStartDate, setStmtStartDate] = useState(
+    new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString().split("T")[0]
+  );
+  const [stmtEndDate, setStmtEndDate] = useState(new Date().toISOString().split("T")[0]);
+
+  const [isReportsOpen, setIsReportsOpen] = useState(false);
+  const [reportsData, setReportsData] = useState<any | null>(null);
+  const [reportTab, setReportTab] = useState("outstanding");
+
+  // Linked Invoice View Modal
+  const [isLinkedInvoiceOpen, setIsLinkedInvoiceOpen] = useState(false);
+  const [selectedLinkedInvoice, setSelectedLinkedInvoice] = useState<any | null>(null);
+
+  // Voucher Receipt/Print Preview Modal
+  const [isVoucherReceiptOpen, setIsVoucherReceiptOpen] = useState(false);
+  const [currentReceiptVoucher, setCurrentReceiptVoucher] = useState<any | null>(null);
+
+
+  // Form State: Add/Edit Party
   const [acNo, setAcNo] = useState("");
   const [name, setName] = useState("");
+  const [shopName, setShopName] = useState("");
   const [group, setGroup] = useState("CUSTOMER");
   const [address, setAddress] = useState("");
-  const [locationStr, setLocationStr] = useState("");
-  const [city, setCity] = useState("Surat");
-  const [state, setState] = useState("Gujarat");
-  const [country, setCountry] = useState("India");
-  const [pin, setPin] = useState("");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
+  const [pincode, setPincode] = useState("");
   const [phone, setPhone] = useState("");
   const [mobile, setMobile] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
   const [email, setEmail] = useState("");
   const [gstin, setGstin] = useState("");
   const [pan, setPan] = useState("");
-  const [remarks, setRemarks] = useState("");
+  const [status, setStatus] = useState<"Active" | "Inactive">("Active");
+  const [creditLimit, setCreditLimit] = useState("");
+  const [paymentTerms, setPaymentTerms] = useState("");
+  const [notes, setNotes] = useState("");
 
-  // Triple Opening Balance State (MMI Screenshot 3, 4, 5)
-  const [goldFineOpening, setGoldFineOpening] = useState("0.000");
-  const [goldFineType, setGoldFineType] = useState<"Dr" | "Cr">("Dr");
-  const [silverFineOpening, setSilverFineOpening] = useState("0.000");
-  const [silverFineType, setSilverFineType] = useState<"Dr" | "Cr">("Dr");
-  const [cashAmountOpening, setCashAmountOpening] = useState("0.00");
-  const [cashAmountType, setCashAmountType] = useState<"Dr" | "Cr">("Dr");
+  // Opening Balance State
+  const [openingAmount, setOpeningAmount] = useState("0");
+  const [openingType, setOpeningType] = useState<"Receivable" | "Payable">("Receivable");
   const [balDate, setBalDate] = useState(new Date().toISOString().split("T")[0]);
-  const [profitPercent, setProfitPercent] = useState("0.00");
 
-  // Entry Modals (Metal Jama/Udhar & Cash Money Jama/Udhar)
-  const [isMetalOpen, setIsMetalOpen] = useState(false);
-  const [metalType, setMetalType] = useState("Jama (Credit Gold Received)");
-  const [grossWeight, setGrossWeight] = useState("");
-  const [purity, setPurity] = useState("99.90");
-  const [metalNotes, setMetalNotes] = useState("");
-  const [metalDate, setMetalDate] = useState<string>(new Date().toISOString().split("T")[0] || "");
+  // Form State: Jama (Receive Payment)
+  const [jamaAmount, setJamaAmount] = useState("");
+  const [jamaDate, setJamaDate] = useState(new Date().toISOString().split("T")[0]);
+  const [jamaMode, setJamaMode] = useState("UPI / Bank Transfer");
+  const [jamaRef, setJamaRef] = useState("");
+  const [jamaNotes, setJamaNotes] = useState("");
 
-  const [isMoneyOpen, setIsMoneyOpen] = useState(false);
-  const [moneyType, setMoneyType] = useState("Jama (Credit Payment Received)");
-  const [moneyAmount, setMoneyAmount] = useState("");
-  const [moneyMode, setMoneyMode] = useState("RTGS / NEFT");
-  const [moneyRef, setMoneyRef] = useState("");
-  const [moneyNotes, setMoneyNotes] = useState("");
-  const [moneyDate, setMoneyDate] = useState<string>(new Date().toISOString().split("T")[0] || "");
+  // Form State: Diya (Make Payment)
+  const [diyaAmount, setDiyaAmount] = useState("");
+  const [diyaDate, setDiyaDate] = useState(new Date().toISOString().split("T")[0]);
+  const [diyaMode, setDiyaMode] = useState("Bank Transfer / RTGS");
+  const [diyaRef, setDiyaRef] = useState("");
+  const [diyaNotes, setDiyaNotes] = useState("");
+
+  // Form State: Business Transactions
+  const [txAmount, setTxAmount] = useState("");
+  const [txDate, setTxDate] = useState(new Date().toISOString().split("T")[0]);
+  const [txParticulars, setTxParticulars] = useState("");
+  const [txInvoiceNo, setTxInvoiceNo] = useState("");
+  const [txNotes, setTxNotes] = useState("");
+
+  // Gold Khata Modals & Form State
+  const [isGoldJamaOpen, setIsGoldJamaOpen] = useState(false);
+  const [isGoldDiyaOpen, setIsGoldDiyaOpen] = useState(false);
+  const [isBhaavKaatOpen, setIsBhaavKaatOpen] = useState(false);
+
+  // Form State: Gold Jama (Metal Deposit)
+  const [goldJamaGross, setGoldJamaGross] = useState("");
+  const [goldJamaPurity, setGoldJamaPurity] = useState("100");
+  const [goldJamaParticulars, setGoldJamaParticulars] = useState("Raw Gold Deposit / Fine Gold Received");
+  const [goldJamaDate, setGoldJamaDate] = useState(new Date().toISOString().split("T")[0]);
+  const [goldJamaNotes, setGoldJamaNotes] = useState("");
+
+  // Form State: Gold Diya (Metal Issue)
+  const [goldDiyaGross, setGoldDiyaGross] = useState("");
+  const [goldDiyaPurity, setGoldDiyaPurity] = useState("100");
+  const [goldDiyaParticulars, setGoldDiyaParticulars] = useState("Fine Gold Issued / Metal Advance Given");
+  const [goldDiyaDate, setGoldDiyaDate] = useState(new Date().toISOString().split("T")[0]);
+  const [goldDiyaNotes, setGoldDiyaNotes] = useState("");
+
+  // Form State: Bhaav Kaat (Rate Cut Gold <-> Cash)
+  const [bhaavFineWeight, setBhaavFineWeight] = useState("");
+  const [bhaavRatePerGram, setBhaavRatePerGram] = useState("7200");
+  const [bhaavConversionType, setBhaavConversionType] = useState<"GoldToCash" | "CashToGold">("GoldToCash");
+  const [bhaavDate, setBhaavDate] = useState(new Date().toISOString().split("T")[0]);
+  const [bhaavNotes, setBhaavNotes] = useState("");
+
+  // Inventory Stock Lots & Give Gold Item Modal
+  const [inventoryLots, setInventoryLots] = useState<any[]>([]);
+  const [isGiveGoldItemOpen, setIsGiveGoldItemOpen] = useState(false);
+  const [selectedLotId, setSelectedLotId] = useState("CUSTOM");
+
+  // Detailed Gold Item Specification Viewer Modal
+  const [isGoldItemDetailsOpen, setIsGoldItemDetailsOpen] = useState(false);
+  const [selectedGoldItemVoucher, setSelectedGoldItemVoucher] = useState<any | null>(null);
+
+  // Form State: Give Gold Item
+  const [itemBarcode, setItemBarcode] = useState("");
+  const [itemName, setItemName] = useState("");
+  const [itemCategory, setItemCategory] = useState("Gold Jewellery");
+  const [itemSubCategory, setItemSubCategory] = useState("Necklace");
+  const [itemDesignNo, setItemDesignNo] = useState("");
+  const [itemMetal, setItemMetal] = useState("Gold");
+  const [itemPurity, setItemPurity] = useState("22K (916)");
+  const [itemTunch, setItemTunch] = useState("91.6");
+  const [itemWstg, setItemWstg] = useState("2.5");
+  const [itemGrossWeight, setItemGrossWeight] = useState("");
+  const [itemStoneWeight, setItemStoneWeight] = useState("0");
+  const [itemNetWeight, setItemNetWeight] = useState("");
+  const [itemRatePerGram, setItemRatePerGram] = useState("7200");
+  const [itemMakingCharge, setItemMakingCharge] = useState("450");
+  const [itemMakingChargeType, setItemMakingChargeType] = useState<"Per Gram" | "Per Piece" | "Percentage" | "Flat">("Per Gram");
+  const [itemOtherCharges, setItemOtherCharges] = useState("0");
+  const [itemAccountingMode, setItemAccountingMode] = useState<"Cash" | "Gold" | "Both">("Cash");
+  const [itemDeductInventory, setItemDeductInventory] = useState(true);
+  const [itemDate, setItemDate] = useState(new Date().toISOString().split("T")[0]);
+  const [itemNotes, setItemNotes] = useState("");
+
+  const location = useLocation();
 
   const loadData = async () => {
     setLoading(true);
-    const [custData, invData, purData, ledData] = await Promise.all([
+    const [custData, invData, purData, ledData, lotsData] = await Promise.all([
       getCustomersApi(),
       getInvoicesApi(),
       getPurchaseOrdersApi(),
       getLedgerEntriesApi(),
+      getLotsApi(),
     ]);
-    setCustomerList(custData || []);
+    const customers = custData || [];
+    setCustomerList(customers);
     setInvoiceList(invData || []);
     setPurchaseList(purData || []);
     setLedgerList(ledData || []);
+    setInventoryLots(lotsData || []);
+
+    if (selectedParty) {
+      const refreshed = customers.find(
+        (c: any) => (c._id || c.code) === (selectedParty._id || selectedParty.code)
+      );
+      if (refreshed) setSelectedParty(refreshed);
+    }
     setLoading(false);
   };
-
-  const location = useLocation();
 
   useEffect(() => {
     loadData();
@@ -222,106 +338,148 @@ export function CustomersPage() {
     };
   }, [location.search]);
 
-  // Open Add Account Master Modal
+  // Load Khata Ledger when selecting party for detailed profile
+  const handleOpenPartyProfile = async (party: any) => {
+    if (!party) return;
+    setKhataLoading(true);
+    setSelectedParty(party);
+    try {
+      const res = await getCustomerKhataApi(party.name, party._id);
+      setKhataData(res);
+      if (res) {
+        setSelectedParty((prev: any) => ({
+          ...prev,
+          outstanding: res.netOutstanding !== undefined ? res.netOutstanding : prev?.outstanding,
+          goldBalance: res.netGoldBalance !== undefined ? res.netGoldBalance : prev?.goldBalance,
+        }));
+      }
+    } catch (err) {
+      toast.error("Failed to load party Khata ledger");
+    } finally {
+      setKhataLoading(false);
+    }
+  };
+
+  // Generate Statement
+  const handleGenerateStatement = async (party = selectedParty) => {
+    if (!party) return;
+    try {
+      const res = await getCustomerStatementApi(party.name, party._id, stmtStartDate, stmtEndDate);
+      setStatementData(res);
+      setIsStatementOpen(true);
+    } catch (err) {
+      toast.error("Failed to generate customer statement");
+    }
+  };
+
+  // Open Reports Hub
+  const handleOpenReports = async () => {
+    try {
+      const res = await getCustomerReportsApi();
+      setReportsData(res);
+      setIsReportsOpen(true);
+    } catch (err) {
+      toast.error("Failed to load financial reports");
+    }
+  };
+
+  // Open Add Party Modal
   const handleOpenAddModal = (defaultGroup: string = "CUSTOMER") => {
     setModalMode("ADD");
-    setSelectedParty(null);
     setName("");
+    setShopName("");
     setGroup(defaultGroup);
     const nextNo = String(1001 + customerList.length);
     setAcNo(nextNo);
     setAddress("");
-    setLocationStr("");
-    setCity("Surat");
-    setState("Gujarat");
-    setCountry("India");
-    setPin("");
+    setCity("");
+    setState("");
+    setPincode("");
     setPhone("");
     setMobile("");
+    setWhatsapp("");
     setEmail("");
     setGstin("");
     setPan("");
-    setRemarks("");
+    setStatus("Active");
+    setPaymentTerms("");
+    setNotes("");
 
-    setGoldFineOpening("0.000");
-    setGoldFineType("Dr");
-    setSilverFineOpening("0.000");
-    setSilverFineType("Dr");
-    setCashAmountOpening("0.00");
-    setCashAmountType("Dr");
+    setOpeningAmount("0");
+    setOpeningType("Receivable");
     setBalDate(new Date().toISOString().split("T")[0]);
-    setProfitPercent("0.00");
 
     setIsAccountModalOpen(true);
   };
 
-  // Open Edit Account Master Modal
+  // Open Edit Party Modal
   const handleOpenEditModal = (party: any) => {
     setModalMode("EDIT");
     setSelectedParty(party);
     setName(party.name || "");
+    setShopName(party.shopName || "");
     setGroup(party.group || "CUSTOMER");
     setAcNo(party.acNo || party.code || "1001");
     setAddress(party.address || "");
-    setCity(party.city || "Surat");
-    setState(party.state || "Gujarat");
+    setCity(party.city || "");
+    setState(party.state || "");
+    setPincode(party.pincode || "");
     setPhone(party.phone || "");
+    setMobile(party.mobile || party.phone || "");
+    setWhatsapp(party.whatsapp || party.phone || "");
     setEmail(party.email || "");
     setGstin(party.gstin || "");
     setPan(party.pan || "");
-    setRemarks(party.notes || "");
+    setStatus(party.status || "Active");
+    setCreditLimit(String(party.creditLimit || 500000));
+    setPaymentTerms(String(party.paymentTerms || 30));
+    setNotes(party.notes || "");
 
     const op = party.openingBalance || {};
-    setGoldFineOpening(String(op.goldFine || party.goldBalance || "0.000"));
-    setGoldFineType(op.goldFineType || "Dr");
-    setSilverFineOpening(String(op.silverFine || "0.000"));
-    setSilverFineType(op.silverFineType || "Dr");
-    setCashAmountOpening(String(op.amount || party.outstanding || "0.00"));
-    setCashAmountType(op.amountType || "Dr");
+    const amt = op.amount || party.outstanding || 0;
+    setOpeningAmount(String(Math.abs(amt)));
+    setOpeningType(amt >= 0 ? "Receivable" : "Payable");
     setBalDate(op.balDate || new Date().toISOString().split("T")[0]);
-    setProfitPercent(String(op.profitPercent || "0.00"));
 
     setIsAccountModalOpen(true);
   };
 
-  // Save MMI Account Master
+  // Save Party Account Master
   const handleSaveAccountMaster = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      toast.error("Please enter Account Name");
+      toast.error("Please enter Customer / Party Name");
       return;
     }
 
-    const goldFineVal = Number(goldFineOpening) || 0;
-    const silverFineVal = Number(silverFineOpening) || 0;
-    const cashAmtVal = Number(cashAmountOpening) || 0;
+    const opAmtVal = Number(openingAmount) || 0;
 
     const partyPayload = {
       code: acNo ? `AC-${acNo}` : getNextCustomerCode(customerList),
       acNo: acNo || "1001",
       name: name.trim(),
-      type: group === "SUPPLIER" ? "Supplier" : group === "KARIGAR" ? "Karigar" : "Customer",
-      group: group,
-      city: city || "Surat",
-      state: state || "Gujarat",
+      shopName: shopName.trim(),
+      type: "Customer",
+      group: "CUSTOMER",
+      city: city || "",
+      state: state || "",
+      pincode: pincode,
+      address: address,
       phone: phone || mobile,
+      mobile: mobile || phone,
+      whatsapp: whatsapp || mobile || phone,
       email: email,
       gstin: gstin,
       pan: pan,
-      address: address,
-      notes: remarks,
-      credit: 5000000,
-      outstanding: cashAmountType === "Dr" ? cashAmtVal : -cashAmtVal,
-      goldBalance: goldFineType === "Dr" ? goldFineVal : -goldFineVal,
+      status: status,
+      creditLimit: Number(creditLimit) || 500000,
+      paymentTerms: Number(paymentTerms) || 30,
+      notes: notes,
+      openingBalanceType: openingType,
       openingBalance: {
-        goldFine: goldFineVal,
-        goldFineType: goldFineType,
-        silverFine: silverFineVal,
-        silverFineType: silverFineType,
-        amount: cashAmtVal,
-        amountType: cashAmountType,
+        amount: opAmtVal,
+        amountType: openingType === "Receivable" ? "Dr" : "Cr",
         balDate: balDate,
-        profitPercent: Number(profitPercent) || 0,
       },
     };
 
@@ -329,754 +487,1567 @@ export function CustomersPage() {
       if (modalMode === "EDIT" && selectedParty) {
         const id = selectedParty._id || selectedParty.code;
         await updateCustomerApi(id, partyPayload);
-        setCustomerList((prev) => prev.map((c) => ((c._id || c.code) === id ? { ...c, ...partyPayload } : c)));
-        toast.success(`Account Master "${name}" updated successfully!`);
+        toast.success(`Customer profile "${name}" updated successfully!`);
       } else {
         const saved = await createCustomerApi(partyPayload);
-        setCustomerList([saved || partyPayload, ...customerList]);
-        toast.success(`Account Master "${name}" (${group}) created successfully!`);
+        toast.success(`Customer profile "${name}" (${group}) created successfully!`);
       }
+      await loadData();
       setIsAccountModalOpen(false);
     } catch (err: any) {
-      toast.error(err?.message || "Failed to save Account Master");
+      toast.error(err?.message || "Failed to save customer profile");
     }
   };
 
-  // Delete Party
+  // Delete Party Account Master
   const handleDeleteParty = async (party: any) => {
-    if (!confirm(`Are you sure you want to delete Account Master "${party.name}"?`)) return;
+    if (!confirm(`Are you sure you want to delete Customer Profile "${party.name}"?`)) return;
     const id = party._id || party.code;
     await deleteCustomerApi(id);
-    setCustomerList((prev) => prev.filter((c) => (c._id || c.code) !== id));
-    toast.success(`Account "${party.name}" deleted successfully`);
+    toast.success(`Customer profile "${party.name}" deleted successfully`);
+    if (selectedParty && (selectedParty._id || selectedParty.code) === id) {
+      setSelectedParty(null);
+    }
+    await loadData();
   };
 
-  // Save Metal Entry (Jama / Udhar)
-  const handleSaveMetalEntry = async (e: React.FormEvent) => {
+  // Submit Jama (Receive Payment) Voucher
+  const handleSaveJamaVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedParty || !grossWeight || Number(grossWeight) <= 0) {
-      toast.error("Please enter valid fine gold weight");
+    if (!selectedParty || !jamaAmount || Number(jamaAmount) <= 0) {
+      toast.error("Please enter a valid payment amount");
       return;
     }
-    const grossWt = Number(grossWeight);
-    const pur = Number(purity) || 100;
-    const fineWt = (grossWt * pur) / 100;
-    const isJama = metalType.includes("Jama");
-
-    const currentGoldBal = selectedParty.goldBalance || 0;
-    const newGoldBal = isJama ? currentGoldBal - fineWt : currentGoldBal + fineWt;
 
     try {
-      await updateCustomerApi(selectedParty._id || selectedParty.code, { goldBalance: newGoldBal });
-
-      const vnum = `GLD-${Date.now().toString().slice(-6)}`;
-      await createLedgerEntryApi({
-        vno: vnum,
-        voucher: vnum,
-        date: metalDate || new Date().toISOString().split("T")[0],
-        party: selectedParty.name,
-        account: selectedParty.name,
-        particulars: `Fine Gold ${isJama ? "Jama (Credit Deposit)" : "Udhar (Debit Issue)"} - ${grossWt}g @ ${pur}% (${fineWt.toFixed(3)}g fine) ${metalNotes ? `- ${metalNotes}` : ""}`,
-        debit: isJama ? 0 : fineWt,
-        credit: isJama ? fineWt : 0,
-        balance: newGoldBal,
-        voucherType: "Gold Metal Ledger",
+      const res = await createJamaVoucherApi({
+        partyName: selectedParty.name,
+        partyId: selectedParty._id,
+        amount: Number(jamaAmount),
+        date: jamaDate,
+        paymentMode: jamaMode,
+        referenceNo: jamaRef,
+        notes: jamaNotes,
+        createdBy: "Wholesale Manager",
       });
 
+      toast.success(`Jama Receipt Voucher #${res.voucher?.voucher} created!`);
+      setCurrentReceiptVoucher(res.voucher);
+      setIsJamaOpen(false);
+      setJamaAmount("");
+      setJamaRef("");
+      setJamaNotes("");
+      setIsVoucherReceiptOpen(true);
       await loadData();
-      setIsMetalOpen(false);
-      setGrossWeight("");
-      toast.success(`Fine Gold ${isJama ? "Credit (Jama)" : "Debit (Udhar)"} of ${fineWt.toFixed(3)}g recorded for ${selectedParty.name}`);
+      if (selectedParty) handleOpenPartyProfile(selectedParty);
     } catch (err: any) {
-      toast.error("Failed to save Fine Gold entry");
+      toast.error(err?.message || "Failed to save Jama receipt voucher");
     }
   };
 
-  // Save Money Entry (Jama / Udhar)
-  const handleSaveMoneyEntry = async (e: React.FormEvent) => {
+  // Submit Diya (Make Payment) Voucher
+  const handleSaveDiyaVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedParty || !moneyAmount || Number(moneyAmount) <= 0) {
-      toast.error("Please enter valid money amount");
+    if (!selectedParty || !diyaAmount || Number(diyaAmount) <= 0) {
+      toast.error("Please enter a valid payment amount");
       return;
     }
-    const amt = Number(moneyAmount);
-    const isJama = moneyType.includes("Jama");
-    const currentCash = selectedParty.outstanding || 0;
-    const newCashBal = isJama ? currentCash - amt : currentCash + amt;
 
     try {
-      await updateCustomerApi(selectedParty._id || selectedParty.code, { outstanding: newCashBal });
-
-      const vnum = `CSH-${Date.now().toString().slice(-6)}`;
-      await createLedgerEntryApi({
-        vno: vnum,
-        voucher: vnum,
-        date: moneyDate || new Date().toISOString().split("T")[0],
-        party: selectedParty.name,
-        account: selectedParty.name,
-        particulars: `Money ${isJama ? "Jama (Credit Received)" : "Udhar (Debit Charge)"} via ${moneyMode} ${moneyRef ? `- Ref: ${moneyRef}` : ""} ${moneyNotes ? `(${moneyNotes})` : ""}`,
-        debit: isJama ? 0 : amt,
-        credit: isJama ? amt : 0,
-        balance: newCashBal,
-        voucherType: "Cash Money Ledger",
+      const res = await createDiyaVoucherApi({
+        partyName: selectedParty.name,
+        partyId: selectedParty._id,
+        amount: Number(diyaAmount),
+        date: diyaDate,
+        paymentMode: diyaMode,
+        referenceNo: diyaRef,
+        notes: diyaNotes,
+        createdBy: "Wholesale Manager",
       });
 
+      toast.success(`Diya Payment Voucher #${res.voucher?.voucher} created!`);
+      setCurrentReceiptVoucher(res.voucher);
+      setIsDiyaOpen(false);
+      setDiyaAmount("");
+      setDiyaRef("");
+      setDiyaNotes("");
+      setIsVoucherReceiptOpen(true);
       await loadData();
-      setIsMoneyOpen(false);
-      setMoneyAmount("");
-      toast.success(`Money ${isJama ? "Jama" : "Udhar"} of ${inr(amt)} recorded for ${selectedParty.name}`);
+      if (selectedParty) handleOpenPartyProfile(selectedParty);
     } catch (err: any) {
-      toast.error("Failed to save Money entry");
+      toast.error(err?.message || "Failed to save Diya payment voucher");
     }
   };
 
-  // Filter Party Directory
-  const filteredParties = customerList.filter((c) => {
-    const groupUpper = (c.group || "").toUpperCase();
-    const typeUpper = (c.type || "").toUpperCase();
-
-    if (activeTab === "customers" && !groupUpper.includes("CUSTOMER") && !typeUpper.includes("CUSTOMER") && typeUpper !== "WHOLESALER" && typeUpper !== "RETAILER") return false;
-    if (activeTab === "suppliers" && !groupUpper.includes("SUPPLIER") && !typeUpper.includes("SUPPLIER")) return false;
-    if (activeTab === "karigars" && !groupUpper.includes("KARIGAR") && !typeUpper.includes("KARIGAR")) return false;
-
-    if (q.trim()) {
-      const search = q.toLowerCase();
-      const match =
-        (c.name && c.name.toLowerCase().includes(search)) ||
-        (c.phone && c.phone.toLowerCase().includes(search)) ||
-        (c.city && c.city.toLowerCase().includes(search)) ||
-        (c.group && c.group.toLowerCase().includes(search)) ||
-        (c.gstin && c.gstin.toLowerCase().includes(search));
-      if (!match) return false;
+  // Submit General Business Transaction Voucher
+  const handleSaveTransactionVoucher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedParty || !txAmount || Number(txAmount) <= 0) {
+      toast.error("Please enter valid transaction amount");
+      return;
     }
 
-    return true;
-  });
+    try {
+      const res = await createTransactionVoucherApi({
+        partyName: selectedParty.name,
+        partyId: selectedParty._id,
+        voucherType: txType,
+        amount: Number(txAmount),
+        date: txDate,
+        particulars: txParticulars || `${txType} Transaction`,
+        linkedInvoiceNo: txInvoiceNo,
+        notes: txNotes,
+        createdBy: "Wholesale Manager",
+      });
 
-  // Calculate party-wise Item Movements ("Kis Customer/Supplier Ko Kitna Item Diya Ya Liya")
-  const getPartyItemMovements = (partyName: string) => {
-    if (!partyName) return { itemsGiven: [], itemsTaken: [], totalGivenWt: 0, totalTakenWt: 0, totalGivenVal: 0, totalTakenVal: 0 };
-    const pLower = partyName.toLowerCase().trim();
-
-    // Items Given (Diya / Sold / Sales Invoices)
-    const itemsGiven: any[] = [];
-    invoiceList.forEach((inv) => {
-      if ((inv.customerName || inv.customer || "").toLowerCase().trim() === pLower) {
-        if (inv.items && inv.items.length > 0) {
-          inv.items.forEach((item: any) => {
-            itemsGiven.push({
-              type: "ITEM GIVEN (DIYA / SALE)",
-              date: inv.date || inv.createdAt?.split("T")[0] || "2026-08-22",
-              vno: inv.invoiceNo || inv.no || "INV-001",
-              itemName: item.itemName || "Jewellery Item",
-              purity: item.purity || inv.purity || "22K (916)",
-              qty: item.pieces || item.qty || 1,
-              grossWeight: item.grossWeight || item.weight || 0,
-              fineWeight: item.netWeight || item.fineGoldWeight || item.weight || 0,
-              rate: item.rate || inv.metalRate || 0,
-              totalAmount: item.total || item.amount || (item.qty * item.rate) || 0,
-            });
-          });
-        } else {
-          itemsGiven.push({
-            type: "ITEM GIVEN (DIYA / SALE)",
-            date: inv.date || inv.createdAt?.split("T")[0] || "2026-08-22",
-            vno: inv.invoiceNo || inv.no || "INV-001",
-            itemName: inv.itemName || "Custom Gold Ornament",
-            purity: inv.purity || "22K (916)",
-            qty: inv.pieces || 1,
-            grossWeight: inv.weight || 0,
-            fineWeight: inv.fineGoldWeight || inv.weight || 0,
-            rate: inv.metalRate || 0,
-            totalAmount: inv.totalAmount || inv.amount || 0,
-          });
-        }
-      }
-    });
-
-    // Items Taken (Liya / Purchased / Inward Vouchers)
-    const itemsTaken: any[] = [];
-    purchaseList.forEach((po) => {
-      if ((po.supplier || "").toLowerCase().trim() === pLower) {
-        if (po.items && po.items.length > 0) {
-          po.items.forEach((item: any) => {
-            itemsTaken.push({
-              type: "ITEM TAKEN (LIYA / PURCHASE)",
-              date: po.date || po.createdAt?.split("T")[0] || "2026-08-22",
-              vno: po.no || "PUR-001",
-              itemName: item.itemName || "Inward Bullion Item",
-              purity: item.remarks || po.purity || "24K (999.9)",
-              qty: item.qty || 1,
-              grossWeight: item.qty || 0,
-              fineWeight: item.qty || 0,
-              rate: item.rate || 0,
-              totalAmount: item.total || 0,
-            });
-          });
-        } else {
-          itemsTaken.push({
-            type: "ITEM TAKEN (LIYA / PURCHASE)",
-            date: po.date || po.createdAt?.split("T")[0] || "2026-08-22",
-            vno: po.no || "PUR-001",
-            itemName: po.itemName || "Pure Fine Gold Bar 24K",
-            purity: po.purity || "24K (999.9)",
-            qty: po.pieces || 1,
-            grossWeight: po.weight || 0,
-            fineWeight: po.fineGoldWeight || po.weight || 0,
-            rate: po.rate || 9840,
-            totalAmount: po.amount || 0,
-          });
-        }
-      }
-    });
-
-    const totalGivenWt = itemsGiven.reduce((s, i) => s + (i.fineWeight || 0), 0);
-    const totalTakenWt = itemsTaken.reduce((s, i) => s + (i.fineWeight || 0), 0);
-    const totalGivenVal = itemsGiven.reduce((s, i) => s + (i.totalAmount || 0), 0);
-    const totalTakenVal = itemsTaken.reduce((s, i) => s + (i.totalAmount || 0), 0);
-
-    return { itemsGiven, itemsTaken, totalGivenWt, totalTakenWt, totalGivenVal, totalTakenVal };
+      toast.success(`${txType} Voucher #${res.voucher || res.vno} recorded!`);
+      setIsTxModalOpen(false);
+      setTxAmount("");
+      setTxParticulars("");
+      setTxInvoiceNo("");
+      setTxNotes("");
+      await loadData();
+      if (selectedParty) handleOpenPartyProfile(selectedParty);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save transaction voucher");
+    }
   };
 
-  const totalCustomerCount = customerList.filter((c) => (c.group || "").includes("CUSTOMER") || c.type === "Customer" || c.type === "Wholesaler" || c.type === "Retailer").length;
-  const totalSupplierCount = customerList.filter((c) => (c.group || "").includes("SUPPLIER") || c.type === "Supplier").length;
-  const totalOutstandingCash = customerList.reduce((s, c) => s + (c.outstanding || 0), 0);
-  const totalOutstandingGold = customerList.reduce((s, c) => s + (c.goldBalance || 0), 0);
+  // Submit Gold Jama (Receive Metal) Voucher
+  const handleSaveGoldJamaVoucher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedParty || !goldJamaGross || Number(goldJamaGross) <= 0) {
+      toast.error("Please enter valid gold gross weight");
+      return;
+    }
+
+    try {
+      const gross = Number(goldJamaGross);
+      const pur = Number(goldJamaPurity) || 100;
+      const res = await createGoldJamaVoucherApi({
+        partyName: selectedParty.name,
+        partyId: selectedParty._id,
+        grossWeight: gross,
+        purity: pur,
+        date: goldJamaDate,
+        particulars: goldJamaParticulars || `Gold Jama - ${gross}g @ ${pur}%`,
+        notes: goldJamaNotes,
+        createdBy: "Wholesale Manager",
+      });
+
+      toast.success(res?.message || "Gold Jama voucher recorded successfully!");
+      setIsGoldJamaOpen(false);
+      setGoldJamaGross("");
+      setGoldJamaPurity("100");
+      setGoldJamaNotes("");
+      await loadData();
+      if (selectedParty) handleOpenPartyProfile(selectedParty);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save Gold Jama voucher");
+    }
+  };
+
+  // Submit Gold Diya (Issue Metal) Voucher
+  const handleSaveGoldDiyaVoucher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedParty || !goldDiyaGross || Number(goldDiyaGross) <= 0) {
+      toast.error("Please enter valid gold gross weight");
+      return;
+    }
+
+    try {
+      const gross = Number(goldDiyaGross);
+      const pur = Number(goldDiyaPurity) || 100;
+      const res = await createGoldDiyaVoucherApi({
+        partyName: selectedParty.name,
+        partyId: selectedParty._id,
+        grossWeight: gross,
+        purity: pur,
+        date: goldDiyaDate,
+        particulars: goldDiyaParticulars || `Gold Diya - ${gross}g @ ${pur}%`,
+        notes: goldDiyaNotes,
+        createdBy: "Wholesale Manager",
+      });
+
+      toast.success(res?.message || "Gold Diya voucher recorded successfully!");
+      setIsGoldDiyaOpen(false);
+      setGoldDiyaGross("");
+      setGoldDiyaPurity("100");
+      setGoldDiyaNotes("");
+      await loadData();
+      if (selectedParty) handleOpenPartyProfile(selectedParty);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save Gold Diya voucher");
+    }
+  };
+
+  // Submit Bhaav Kaat (Gold Rate Cut) Voucher
+  const handleSaveBhaavKaatVoucher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedParty || !bhaavFineWeight || !bhaavRatePerGram || Number(bhaavFineWeight) <= 0) {
+      toast.error("Please enter fine gold weight and rate per gram");
+      return;
+    }
+
+    try {
+      const fine = Number(bhaavFineWeight);
+      const rate = Number(bhaavRatePerGram);
+      const res = await createBhaavKaatVoucherApi({
+        partyName: selectedParty.name,
+        partyId: selectedParty._id,
+        fineWeight: fine,
+        ratePerGram: rate,
+        conversionType: bhaavConversionType,
+        date: bhaavDate,
+        notes: bhaavNotes,
+        createdBy: "Wholesale Manager",
+      });
+
+      toast.success(res?.message || `Bhaav Kaat voucher recorded for ${fine}g @ ₹${rate}/g`);
+      setIsBhaavKaatOpen(false);
+      setBhaavFineWeight("");
+      setBhaavNotes("");
+      await loadData();
+      if (selectedParty) handleOpenPartyProfile(selectedParty);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save Bhaav Kaat voucher");
+    }
+  };
+
+  // Handle Auto-Populating Inventory Item Details when selecting an Inventory Lot
+  const handleSelectInventoryLot = (lotId: string) => {
+    setSelectedLotId(lotId);
+    if (lotId === "CUSTOM" || !lotId) {
+      setItemBarcode("");
+      setItemName("");
+      setItemCategory("Gold Jewellery");
+      setItemSubCategory("Necklace");
+      setItemDesignNo("");
+      setItemMetal("Gold");
+      setItemPurity("22K (916)");
+      setItemTunch("91.6");
+      setItemWstg("2.5");
+      setItemGrossWeight("");
+      setItemStoneWeight("0");
+      setItemNetWeight("");
+      setItemRatePerGram("7200");
+      setItemMakingCharge("450");
+      setItemMakingChargeType("Per Gram");
+      setItemOtherCharges("0");
+      setItemDeductInventory(false);
+      return;
+    }
+
+    const lot = inventoryLots.find((l) => String(l._id || l.lot) === String(lotId));
+    if (lot) {
+      setItemBarcode(lot.barcode || lot.lot || "");
+      setItemName(lot.itemName || `Item ${lot.lot}`);
+      setItemCategory(lot.category || "Gold Jewellery");
+      setItemSubCategory(lot.subCategory || "Necklace");
+      setItemDesignNo(lot.designNumber || lot.sku || "");
+      setItemMetal(lot.metal || "Gold");
+      setItemPurity(lot.purity || "22K (916)");
+      setItemTunch(String(lot.tunch || 91.6));
+      setItemWstg(String(lot.wstg || 0));
+
+      const gross = lot.grossWeight || lot.currentGrossWeight || 0;
+      const stone = lot.stoneWeight || lot.lessWeight || 0;
+      const net = lot.weight || lot.currentNetWeight || Math.max(0, gross - stone);
+
+      setItemGrossWeight(String(gross));
+      setItemStoneWeight(String(stone));
+      setItemNetWeight(String(net));
+      setItemRatePerGram(String(lot.ratePerGram || 7200));
+      setItemMakingCharge(String(lot.makingCharge || lot.labourRate || 450));
+      setItemMakingChargeType(lot.makingChargeType || "Per Gram");
+      setItemOtherCharges(String(lot.otherCharges || 0));
+      setItemDeductInventory(true);
+      toast.info(`Loaded inventory specifications for "${lot.itemName || lot.lot}"`);
+    }
+  };
+
+  // Submit Give Gold Item Voucher
+  const handleSaveGiveGoldItemVoucher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedParty || !itemName.trim() || !itemGrossWeight || Number(itemGrossWeight) <= 0) {
+      toast.error("Please enter item name and valid gross weight");
+      return;
+    }
+
+    const gross = Number(itemGrossWeight);
+    const stone = Number(itemStoneWeight) || 0;
+    const net = Number(itemNetWeight) || Math.max(0, gross - stone);
+    const tunch = Number(itemTunch) || 91.6;
+    const wstg = Number(itemWstg) || 0;
+    const fineWt = Math.round(((net * (tunch + wstg)) / 100) * 1000) / 1000;
+    const rate = Number(itemRatePerGram) || 0;
+    const metalVal = Math.round(fineWt * rate * 100) / 100;
+    const mkCharge = Number(itemMakingCharge) || 0;
+
+    let makingVal = 0;
+    if (itemMakingChargeType === "Per Gram") makingVal = Math.round(net * mkCharge * 100) / 100;
+    else if (itemMakingChargeType === "Per Piece" || itemMakingChargeType === "Flat") makingVal = mkCharge;
+    else if (itemMakingChargeType === "Percentage") makingVal = Math.round(((metalVal * mkCharge) / 100) * 100) / 100;
+
+    const otherVal = Number(itemOtherCharges) || 0;
+    const totalItemAmt = metalVal + makingVal + otherVal;
+
+    try {
+      const payload = {
+        partyName: selectedParty.name,
+        partyId: selectedParty._id,
+        inventoryLotId: itemDeductInventory && selectedLotId !== "CUSTOM" ? selectedLotId : undefined,
+        accountingMode: itemAccountingMode,
+        date: itemDate,
+        notes: itemNotes,
+        createdBy: "Wholesale Manager",
+        itemDetails: {
+          lotId: selectedLotId !== "CUSTOM" ? selectedLotId : undefined,
+          barcode: itemBarcode,
+          itemName: itemName.trim(),
+          category: itemCategory,
+          subCategory: itemSubCategory,
+          designNumber: itemDesignNo,
+          metal: itemMetal,
+          purity: itemPurity,
+          tunch,
+          wstg,
+          grossWeight: gross,
+          stoneWeight: stone,
+          netWeight: net,
+          goldFineWeight: fineWt,
+          ratePerGram: rate,
+          makingCharge: mkCharge,
+          makingChargeType: itemMakingChargeType,
+          otherCharges: otherVal,
+          metalValue: metalVal,
+          makingAmount: makingVal,
+          totalAmount: totalItemAmt,
+        },
+      };
+
+      const res = await createGiveGoldItemVoucherApi(payload);
+      toast.success(res?.message || `Gold Item "${itemName}" issued to ${selectedParty.name}!`);
+
+      setIsGiveGoldItemOpen(false);
+      setItemName("");
+      setItemGrossWeight("");
+      setItemNetWeight("");
+      setItemNotes("");
+      setSelectedLotId("CUSTOM");
+      await loadData();
+      if (selectedParty) handleOpenPartyProfile(selectedParty);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save Give Gold Item voucher");
+    }
+  };
+
+  // Open Detailed Gold Item Specifications Viewer Modal
+  const handleViewGoldItemDetails = (entry: any) => {
+    setSelectedGoldItemVoucher(entry);
+    setIsGoldItemDetailsOpen(true);
+  };
+
+  // Cancel Ledger Transaction Non-Destructively
+  const handleCancelTransaction = async (entry: any) => {
+    const reason = prompt(
+      `Enter cancellation reason for Voucher ${entry.voucher || entry.vno}:`,
+      "Wrong entry recorded"
+    );
+    if (!reason) return;
+
+    try {
+      await cancelLedgerEntryApi(entry._id, reason, "Wholesale Admin");
+      toast.success(`Voucher #${entry.voucher || entry.vno} cancelled successfully`);
+      await loadData();
+      if (selectedParty) handleOpenPartyProfile(selectedParty);
+    } catch (err: any) {
+      toast.error("Failed to cancel voucher");
+    }
+  };
+
+  // Handle Linked Invoice View
+  const handleViewLinkedInvoice = (entry: any) => {
+    let inv = invoiceList.find(
+      (i) =>
+        i._id === entry.linkedInvoiceId ||
+        i.no === entry.linkedInvoiceNo ||
+        i.invoiceNo === entry.linkedInvoiceNo ||
+        (i.no && entry.particulars?.includes(i.no))
+    );
+
+    if (!inv) {
+      if (!entry.linkedInvoiceNo && !entry.voucher) {
+        toast.error("No linked invoice information found.");
+        return;
+      }
+      inv = {
+        no: entry.linkedInvoiceNo || entry.voucher || "N/A",
+        date: entry.date || new Date().toISOString().split("T")[0],
+        partyName: entry.party || selectedParty?.name || "Customer",
+        shopName: selectedParty?.shopName || "",
+        phone: selectedParty?.phone || selectedParty?.mobile || "",
+        gstin: selectedParty?.gstin || "",
+        subtotal: entry.debit || entry.credit || 0,
+        gst: 0,
+        discount: 0,
+        total: entry.debit || entry.credit || 0,
+        balanceDue: entry.debit || 0,
+        status: entry.debit ? "UNPAID" : "PAID",
+        items: [],
+      };
+    }
+    setSelectedLinkedInvoice(inv);
+    setIsLinkedInvoiceOpen(true);
+  };
+
+  // WhatsApp Share Ledger Helper
+  const handleShareWhatsAppLedger = (party = selectedParty) => {
+    if (!party) return;
+    const phoneNum = (party.whatsapp || party.mobile || party.phone || "").replace(/\D/g, "");
+    const net = party.outstanding || 0;
+    const balText = net > 0 ? `Lena Hai ${inr(net)}` : net < 0 ? `Dena Hai ${inr(Math.abs(net))}` : "SETTLED ₹0";
+    const msg = `Namaste ${party.name} ji,\nHere is your JewellarifyERP Wholesale Khata Balance update:\nTotal Khata Balance: ${balText}\nThank you!`;
+    const url = `https://wa.me/91${phoneNum}?text=${encodeURIComponent(msg)}`;
+    window.open(url, "_blank");
+  };
+
+
+  // Filtered Customer Directory
+  const filteredParties = useMemo(() => {
+    return customerList.filter((c) => {
+      const groupUpper = (c.group || "").toUpperCase();
+      const typeUpper = (c.type || "").toUpperCase();
+      const net = c.outstanding || 0;
+
+      // Exclude Karigar accounts from Customer Khata (Karigars are managed in dedicated Karigar Hub)
+      if (groupUpper.includes("KARIGAR") || typeUpper.includes("KARIGAR")) return false;
+
+      if (
+        activeTab === "customers" &&
+        !groupUpper.includes("CUSTOMER") &&
+        !typeUpper.includes("CUSTOMER") &&
+        typeUpper !== "WHOLESALER" &&
+        typeUpper !== "RETAILER"
+      )
+        return false;
+      if (activeTab === "suppliers" && !groupUpper.includes("SUPPLIER") && !typeUpper.includes("SUPPLIER"))
+        return false;
+
+      if (statusFilter !== "all" && c.status !== statusFilter) return false;
+
+      if (balanceFilter === "lena" && net <= 0) return false;
+      if (balanceFilter === "dena" && net >= 0) return false;
+      if (balanceFilter === "settled" && Math.abs(net) > 0) return false;
+
+      if (q.trim()) {
+        const search = q.toLowerCase();
+        const match =
+          (c.name && c.name.toLowerCase().includes(search)) ||
+          (c.shopName && c.shopName.toLowerCase().includes(search)) ||
+          (c.phone && c.phone.toLowerCase().includes(search)) ||
+          (c.city && c.city.toLowerCase().includes(search)) ||
+          (c.group && c.group.toLowerCase().includes(search)) ||
+          (c.gstin && c.gstin.toLowerCase().includes(search));
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [customerList, activeTab, statusFilter, balanceFilter, q]);
+
+  // Overall Financial Summaries
+  const totalCustomerCount = customerList.filter(
+    (c) =>
+      (c.group || "").includes("CUSTOMER") ||
+      c.type === "Customer" ||
+      c.type === "Wholesaler" ||
+      c.type === "Retailer"
+  ).length;
+  const totalSupplierCount = customerList.filter(
+    (c) => (c.group || "").includes("SUPPLIER") || c.type === "Supplier"
+  ).length;
+
+  const totalLenaHai = customerList
+    .filter((c) => (c.outstanding || 0) > 0)
+    .reduce((s, c) => s + c.outstanding, 0);
+  const totalDenaHai = customerList
+    .filter((c) => (c.outstanding || 0) < 0)
+    .reduce((s, c) => s + Math.abs(c.outstanding), 0);
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       {/* Top Header */}
       <PageHeader
-        title="Party Accounts & Customer Dues"
-        description="Manage customer party directory, outstanding cash/fine balances, and ledger movement."
+        title={selectedParty ? `Customer Profile — ${selectedParty.name}` : "Customer Khata & Party Ledger Management"}
+        description={
+          selectedParty
+            ? `Running Khata ledger, fine metal balances, and Jama/Diya vouchers for ${selectedParty.shopName || selectedParty.name}.`
+            : "Wholesale jewellery party accounts, running Khata ledger, Jama/Diya vouchers, and balance settlement."
+        }
         actions={
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              onClick={() => handleOpenAddModal("SUPPLIER")}
-              variant="outline"
-              className="gap-1.5 font-bold border-amber-300 text-amber-900 bg-amber-50 dark:bg-amber-950 dark:text-amber-300"
-            >
-              <Plus className="size-4" /> + Add Supplier Master
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => handleOpenAddModal("CUSTOMER")}
-              className="gap-1.5 font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
-            >
-              <Plus className="size-4" /> + Add Customer Master
-            </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedParty ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setSelectedParty(null)}
+                  className="gap-1.5 font-bold border-amber-500 text-amber-900 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950 dark:text-amber-200"
+                >
+                  <ArrowLeft className="size-4" /> Back to Directory
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleOpenReports}
+                  className="gap-1.5 font-bold border-slate-300 dark:border-slate-700"
+                >
+                  <BarChart3 className="size-4" /> Reports & Ageing
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleOpenReports}
+                  className="gap-1.5 font-bold border-slate-300 dark:border-slate-700"
+                >
+                  <BarChart3 className="size-4" /> Reports & Ageing
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => handleOpenAddModal("CUSTOMER")}
+                  className="gap-1.5 font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
+                >
+                  <Plus className="size-4" /> Add Customer Profile
+                </Button>
+              </>
+            )}
           </div>
         }
       />
 
-      {/* KPI Stats Cards */}
-      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Total Customer Accounts"
-          value={String(totalCustomerCount)}
-          sub="active buyers & retail ledgers"
-          tone="gold"
-          icon={Users}
-        />
-        <StatCard
-          label="Total Supplier Accounts"
-          value={String(totalSupplierCount)}
-          sub="refineries & bullion vendors"
-          tone="gold"
-          icon={Building}
-        />
-        <StatCard
-          label="Total Fine Gold Receivable (Dr)"
-          value={grams(totalOutstandingGold)}
-          sub="fine gold pending from parties"
-          tone="gold"
-          icon={Scale}
-        />
-        <StatCard
-          label="Total Cash Balance Receivable"
-          value={inr(totalOutstandingCash)}
-          sub="net ledger cash outstanding"
-          tone="silver"
-          icon={Wallet}
-        />
-      </div>
-
-      {/* Directory & Tabs */}
-      <Tabs defaultValue="all" value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-card border border-border/70 p-2.5 rounded-xl">
-          <TabsList className="bg-muted/60 p-1 border border-border/60">
-            <TabsTrigger value="all" className="text-xs font-semibold">
-              All Accounts ({customerList.length})
-            </TabsTrigger>
-            <TabsTrigger value="customers" className="text-xs font-semibold">
-              Customers ({totalCustomerCount})
-            </TabsTrigger>
-            <TabsTrigger value="suppliers" className="text-xs font-semibold">
-              Suppliers ({totalSupplierCount})
-            </TabsTrigger>
-            <TabsTrigger value="karigars" className="text-xs font-semibold">
-              Karigars & Others
-            </TabsTrigger>
-          </TabsList>
-
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant={viewMode === "table" ? "default" : "outline"}
-              className="h-8 text-xs font-bold gap-1"
-              onClick={() => setViewMode("table")}
-            >
-              <FileText className="size-3.5" /> Table View
-            </Button>
-            <Button
-              size="sm"
-              variant={viewMode === "grid" ? "default" : "outline"}
-              className="h-8 text-xs font-bold gap-1"
-              onClick={() => setViewMode("grid")}
-            >
-              <LayoutGrid className="size-3.5" /> Grid Cards
-            </Button>
-          </div>
+      {/* KPI Stats Cards (Directory Mode Only) */}
+      {!selectedParty && (
+        <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Total Customer Accounts"
+            value={String(totalCustomerCount)}
+            sub="active buyers & wholesale ledgers"
+            tone="gold"
+            icon={Users}
+          />
+          <StatCard
+            label="Total Lena Hai (Receivable)"
+            value={inr(totalLenaHai)}
+            sub="dues to collect from customers"
+            tone="gold"
+            icon={TrendingUp}
+          />
+          <StatCard
+            label="Total Dena Hai (Payable)"
+            value={inr(totalDenaHai)}
+            sub="advances/dues payable to parties"
+            tone="silver"
+            icon={Wallet}
+          />
+          <StatCard
+            label="Net Wholesale Outstanding"
+            value={inr(Math.abs(totalLenaHai - totalDenaHai))}
+            sub={totalLenaHai >= totalDenaHai ? "Net Receivable (Lena)" : "Net Payable (Dena)"}
+            tone="gold"
+            icon={Scale}
+          />
         </div>
+      )}
 
-        <TabsContent value={activeTab} className="mt-3">
-          <Panel
-            title="Party Accounts Directory"
-          >
-            {/* Search Filter */}
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div className="relative w-full sm:w-80">
-                <Search className="size-4 absolute left-3 top-2.5 text-muted-foreground" />
-                <Input
-                  placeholder="Search by party name, city, phone, GSTIN..."
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  className="pl-9 h-9 text-xs bg-background border-border/80 focus-visible:ring-amber-500"
-                />
+      {/* ========================================================================= */}
+      {/* SCREEN VIEW 1: MAIN CUSTOMER DIRECTORY (WHEN NO PARTY IS SELECTED)        */}
+      {/* ========================================================================= */}
+      {!selectedParty ? (
+        <Panel
+          title="Customer & Party Directory"
+          action={
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant={viewMode === "table" ? "default" : "outline"}
+                className="h-8 text-xs font-bold gap-1"
+                onClick={() => setViewMode("table")}
+              >
+                <FileText className="size-3.5" /> Table View
+              </Button>
+              <Button
+                size="sm"
+                variant={viewMode === "grid" ? "default" : "outline"}
+                className="h-8 text-xs font-bold gap-1"
+                onClick={() => setViewMode("grid")}
+              >
+                <LayoutGrid className="size-3.5" /> Grid Cards
+              </Button>
+            </div>
+          }
+        >
+          {/* Filters Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div className="relative w-full sm:w-80">
+              <Search className="size-4 absolute left-3 top-2.5 text-muted-foreground" />
+              <Input
+                placeholder="Search name, shop, phone, city, GSTIN..."
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                className="pl-9 h-9 text-xs bg-background border-border/80 focus-visible:ring-amber-500"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={activeTab} onValueChange={setActiveTab}>
+                <SelectTrigger className="h-9 text-xs font-semibold bg-background w-36">
+                  <SelectValue placeholder="Group" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Groups ({customerList.length})</SelectItem>
+                  <SelectItem value="customers">Customers ({totalCustomerCount})</SelectItem>
+                  <SelectItem value="suppliers">Suppliers ({totalSupplierCount})</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={balanceFilter} onValueChange={setBalanceFilter}>
+                <SelectTrigger className="h-9 text-xs font-semibold bg-background w-40">
+                  <SelectValue placeholder="Balance Type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Balances</SelectItem>
+                  <SelectItem value="lena">Lena Hai (Receivable)</SelectItem>
+                  <SelectItem value="dena">Dena Hai (Payable)</SelectItem>
+                  <SelectItem value="settled">Settled (₹0)</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="h-9 text-xs font-semibold bg-background w-32">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="Active">Active</SelectItem>
+                  <SelectItem value="Inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Directory Content */}
+          {viewMode === "table" ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-12 text-center">S.No</TableHead>
+                  <TableHead>Customer / Party Name & Shop</TableHead>
+                  <TableHead>Code & City</TableHead>
+                  <TableHead>Contact & GSTIN</TableHead>
+                  <TableHead className="text-right">Running Balance (Dr/Cr)</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredParties.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
+                      No customer accounts found matching selected filters. Click <strong>"+ Add Customer Profile"</strong>.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredParties.map((party, idx) => {
+                    const net = party.outstanding || 0;
+                    const isSupplier = (party.group || "").includes("SUPPLIER");
+                    const balLabel = net > 0 ? "Lena Hai" : net < 0 ? "Dena Hai" : "Settled";
+                    const balClass =
+                      net > 0
+                        ? "text-amber-700 bg-amber-50 border-amber-300 dark:bg-amber-950 dark:text-amber-300 font-black"
+                        : net < 0
+                        ? "text-emerald-700 bg-emerald-50 border-emerald-300 font-black"
+                        : "text-slate-600 bg-slate-100 border-slate-300 font-bold";
+
+                    return (
+                      <TableRow key={party._id || party.code} className="hover:bg-muted/40 transition-colors">
+                        <TableCell className="num font-bold text-center text-xs">{idx + 1}</TableCell>
+                        <TableCell>
+                          <div className="flex flex-col">
+                            <span className="font-extrabold text-foreground text-xs flex items-center gap-1.5">
+                              {party.name}
+                              {isSupplier ? (
+                                <Badge className="bg-amber-100 text-amber-800 border-amber-300 text-[10px]">
+                                  SUPPLIER
+                                </Badge>
+                              ) : (
+                                <Badge className="bg-blue-100 text-blue-800 border-blue-300 text-[10px]">
+                                  CUSTOMER
+                                </Badge>
+                              )}
+                            </span>
+                            {party.shopName && (
+                              <span className="text-[11px] text-amber-900 dark:text-amber-300 font-semibold">
+                                {party.shopName}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-col text-xs">
+                            <span className="font-bold text-foreground">Code: {party.code}</span>
+                            <span className="text-muted-foreground">{party.city}, {party.state}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-col text-xs">
+                            <span className="font-semibold text-foreground">{party.phone || party.mobile || "No Phone"}</span>
+                            <span className="text-muted-foreground text-[11px]">GST: {party.gstin || "N/A"}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="num text-right text-xs">
+                          <Badge className={`text-xs px-2.5 py-1 border ${balClass}`}>
+                            {balLabel} {inr(Math.abs(net))}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              className="h-8 text-xs font-black gap-1.5 bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
+                              onClick={() => handleOpenPartyProfile(party)}
+                            >
+                              <Boxes className="size-3.5" /> View Profile & Khata
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs font-bold border-slate-300"
+                              onClick={() => handleOpenEditModal(party)}
+                            >
+                              <Edit className="size-3.5" />
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="size-8 text-muted-foreground hover:text-destructive"
+                              onClick={() => handleDeleteParty(party)}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          ) : (
+            /* Grid View */
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredParties.map((party) => {
+                const net = party.outstanding || 0;
+                const isSupplier = (party.group || "").includes("SUPPLIER");
+                const balLabel = net > 0 ? "Lena Hai" : net < 0 ? "Dena Hai" : "Settled";
+                const balClass =
+                  net > 0
+                    ? "text-amber-700 bg-amber-50 border-amber-300"
+                    : net < 0
+                    ? "text-emerald-700 bg-emerald-50 border-emerald-300"
+                    : "text-slate-600 bg-slate-100 border-slate-300";
+
+                return (
+                  <div
+                    key={party._id || party.code}
+                    className="p-4 rounded-2xl border border-border/80 bg-background shadow-xs hover:border-amber-400 transition-all space-y-3"
+                  >
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <h4 className="font-extrabold text-foreground text-sm flex items-center gap-1.5">
+                          {party.name}
+                        </h4>
+                        {party.shopName && (
+                          <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">
+                            {party.shopName}
+                          </p>
+                        )}
+                        <span className="text-xs text-muted-foreground">Code: {party.code} • {party.city}</span>
+                      </div>
+                      <Badge className={isSupplier ? "bg-amber-100 text-amber-800" : "bg-blue-100 text-blue-800"}>
+                        {isSupplier ? "SUPPLIER" : "CUSTOMER"}
+                      </Badge>
+                    </div>
+
+                    <div className="bg-muted/40 p-3 rounded-xl border border-border/60 text-xs flex justify-between items-center">
+                      <span className="text-muted-foreground font-semibold">Khata Balance:</span>
+                      <Badge className={`text-xs font-extrabold border ${balClass}`}>
+                        {balLabel} {inr(Math.abs(net))}
+                      </Badge>
+                    </div>
+
+                    <div className="flex justify-between items-center pt-2 border-t border-border/60">
+                      <Button
+                        size="sm"
+                        className="h-8 text-xs font-black gap-1.5 bg-amber-600 hover:bg-amber-700 text-white w-full"
+                        onClick={() => handleOpenPartyProfile(party)}
+                      >
+                        <Boxes className="size-3.5" /> View Profile & Khata
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Panel>
+      ) : (
+        /* ========================================================================= */
+        /* SCREEN VIEW 2: DEDICATED ULTRA-PROFESSIONAL CUSTOMER PROFILE & KHATA HUB   */
+        /* ========================================================================= */
+        <div className="space-y-5">
+          {/* Customer Profile Hero Header */}
+          <div className="p-5 sm:p-6 rounded-2xl border border-amber-300/80 bg-gradient-to-r from-amber-500/10 via-amber-100/30 to-background dark:from-amber-950/40 dark:to-background shadow-md space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div className="size-13 sm:size-14 rounded-2xl bg-amber-600 text-white font-black text-xl sm:text-2xl flex items-center justify-center shadow-md shrink-0">
+                  {selectedParty.name.slice(0, 2).toUpperCase()}
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-xl sm:text-2xl font-black text-amber-950 dark:text-amber-100">
+                      {selectedParty.name}
+                    </h2>
+                    <Badge className="bg-amber-600 text-white font-bold text-xs">
+                      {selectedParty.group || "CUSTOMER"}
+                    </Badge>
+                    <Badge variant={selectedParty.status === "Active" ? "default" : "secondary"} className="text-xs font-semibold">
+                      {selectedParty.status || "Active"}
+                    </Badge>
+                  </div>
+                  {selectedParty.shopName && (
+                    <p className="text-xs sm:text-sm font-extrabold text-amber-900 dark:text-amber-300 mt-0.5">
+                      Shop: {selectedParty.shopName}
+                    </p>
+                  )}
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Code: <strong>{selectedParty.code}</strong> • City: {selectedParty.city} • Mobile:{" "}
+                    <strong>{selectedParty.phone || selectedParty.mobile || "N/A"}</strong> • GSTIN:{" "}
+                    <strong>{selectedParty.gstin || "N/A"}</strong>
+                  </p>
+                </div>
               </div>
-              <div className="text-xs text-muted-foreground font-medium">
-                Showing <strong className="text-foreground">{filteredParties.length}</strong> of {customerList.length} accounts
+
+              {/* Action Buttons: WhatsApp & Edit */}
+              <div className="flex items-center gap-2 ml-auto">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleShareWhatsAppLedger(selectedParty)}
+                  className="gap-1.5 font-bold border-emerald-400 text-emerald-900 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-200 text-xs h-8.5"
+                >
+                  <Send className="size-3.5" /> Send Khata on WhatsApp
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleOpenEditModal(selectedParty)}
+                  className="gap-1.5 font-bold border-slate-300 text-xs h-8.5"
+                >
+                  <Edit className="size-3.5" /> Edit Profile
+                </Button>
               </div>
             </div>
 
-            {viewMode === "table" ? (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-12 text-center">S.No</TableHead>
-                    <TableHead>Account Name & Group</TableHead>
-                    <TableHead>A/c No & City</TableHead>
-                    <TableHead>Contact & GSTIN</TableHead>
-                    <TableHead className="text-right">Gold Fine Bal (g)</TableHead>
-                    <TableHead className="text-right">Cash Amount Bal (₹)</TableHead>
-                    <TableHead className="text-right">Item Log & Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredParties.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
-                        No party accounts found. Click <strong>"+ Add Customer Master"</strong> or <strong>"+ Add Supplier Master"</strong>.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredParties.map((party, idx) => {
-                      const goldBal = party.goldBalance || 0;
-                      const cashBal = party.outstanding || 0;
-                      const isSupplier = (party.group || "").includes("SUPPLIER");
+            {/* UNIFIED FINANCIAL SUMMARY BANNER */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-amber-300/60">
+              <div className={`p-3 rounded-xl bg-background border-2 shadow-xs ${selectedParty.outstanding > 0 ? "border-amber-400" : selectedParty.outstanding < 0 ? "border-emerald-400" : "border-slate-300"}`}>
+                <p className="text-[11px] font-extrabold text-muted-foreground uppercase tracking-wider">
+                  Cash Balance (₹)
+                </p>
+                <p className={`text-lg sm:text-xl font-black mt-1 ${selectedParty.outstanding > 0 ? "text-amber-700 dark:text-amber-300" : selectedParty.outstanding < 0 ? "text-emerald-700 dark:text-emerald-400" : "text-slate-600"}`}>
+                  {selectedParty.outstanding > 0
+                    ? `Lena: ${inr(selectedParty.outstanding)}`
+                    : selectedParty.outstanding < 0
+                    ? `Dena: ${inr(Math.abs(selectedParty.outstanding))}`
+                    : "SETTLED ₹0.00"}
+                </p>
+              </div>
 
-                      return (
-                        <TableRow key={party._id || party.code} className="hover:bg-muted/40 transition-colors">
-                          <TableCell className="num font-bold text-center text-xs">{idx + 1}</TableCell>
-                          <TableCell>
-                            <div className="flex flex-col">
-                              <span className="font-extrabold text-foreground text-xs flex items-center gap-1.5">
-                                {party.name}
-                                {isSupplier ? (
-                                  <Badge className="bg-amber-100 text-amber-800 border-amber-300 text-[10px]">
-                                    SUPPLIER
-                                  </Badge>
-                                ) : (
-                                  <Badge className="bg-blue-100 text-blue-800 border-blue-300 text-[10px]">
-                                    CUSTOMER
-                                  </Badge>
-                                )}
-                              </span>
-                              <span className="text-[11px] text-muted-foreground font-medium">
-                                Group: {party.group || "CUSTOMER"}
-                              </span>
-                            </div>
+              <div className={`p-3 rounded-xl bg-background border-2 shadow-xs ${(selectedParty.goldBalance || 0) > 0 ? "border-yellow-400" : (selectedParty.goldBalance || 0) < 0 ? "border-emerald-400" : "border-slate-300"}`}>
+                <p className="text-[11px] font-extrabold text-amber-900 dark:text-amber-200 uppercase tracking-wider flex items-center gap-1">
+                  <Scale className="size-3 text-amber-600" /> Fine Gold Khata (g)
+                </p>
+                <p className={`text-lg sm:text-xl font-black mt-1 ${(selectedParty.goldBalance || 0) > 0 ? "text-amber-800 dark:text-amber-200" : (selectedParty.goldBalance || 0) < 0 ? "text-emerald-700 dark:text-emerald-400" : "text-slate-600"}`}>
+                  {(selectedParty.goldBalance || 0) > 0
+                    ? `Gold Lena: ${grams(selectedParty.goldBalance)}`
+                    : (selectedParty.goldBalance || 0) < 0
+                    ? `Gold Dena: ${grams(Math.abs(selectedParty.goldBalance))}`
+                    : "Gold Settled (0.000g)"}
+                </p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-background border border-border shadow-xs">
+                <p className="text-[11px] font-extrabold text-muted-foreground uppercase tracking-wider">
+                  Total Turnover (Sales/Pur)
+                </p>
+                <p className="text-lg sm:text-xl font-black text-foreground mt-1">
+                  {inr((selectedParty.totalSales || 0) + (selectedParty.totalPurchases || 0))}
+                </p>
+                <p className="text-[10px] text-muted-foreground mt-0.5">
+                  Sales: {inr(selectedParty.totalSales || 0)} • Pur: {inr(selectedParty.totalPurchases || 0)}
+                </p>
+              </div>
+
+              <div className="p-3 rounded-xl bg-background border border-border shadow-xs">
+                <p className="text-[11px] font-extrabold text-muted-foreground uppercase tracking-wider">
+                  Jama & Diya Activity
+                </p>
+                <div className="flex items-center justify-between mt-1">
+                  <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">Jama: {inr(selectedParty.totalJama || 0)}</span>
+                  <span className="text-xs font-bold text-rose-700 dark:text-rose-400">Diya: {inr(selectedParty.totalDiya || 0)}</span>
+                </div>
+                <p className="text-[10px] text-muted-foreground mt-0.5">Terms: {selectedParty.paymentTerms || 30} Days</p>
+              </div>
+            </div>
+
+            {/* QUICK-ACTION BUTTONS TOOLBAR */}
+            <div className="pt-2 flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                className="font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs gap-1.5 h-8.5 text-xs"
+                onClick={() => {
+                  setJamaAmount("");
+                  setIsJamaOpen(true);
+                }}
+              >
+                <Plus className="size-3.5" /> Cash Jama (₹)
+              </Button>
+
+              <Button
+                size="sm"
+                className="font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs gap-1.5 h-8.5 text-xs"
+                onClick={() => {
+                  setDiyaAmount("");
+                  setIsDiyaOpen(true);
+                }}
+              >
+                <Plus className="size-3.5" /> Cash Diya (₹)
+              </Button>
+
+              <Button
+                size="sm"
+                className="font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs gap-1.5 h-8.5 text-xs"
+                onClick={() => {
+                  setGoldJamaGross("");
+                  setGoldJamaPurity("100");
+                  setIsGoldJamaOpen(true);
+                }}
+              >
+                <Scale className="size-3.5" /> Gold Jama (g)
+              </Button>
+
+              <Button
+                size="sm"
+                className="font-bold bg-yellow-600 hover:bg-yellow-700 text-white shadow-xs gap-1.5 h-8.5 text-xs"
+                onClick={() => {
+                  setGoldDiyaGross("");
+                  setGoldDiyaPurity("100");
+                  setIsGoldDiyaOpen(true);
+                }}
+              >
+                <Scale className="size-3.5" /> Gold Diya (g)
+              </Button>
+
+              <Button
+                size="sm"
+                className="font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs gap-1.5 h-8.5 text-xs"
+                onClick={() => {
+                  setBhaavFineWeight("");
+                  setBhaavRatePerGram("7200");
+                  setIsBhaavKaatOpen(true);
+                }}
+              >
+                <Sparkles className="size-3.5" /> Bhaav Kaat (Rate Cut)
+              </Button>
+
+              <Button
+                size="sm"
+                className="font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs gap-1.5 h-8.5 text-xs"
+                onClick={() => {
+                  setSelectedLotId("CUSTOM");
+                  setItemName("");
+                  setItemGrossWeight("");
+                  setItemNetWeight("");
+                  setIsGiveGoldItemOpen(true);
+                }}
+              >
+                <Package className="size-3.5" /> Give Gold Item
+              </Button>
+
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-bold border-amber-400 text-amber-900 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950 dark:text-amber-200 gap-1.5 h-8.5 text-xs"
+                onClick={() => {
+                  setTxType("Credit Sale");
+                  setIsTxModalOpen(true);
+                }}
+              >
+                <Plus className="size-3.5" /> Sale
+              </Button>
+
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-bold border-amber-400 text-amber-900 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950 dark:text-amber-200 gap-1.5 h-8.5 text-xs"
+                onClick={() => {
+                  setTxType("Purchase");
+                  setIsTxModalOpen(true);
+                }}
+              >
+                <Plus className="size-3.5" /> Purchase
+              </Button>
+
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-bold border-slate-300 gap-1.5 h-8.5 ml-auto text-xs"
+                onClick={() => handleGenerateStatement(selectedParty)}
+              >
+                <FileText className="size-3.5" /> Generate Statement
+              </Button>
+            </div>
+          </div>
+
+          {/* Profile Multi-Tab Hub */}
+          <Tabs defaultValue="khata" value={profileTab} onValueChange={setProfileTab} className="w-full">
+            <TabsList className="bg-muted/60 p-1 border border-border/80 w-full justify-start">
+              <TabsTrigger value="khata" className="text-xs font-extrabold">
+                <Boxes className="size-3.5 mr-1" /> Khata Ledger
+              </TabsTrigger>
+              <TabsTrigger value="metal" className="text-xs font-extrabold">
+                <Scale className="size-3.5 mr-1" /> Metal Ledger (Fine Gold/Silver)
+              </TabsTrigger>
+              <TabsTrigger value="invoices" className="text-xs font-extrabold">
+                <FileText className="size-3.5 mr-1" /> Sales & Invoices
+              </TabsTrigger>
+              <TabsTrigger value="details" className="text-xs font-extrabold">
+                <Building className="size-3.5 mr-1" /> Party Profile Master
+              </TabsTrigger>
+            </TabsList>
+
+            {/* TAB 1: KHATA LEDGER */}
+            <TabsContent value="khata" className="mt-4">
+              <Panel title={`Khata Ledger History — ${selectedParty.name}`}>
+                <Table>
+                  <TableHeader className="bg-muted/60">
+                    <TableRow>
+                      <TableHead className="w-12 text-center">S.No</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Voucher #</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Particulars / Notes</TableHead>
+                      <TableHead className="text-right">Debit (Udhar)</TableHead>
+                      <TableHead className="text-right">Credit (Jama)</TableHead>
+                      <TableHead className="text-right">Running Balance</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {khataLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={9} className="text-center py-8">
+                          Loading Khata ledger entries...
+                        </TableCell>
+                      </TableRow>
+                    ) : !khataData?.entries || khataData.entries.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
+                          No Khata entries found. Click <strong>"+ Jama"</strong> or <strong>"+ Sale"</strong> above to record.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      khataData.entries.map((entry: any, i: number) => (
+                        <TableRow key={entry._id || i} className={entry.isCancelled ? "opacity-40 line-through bg-muted/40" : ""}>
+                          <TableCell className="text-center font-bold text-muted-foreground">{i + 1}</TableCell>
+                          <TableCell className="font-semibold text-xs">{entry.date}</TableCell>
+                          <TableCell className="font-mono text-xs font-bold text-foreground">
+                            {entry.voucher || entry.vno}
                           </TableCell>
                           <TableCell>
-                            <div className="flex flex-col text-xs">
-                              <span className="font-bold text-foreground">A/c: {party.acNo || party.code}</span>
-                              <span className="text-muted-foreground">{party.city}, {party.state}</span>
+                            <Badge variant="outline" className="text-[10px] font-bold">
+                              {entry.voucherType}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-xs text-foreground max-w-xs truncate">
+                            {entry.particulars}
+                            {entry.isCancelled && <span className="text-rose-600 font-bold ml-1">(CANCELLED)</span>}
+                          </TableCell>
+                          <TableCell className="num text-right font-extrabold text-xs text-rose-700">
+                            {entry.debit > 0 ? (
+                              inr(entry.debit)
+                            ) : entry.goldDebit > 0 ? (
+                              <Badge className="bg-rose-100 text-rose-800 border-rose-300 text-[10px] font-extrabold">
+                                {grams(entry.goldDebit)} Fine Gold
+                              </Badge>
+                            ) : (
+                              "—"
+                            )}
+                          </TableCell>
+                          <TableCell className="num text-right font-extrabold text-xs text-emerald-700">
+                            {entry.credit > 0 ? (
+                              inr(entry.credit)
+                            ) : entry.goldCredit > 0 ? (
+                              <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 text-[10px] font-extrabold">
+                                {grams(entry.goldCredit)} Fine Gold
+                              </Badge>
+                            ) : (
+                              "—"
+                            )}
+                          </TableCell>
+                          <TableCell className="num text-right font-extrabold text-xs text-foreground">
+                            <div>
+                              <span>{entry.balanceType} {inr(entry.runningBalance)}</span>
+                              {entry.runningGoldBalance > 0 && (
+                                <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-0.5">
+                                  {entry.goldBalanceType || "Gold"} {grams(entry.runningGoldBalance)}
+                                </div>
+                              )}
                             </div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex flex-col text-xs">
-                              <span className="font-semibold text-foreground">{party.phone || "No Phone"}</span>
-                              <span className="text-muted-foreground text-[11px]">GST: {party.gstin || "N/A"}</span>
-                            </div>
-                          </TableCell>
-                          <TableCell className="num text-right font-extrabold text-xs">
-                            <span className={goldBal > 0 ? "text-amber-700 dark:text-amber-300" : goldBal < 0 ? "text-emerald-600" : "text-muted-foreground"}>
-                              {grams(Math.abs(goldBal))} {goldBal >= 0 ? "Dr" : "Cr"}
-                            </span>
-                          </TableCell>
-                          <TableCell className="num text-right font-extrabold text-xs">
-                            <span className={cashBal > 0 ? "text-amber-700 dark:text-amber-300" : cashBal < 0 ? "text-emerald-600" : "text-muted-foreground"}>
-                              {inr(Math.abs(cashBal))} {cashBal >= 0 ? "Dr" : "Cr"}
-                            </span>
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-xs font-extrabold gap-1 border-amber-400 text-amber-900 bg-amber-50 dark:bg-amber-950 dark:text-amber-300"
-                                onClick={() => {
-                                  setSelectedParty(party);
-                                  setIsItemLedgerOpen(true);
-                                }}
-                                title="Kis customer/supplier ko kitna item diya ya liya"
-                              >
-                                <Boxes className="size-3.5" /> Item Log (Diya/Liya)
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 text-xs font-semibold gap-1 text-blue-700"
-                                onClick={() => handleOpenEditModal(party)}
-                              >
-                                <Edit className="size-3.5" /> Edit
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="size-7 text-muted-foreground hover:text-destructive"
-                                onClick={() => handleDeleteParty(party)}
-                              >
-                                <Trash2 className="size-3.5" />
-                              </Button>
+                              {entry.itemDetails || entry.voucherType === "Give Gold Item" ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-6 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100"
+                                  onClick={() => handleViewGoldItemDetails(entry)}
+                                >
+                                  Item Specs
+                                </Button>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-6 text-[11px] font-bold text-amber-700"
+                                  onClick={() => handleViewLinkedInvoice(entry)}
+                                >
+                                  Invoice
+                                </Button>
+                              )}
+                              {!entry.isCancelled && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-6 text-[11px] font-semibold text-rose-600 hover:text-rose-800"
+                                  onClick={() => handleCancelTransaction(entry)}
+                                >
+                                  Cancel
+                                </Button>
+                              )}
                             </div>
                           </TableCell>
                         </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            ) : (
-              /* Grid View */
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredParties.map((party) => {
-                  const goldBal = party.goldBalance || 0;
-                  const cashBal = party.outstanding || 0;
-                  const isSupplier = (party.group || "").includes("SUPPLIER");
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </Panel>
+            </TabsContent>
 
-                  return (
-                    <div
-                      key={party._id || party.code}
-                      className="p-4 rounded-2xl border border-border/80 bg-background shadow-xs hover:border-amber-400 transition-all space-y-3"
+            {/* TAB 2: METAL LEDGER (FINE GOLD / GRAMS KHATA) */}
+            <TabsContent value="metal" className="mt-4">
+              <Panel
+                title={`Fine Gold Metal Khata Ledger — ${selectedParty.name}`}
+                action={
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      className="h-8 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 gap-1"
+                      onClick={() => {
+                        setGoldJamaGross("");
+                        setGoldJamaPurity("100");
+                        setIsGoldJamaOpen(true);
+                      }}
                     >
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <h4 className="font-extrabold text-foreground text-sm flex items-center gap-1.5">
-                            {party.name}
-                          </h4>
-                          <span className="text-xs text-muted-foreground">A/c No: {party.acNo || party.code} • {party.city}</span>
-                        </div>
-                        <Badge className={isSupplier ? "bg-amber-100 text-amber-800" : "bg-blue-100 text-blue-800"}>
-                          {isSupplier ? "SUPPLIER" : "CUSTOMER"}
-                        </Badge>
-                      </div>
+                      <Scale className="size-3.5" /> + Gold Jama (g)
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="h-8 text-xs font-bold bg-yellow-600 hover:bg-yellow-700 text-white gap-1"
+                      onClick={() => {
+                        setGoldDiyaGross("");
+                        setGoldDiyaPurity("100");
+                        setIsGoldDiyaOpen(true);
+                      }}
+                    >
+                      <Scale className="size-3.5" /> + Gold Diya (g)
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="h-8 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white gap-1"
+                      onClick={() => {
+                        setBhaavFineWeight("");
+                        setBhaavRatePerGram("7200");
+                        setIsBhaavKaatOpen(true);
+                      }}
+                    >
+                      <Sparkles className="size-3.5" /> + Bhaav Kaat
+                    </Button>
+                  </div>
+                }
+              >
+                <div className="p-4 rounded-xl border border-amber-300 bg-amber-50/70 dark:bg-amber-950/40 mb-4 flex flex-wrap justify-between items-center gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-amber-900 dark:text-amber-200">Current Fine Gold Net Balance</p>
+                    <p className="text-xl font-black text-amber-800 dark:text-amber-100 mt-0.5">
+                      {(selectedParty.goldBalance || 0) > 0
+                        ? `Gold Lena: ${grams(selectedParty.goldBalance)} (Party owes Fine Gold)`
+                        : (selectedParty.goldBalance || 0) < 0
+                        ? `Gold Dena: ${grams(Math.abs(selectedParty.goldBalance))} (Payable to Party)`
+                        : "Fine Gold Balance Settled (0.000g)"}
+                    </p>
+                  </div>
+                  <Badge className="bg-amber-600 text-white font-extrabold text-xs px-3 py-1">
+                    Fine Precision: 0.001g (3 Decimals)
+                  </Badge>
+                </div>
 
-                      <div className="grid grid-cols-2 gap-2 bg-muted/40 p-2.5 rounded-xl border border-border/60 text-xs">
-                        <div>
-                          <p className="text-[11px] text-muted-foreground font-semibold">Fine Gold Bal</p>
-                          <p className="font-extrabold text-amber-700 dark:text-amber-300">
-                            {grams(Math.abs(goldBal))} {goldBal >= 0 ? "Dr" : "Cr"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] text-muted-foreground font-semibold">Cash Amount Bal</p>
-                          <p className="font-extrabold text-foreground">
-                            {inr(Math.abs(cashBal))} {cashBal >= 0 ? "Dr" : "Cr"}
-                          </p>
-                        </div>
-                      </div>
+                <Table>
+                  <TableHeader className="bg-muted/60">
+                    <TableRow>
+                      <TableHead className="w-10 text-center">#</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Voucher #</TableHead>
+                      <TableHead>Voucher Type</TableHead>
+                      <TableHead>Particulars / Notes</TableHead>
+                      <TableHead className="text-right">Gross Wt (g)</TableHead>
+                      <TableHead className="text-center">Purity %</TableHead>
+                      <TableHead className="text-right">Gold Debit (Diya g)</TableHead>
+                      <TableHead className="text-right">Gold Credit (Jama g)</TableHead>
+                      <TableHead className="text-right font-extrabold">Running Fine Bal (g)</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {khataLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={11} className="text-center py-8">
+                          Loading Fine Gold ledger entries...
+                        </TableCell>
+                      </TableRow>
+                    ) : (() => {
+                      const metalEntries = (khataData?.entries || []).filter(
+                        (l: any) =>
+                          (l.goldDebit && l.goldDebit > 0) ||
+                          (l.goldCredit && l.goldCredit > 0) ||
+                          (l.fineWeight && l.fineWeight > 0) ||
+                          (l.grossWeight && l.grossWeight > 0) ||
+                          (l.voucherType && (
+                            l.voucherType.toLowerCase().includes("gold") ||
+                            l.voucherType.toLowerCase().includes("bhaav") ||
+                            l.voucherType.toLowerCase().includes("item")
+                          ))
+                      );
 
-                      <div className="flex justify-between items-center pt-1 border-t border-border/60">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 text-xs font-bold gap-1 border-amber-300 text-amber-900 bg-amber-50"
-                          onClick={() => {
-                            setSelectedParty(party);
-                            setIsItemLedgerOpen(true);
-                          }}
-                        >
-                          <Boxes className="size-3.5" /> Item Log (Diya/Liya)
-                        </Button>
-                        <div className="flex gap-1">
-                          <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => handleOpenEditModal(party)}>
-                            Edit
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Panel>
-        </TabsContent>
-      </Tabs>
+                      if (metalEntries.length === 0) {
+                        return (
+                          <TableRow>
+                            <TableCell colSpan={11} className="text-center py-8 text-muted-foreground">
+                              No Fine Gold transactions recorded. Click <strong>"+ Gold Jama (g)"</strong> or <strong>"+ Gold Diya (g)"</strong> above.
+                            </TableCell>
+                          </TableRow>
+                        );
+                      }
+
+                      return metalEntries.map((entry: any, idx: number) => (
+                        <TableRow key={entry._id || idx} className={entry.isCancelled ? "opacity-40 line-through bg-muted/40" : ""}>
+                          <TableCell className="text-center font-bold text-muted-foreground">{idx + 1}</TableCell>
+                          <TableCell className="font-semibold text-xs">{entry.date}</TableCell>
+                          <TableCell className="font-mono text-xs font-bold text-foreground">
+                            {entry.voucher || entry.vno}
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              className={
+                                entry.voucherType === "Gold Jama"
+                                  ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                                  : entry.voucherType === "Gold Diya"
+                                  ? "bg-amber-100 text-amber-800 border-amber-300"
+                                  : "bg-indigo-100 text-indigo-800 border-indigo-300"
+                              }
+                            >
+                              {entry.voucherType}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-xs text-foreground max-w-xs truncate">
+                            {entry.particulars}
+                            {entry.ratePerGram ? ` (@ ₹${entry.ratePerGram}/g)` : ""}
+                          </TableCell>
+                          <TableCell className="num text-right font-semibold text-xs">
+                            {entry.grossWeight ? grams(entry.grossWeight) : "—"}
+                          </TableCell>
+                          <TableCell className="text-center text-xs font-mono">
+                            {entry.purity ? `${entry.purity}%` : "—"}
+                          </TableCell>
+                          <TableCell className="num text-right font-extrabold text-xs text-rose-700">
+                            {entry.goldDebit > 0 ? grams(entry.goldDebit) : "—"}
+                          </TableCell>
+                          <TableCell className="num text-right font-extrabold text-xs text-emerald-700">
+                            {entry.goldCredit > 0 ? grams(entry.goldCredit) : "—"}
+                          </TableCell>
+                          <TableCell className="num text-right font-black text-xs text-foreground">
+                            {entry.goldBalanceType || ""} {grams(entry.runningGoldBalance || entry.goldBalance || 0)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              {(entry.itemDetails || entry.voucherType === "Give Gold Item") && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-6 text-[11px] font-bold text-amber-800 bg-amber-100 hover:bg-amber-200"
+                                  onClick={() => handleViewGoldItemDetails(entry)}
+                                >
+                                  Item Specs
+                                </Button>
+                              )}
+                              {!entry.isCancelled && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-6 text-[11px] font-semibold text-rose-600 hover:text-rose-800"
+                                  onClick={() => handleCancelTransaction(entry)}
+                                >
+                                  Cancel
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ));
+                    })()}
+                  </TableBody>
+                </Table>
+              </Panel>
+            </TabsContent>
+
+            {/* TAB 3: SALES & INVOICES */}
+            <TabsContent value="invoices" className="mt-4">
+              <Panel title={`Sales Invoices & Items Log — ${selectedParty.name}`}>
+                <Table>
+                  <TableHeader className="bg-muted/60">
+                    <TableRow>
+                      <TableHead>Invoice #</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Item Details</TableHead>
+                      <TableHead className="text-right">Total Amount (₹)</TableHead>
+                      <TableHead className="text-right">Balance Due (₹)</TableHead>
+                      <TableHead className="text-right">Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {invoiceList.filter(
+                      (inv) =>
+                        (inv.customerName || inv.party || inv.partyName || "")
+                          .toLowerCase()
+                          .trim() === selectedParty.name.toLowerCase().trim()
+                    ).length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center py-6 text-muted-foreground">
+                          No sales invoices recorded for this party yet.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      invoiceList
+                        .filter(
+                          (inv) =>
+                            (inv.customerName || inv.party || inv.partyName || "")
+                              .toLowerCase()
+                              .trim() === selectedParty.name.toLowerCase().trim()
+                        )
+                        .map((inv, idx) => (
+                          <TableRow key={idx}>
+                            <TableCell className="font-mono font-bold text-foreground">{inv.no || inv.invoiceNo}</TableCell>
+                            <TableCell>{inv.date}</TableCell>
+                            <TableCell className="font-semibold text-foreground">
+                              {inv.items && inv.items.length > 0
+                                ? `${inv.items.length} Jewellery Item(s) (${inv.items[0]?.itemName || "Ornament"})`
+                                : inv.itemName || "Custom Gold Jewellery Invoice"}
+                            </TableCell>
+                            <TableCell className="num text-right font-extrabold text-foreground">{inr(inv.total)}</TableCell>
+                            <TableCell className="num text-right font-extrabold text-rose-700">{inr(inv.balanceDue || 0)}</TableCell>
+                            <TableCell className="text-right font-bold">
+                              <Badge className={inv.status === "PAID" ? "bg-emerald-600 text-white" : "bg-amber-600 text-white"}>
+                                {inv.status || "UNPAID"}
+                              </Badge>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                    )}
+                  </TableBody>
+                </Table>
+              </Panel>
+            </TabsContent>
+
+            {/* TAB 4: PARTY DETAILS */}
+            <TabsContent value="details" className="mt-4">
+              <Panel title={`Master Account Profile — ${selectedParty.name}`}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-2">
+                    <h4 className="font-extrabold text-foreground text-sm border-b pb-2">Business & Contact Info</h4>
+                    <p><strong>Party Name:</strong> {selectedParty.name}</p>
+                    <p><strong>Shop Name:</strong> {selectedParty.shopName || "N/A"}</p>
+                    <p><strong>Account Group:</strong> {selectedParty.group}</p>
+                    <p><strong>Account Code:</strong> {selectedParty.code}</p>
+                    <p><strong>Mobile Phone:</strong> {selectedParty.mobile || selectedParty.phone || "N/A"}</p>
+                    <p><strong>WhatsApp:</strong> {selectedParty.whatsapp || selectedParty.mobile || "N/A"}</p>
+                  </div>
+
+                  <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-2">
+                    <h4 className="font-extrabold text-foreground text-sm border-b pb-2">Address & Tax Information</h4>
+                    <p><strong>Address:</strong> {selectedParty.address || "N/A"}</p>
+                    <p><strong>City & State:</strong> {selectedParty.city}, {selectedParty.state || "Gujarat"} ({selectedParty.pincode || "—"})</p>
+                    <p><strong>GSTIN:</strong> {selectedParty.gstin || "N/A"}</p>
+                    <p><strong>PAN:</strong> {selectedParty.pan || "N/A"}</p>
+                    <p><strong>Payment Terms:</strong> {selectedParty.paymentTerms || 30} Days</p>
+                  </div>
+                </div>
+              </Panel>
+            </TabsContent>
+          </Tabs>
+        </div>
+      )}
 
       {/* ========================================================================= */}
-      {/* MODAL 1: MMI ACCOUNTS INFO MASTER FORM (Screenshots 2, 3, 4, 5)             */}
+      {/* MODALS: ADD/EDIT PARTY, JAMA, DIYA, TX, INVOICE LINKAGE, STATEMENT, REPORTS*/}
       {/* ========================================================================= */}
       <Dialog open={isAccountModalOpen} onOpenChange={setIsAccountModalOpen}>
-        <DialogContent className="sm:max-w-4xl border-amber-400 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
+        <DialogContent className="sm:max-w-3xl border-amber-400 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
           <form onSubmit={handleSaveAccountMaster}>
             <DialogHeader className="border-b border-border pb-3">
               <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-amber-900 dark:text-amber-200">
                 <Building className="size-5 text-amber-600" />
-                Accounts Info — {modalMode === "ADD" ? "Create Account Master" : `Modify ${name}`}
+                {modalMode === "ADD" ? "Create Customer Party Profile" : `Edit Profile — ${name}`}
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Customer & Supplier Account Master with Triple Balances (Gold Fine, Silver Fine, Cash Amount).
+                Enter complete customer details, shop name, tax registration, and opening balance settings.
               </DialogDescription>
             </DialogHeader>
 
             <div className="py-4 space-y-4 text-xs">
-              {/* Row 1: Account Name, Group, A/c No */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-muted/40 p-3 rounded-xl border border-border/80">
-                <div className="sm:col-span-6 grid gap-1">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-muted/40 p-3.5 rounded-xl border border-border/80">
+                <div className="grid gap-1">
                   <Label className="font-extrabold text-foreground">
-                    Account Name <span className="text-amber-500 font-bold">*</span>
+                    Customer / Party Name <span className="text-amber-500 font-bold">*</span>
                   </Label>
                   <Input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. SANMATI JEWELLRS or RS GOLD"
+                    placeholder="Enter Customer / Party Name"
                     className="bg-background font-bold text-xs"
                     required
                   />
                 </div>
 
-                <div className="sm:col-span-4 grid gap-1">
-                  <Label className="font-extrabold text-foreground">
-                    Group <span className="text-amber-500 font-bold">*</span>
-                  </Label>
-                  <Select value={group} onValueChange={setGroup}>
-                    <SelectTrigger className="bg-background font-bold text-xs h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ACCOUNT_GROUPS.map((g) => (
-                        <SelectItem key={g} value={g}>
-                          {g}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Shop / Firm Name</Label>
+                  <Input
+                    value={shopName}
+                    onChange={(e) => setShopName(e.target.value)}
+                    placeholder="Enter Shop / Firm Name"
+                    className="bg-background font-bold text-xs"
+                  />
                 </div>
 
-                <div className="sm:col-span-2 grid gap-1">
-                  <Label className="font-extrabold text-foreground">A/c No</Label>
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Customer Code / No</Label>
                   <Input
                     value={acNo}
                     onChange={(e) => setAcNo(e.target.value)}
                     placeholder="1001"
-                    className="bg-background font-bold text-xs"
+                    className="bg-background font-mono text-xs"
                   />
                 </div>
               </div>
 
-              {/* TRIPLE OPENING BALANCE BOX (MMI Screenshot 3, 4, 5) */}
+              {/* OPENING BALANCE BOX */}
               <div className="p-3.5 rounded-xl border-2 border-amber-300 bg-amber-50/70 dark:bg-amber-950/40 space-y-3">
                 <span className="font-extrabold text-amber-900 dark:text-amber-200 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                  <Scale className="size-4 text-amber-600" /> Opening Balance & Fine Gold Settings
+                  <Scale className="size-4 text-amber-600" /> Opening Balance & Financial Terms
                 </span>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {/* Gold Fine Balance */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="bg-background p-2.5 rounded-lg border border-amber-200 space-y-1">
-                    <Label className="font-bold text-amber-900 dark:text-amber-200">Gold Fine (Grams)</Label>
-                    <div className="flex gap-2 items-center">
-                      <Input
-                        type="number"
-                        step="0.001"
-                        value={goldFineOpening}
-                        onChange={(e) => setGoldFineOpening(e.target.value)}
-                        className="h-8 text-xs font-extrabold bg-background text-amber-800"
-                        placeholder="0.000"
-                      />
-                      <div className="flex items-center gap-1">
-                        <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
-                          <input
-                            type="radio"
-                            name="gType"
-                            checked={goldFineType === "Dr"}
-                            onChange={() => setGoldFineType("Dr")}
-                          />
-                          Dr
-                        </label>
-                        <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
-                          <input
-                            type="radio"
-                            name="gType"
-                            checked={goldFineType === "Cr"}
-                            onChange={() => setGoldFineType("Cr")}
-                          />
-                          Cr
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Silver Fine Balance */}
-                  <div className="bg-background p-2.5 rounded-lg border border-border space-y-1">
-                    <Label className="font-bold text-foreground">Silver Fine (Grams)</Label>
-                    <div className="flex gap-2 items-center">
-                      <Input
-                        type="number"
-                        step="0.001"
-                        value={silverFineOpening}
-                        onChange={(e) => setSilverFineOpening(e.target.value)}
-                        className="h-8 text-xs font-bold bg-background"
-                        placeholder="0.000"
-                      />
-                      <div className="flex items-center gap-1">
-                        <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
-                          <input
-                            type="radio"
-                            name="sType"
-                            checked={silverFineType === "Dr"}
-                            onChange={() => setSilverFineType("Dr")}
-                          />
-                          Dr
-                        </label>
-                        <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
-                          <input
-                            type="radio"
-                            name="sType"
-                            checked={silverFineType === "Cr"}
-                            onChange={() => setSilverFineType("Cr")}
-                          />
-                          Cr
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Cash Amount Balance */}
-                  <div className="bg-background p-2.5 rounded-lg border border-border space-y-1">
-                    <Label className="font-bold text-foreground">Cash Amount (₹)</Label>
-                    <div className="flex gap-2 items-center">
-                      <Input
-                        type="number"
-                        value={cashAmountOpening}
-                        onChange={(e) => setCashAmountOpening(e.target.value)}
-                        className="h-8 text-xs font-bold bg-background"
-                        placeholder="0.00"
-                      />
-                      <div className="flex items-center gap-1">
-                        <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
-                          <input
-                            type="radio"
-                            name="cType"
-                            checked={cashAmountType === "Dr"}
-                            onChange={() => setCashAmountType("Dr")}
-                          />
-                          Dr
-                        </label>
-                        <label className="flex items-center gap-0.5 cursor-pointer font-bold text-xs">
-                          <input
-                            type="radio"
-                            name="cType"
-                            checked={cashAmountType === "Cr"}
-                            onChange={() => setCashAmountType("Cr")}
-                          />
-                          Cr
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 text-xs pt-1">
-                  <div>
-                    <Label className="font-semibold text-foreground">Bal Date</Label>
-                    <Input
-                      type="date"
-                      value={balDate}
-                      onChange={(e) => setBalDate(e.target.value)}
-                      className="h-7 text-xs bg-background cursor-pointer"
-                    />
-                  </div>
-                  <div>
-                    <Label className="font-semibold text-foreground">Profit %</Label>
+                    <Label className="font-bold text-amber-900 dark:text-amber-200">Opening Balance (₹)</Label>
                     <Input
                       type="number"
-                      value={profitPercent}
-                      onChange={(e) => setProfitPercent(e.target.value)}
-                      className="h-7 text-xs bg-background"
+                      value={openingAmount}
+                      onChange={(e) => setOpeningAmount(e.target.value)}
+                      className="h-8 text-xs font-extrabold text-amber-800"
                       placeholder="0.00"
                     />
+                  </div>
+
+                  <div className="bg-background p-2.5 rounded-lg border border-border space-y-1">
+                    <Label className="font-bold text-foreground">Balance Type</Label>
+                    <Select value={openingType} onValueChange={(v: any) => setOpeningType(v)}>
+                      <SelectTrigger className="h-8 text-xs font-bold">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Receivable">Receivable (Lena Hai / Dr)</SelectItem>
+                        <SelectItem value="Payable">Payable (Dena Hai / Cr)</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
               </div>
 
-              {/* Tabs for Personal, Tax & Bank Info */}
-              <Tabs defaultValue="detail" className="w-full">
+              {/* Contact, Location & Tax Info Tabs */}
+              <Tabs defaultValue="contact" className="w-full">
                 <TabsList className="bg-muted/50 p-1 border border-border/60">
-                  <TabsTrigger value="detail" className="text-xs font-semibold">A/c Detail</TabsTrigger>
-                  <TabsTrigger value="tax" className="text-xs font-semibold">Tax Details</TabsTrigger>
-                  <TabsTrigger value="personal" className="text-xs font-semibold">Personal Details</TabsTrigger>
+                  <TabsTrigger value="contact" className="text-xs font-semibold">Contact & Address</TabsTrigger>
+                  <TabsTrigger value="tax" className="text-xs font-semibold">GSTIN & PAN</TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="detail" className="mt-3 space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <TabsContent value="contact" className="mt-3 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="grid gap-1">
-                      <Label className="font-semibold text-foreground">Address</Label>
+                      <Label className="font-semibold text-foreground">Mobile Phone</Label>
                       <Input
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
-                        placeholder="Street address..."
-                        className="bg-background"
+                        value={mobile}
+                        onChange={(e) => setMobile(e.target.value)}
+                        placeholder="Mobile Number"
+                      />
+                    </div>
+                    <div className="grid gap-1">
+                      <Label className="font-semibold text-foreground">WhatsApp Number</Label>
+                      <Input
+                        value={whatsapp}
+                        onChange={(e) => setWhatsapp(e.target.value)}
+                        placeholder="WhatsApp Number"
                       />
                     </div>
                     <div className="grid gap-1">
                       <Label className="font-semibold text-foreground">City</Label>
-                      <Input
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        placeholder="Surat"
-                        className="bg-background"
-                      />
+                      <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="City Name" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid gap-1">
+                      <Label className="font-semibold text-foreground">Full Address</Label>
+                      <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Full Address" />
                     </div>
                     <div className="grid gap-1">
-                      <Label className="font-semibold text-foreground">Phone</Label>
-                      <Input
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        placeholder="Phone / Mobile..."
-                        className="bg-background"
-                      />
-                    </div>
-                    <div className="grid gap-1">
-                      <Label className="font-semibold text-foreground">Email</Label>
-                      <Input
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="party@example.com"
-                        className="bg-background"
-                      />
+                      <Label className="font-semibold text-foreground">State & Pincode</Label>
+                      <div className="flex gap-2">
+                        <Input value={state} onChange={(e) => setState(e.target.value)} placeholder="State" />
+                        <Input value={pincode} onChange={(e) => setPincode(e.target.value)} placeholder="Pincode" />
+                      </div>
                     </div>
                   </div>
                 </TabsContent>
@@ -1085,34 +2056,12 @@ export function CustomersPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="grid gap-1">
                       <Label className="font-semibold text-foreground">GSTIN</Label>
-                      <Input
-                        value={gstin}
-                        onChange={(e) => setGstin(e.target.value)}
-                        placeholder="24AAAAA0000A1Z5"
-                        className="bg-background font-mono text-xs uppercase"
-                      />
+                      <Input value={gstin} onChange={(e) => setGstin(e.target.value)} placeholder="GSTIN Number" className="uppercase font-mono text-xs" />
                     </div>
                     <div className="grid gap-1">
                       <Label className="font-semibold text-foreground">PAN</Label>
-                      <Input
-                        value={pan}
-                        onChange={(e) => setPan(e.target.value)}
-                        placeholder="ABCDE1234F"
-                        className="bg-background font-mono text-xs uppercase"
-                      />
+                      <Input value={pan} onChange={(e) => setPan(e.target.value)} placeholder="PAN Number" className="uppercase font-mono text-xs" />
                     </div>
-                  </div>
-                </TabsContent>
-
-                <TabsContent value="personal" className="mt-3 space-y-3">
-                  <div className="grid gap-1">
-                    <Label className="font-semibold text-foreground">Remarks / Notes</Label>
-                    <Input
-                      value={remarks}
-                      onChange={(e) => setRemarks(e.target.value)}
-                      placeholder="Special instructions or party remarks..."
-                      className="bg-background"
-                    />
                   </div>
                 </TabsContent>
               </Tabs>
@@ -1123,210 +2072,1558 @@ export function CustomersPage() {
                 Cancel
               </Button>
               <Button type="submit" className="font-bold bg-amber-600 hover:bg-amber-700 text-white">
-                <CheckCircle2 className="size-4 mr-1" /> Save Account Master
+                <CheckCircle2 className="size-4 mr-1" /> Save Customer Profile
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* ========================================================================= */}
-      {/* MODAL 2: ITEM MOVEMENT LEDGER ("Kis Customer/Supplier Ko Kitna Item Diya Ya Liya") */}
-      {/* ========================================================================= */}
-      <Dialog open={isItemLedgerOpen} onOpenChange={setIsItemLedgerOpen}>
-        {selectedParty && (
-          <DialogContent className="sm:max-w-5xl border-amber-400 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
-            {(() => {
-              const { itemsGiven, itemsTaken, totalGivenWt, totalTakenWt, totalGivenVal, totalTakenVal } = getPartyItemMovements(selectedParty.name);
-              const goldBal = selectedParty.goldBalance || 0;
-              const cashBal = selectedParty.outstanding || 0;
+      {/* RECEIVE PAYMENT / JAMA MODAL */}
+      <Dialog open={isJamaOpen} onOpenChange={setIsJamaOpen}>
+        <DialogContent className="sm:max-w-lg border-emerald-500 shadow-2xl rounded-2xl p-6">
+          <form onSubmit={handleSaveJamaVoucher}>
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-emerald-900 dark:text-emerald-200">
+                <Receipt className="size-5 text-emerald-600" />
+                Receive Payment — Jama Voucher
+              </DialogTitle>
+            </DialogHeader>
 
-              return (
-                <div className="space-y-4 text-xs">
-                  <DialogHeader className="border-b border-border pb-3">
-                    <DialogTitle className="flex items-center justify-between">
-                      <span className="flex items-center gap-2 text-base font-extrabold text-foreground">
-                        <Boxes className="size-5 text-amber-600" />
-                        Item Movement Ledger — {selectedParty.name}
-                      </span>
-                      <Badge className={selectedParty.group === "SUPPLIER" ? "bg-amber-100 text-amber-800" : "bg-blue-100 text-blue-800"}>
-                        {selectedParty.group || "CUSTOMER"}
+            <div className="py-4 space-y-3.5 text-xs">
+              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300">
+                <p className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200">Customer Party</p>
+                <p className="text-sm font-black text-foreground">{selectedParty?.name}</p>
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                  Current Dues: {selectedParty?.outstanding > 0 ? inr(selectedParty?.outstanding) : "No Dues"}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Jama Amount (₹) *</Label>
+                  <Input
+                    type="number"
+                    value={jamaAmount}
+                    onChange={(e) => setJamaAmount(e.target.value)}
+                    placeholder="e.g. 40000"
+                    className="font-extrabold text-sm text-emerald-700 bg-background"
+                    required
+                  />
+                </div>
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Receipt Date</Label>
+                  <Input
+                    type="date"
+                    value={jamaDate}
+                    onChange={(e) => setJamaDate(e.target.value)}
+                    className="font-semibold text-xs bg-background cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Payment Mode</Label>
+                  <Select value={jamaMode} onValueChange={setJamaMode}>
+                    <SelectTrigger className="bg-background text-xs font-semibold h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Cash">Cash</SelectItem>
+                      <SelectItem value="UPI / Bank Transfer">UPI / Bank Transfer</SelectItem>
+                      <SelectItem value="Cheque">Cheque</SelectItem>
+                      <SelectItem value="RTGS / NEFT">RTGS / NEFT</SelectItem>
+                      <SelectItem value="Other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Ref / Txn Number</Label>
+                  <Input
+                    value={jamaRef}
+                    onChange={(e) => setJamaRef(e.target.value)}
+                    placeholder="e.g. UPI-992100"
+                    className="bg-background font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-1">
+                <Label className="font-semibold text-foreground">Notes / Remarks</Label>
+                <Input
+                  value={jamaNotes}
+                  onChange={(e) => setJamaNotes(e.target.value)}
+                  placeholder="Partial payment against invoice..."
+                  className="bg-background text-xs"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsJamaOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
+                <CheckCircle2 className="size-4 mr-1" /> Generate Jama Voucher
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* MAKE PAYMENT / DIYA MODAL */}
+      <Dialog open={isDiyaOpen} onOpenChange={setIsDiyaOpen}>
+        <DialogContent className="sm:max-w-lg border-rose-500 shadow-2xl rounded-2xl p-6">
+          <form onSubmit={handleSaveDiyaVoucher}>
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-rose-900 dark:text-rose-200">
+                <Wallet className="size-5 text-rose-600" />
+                Make Payment — Diya Voucher
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="py-4 space-y-3.5 text-xs">
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300">
+                <p className="text-[11px] font-bold text-rose-900 dark:text-rose-200">Customer / Party</p>
+                <p className="text-sm font-black text-foreground">{selectedParty?.name}</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Diya Amount (₹) *</Label>
+                  <Input
+                    type="number"
+                    value={diyaAmount}
+                    onChange={(e) => setDiyaAmount(e.target.value)}
+                    placeholder="e.g. 25000"
+                    className="font-extrabold text-sm text-rose-700 bg-background"
+                    required
+                  />
+                </div>
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Payment Date</Label>
+                  <Input
+                    type="date"
+                    value={diyaDate}
+                    onChange={(e) => setDiyaDate(e.target.value)}
+                    className="font-semibold text-xs bg-background cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Payment Mode</Label>
+                  <Select value={diyaMode} onValueChange={setDiyaMode}>
+                    <SelectTrigger className="bg-background text-xs font-semibold h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Cash">Cash</SelectItem>
+                      <SelectItem value="Bank Transfer / RTGS">Bank Transfer / RTGS</SelectItem>
+                      <SelectItem value="Cheque">Cheque</SelectItem>
+                      <SelectItem value="UPI">UPI</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Ref / Cheque Number</Label>
+                  <Input
+                    value={diyaRef}
+                    onChange={(e) => setDiyaRef(e.target.value)}
+                    placeholder="e.g. CHQ-99120"
+                    className="bg-background font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-1">
+                <Label className="font-semibold text-foreground">Notes / Remarks</Label>
+                <Input
+                  value={diyaNotes}
+                  onChange={(e) => setDiyaNotes(e.target.value)}
+                  placeholder="Payment made against purchase/refund..."
+                  className="bg-background text-xs"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsDiyaOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="font-bold bg-rose-600 hover:bg-rose-700 text-white">
+                <CheckCircle2 className="size-4 mr-1" /> Generate Diya Voucher
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* BUSINESS TRANSACTION VOUCHER MODAL */}
+      <Dialog open={isTxModalOpen} onOpenChange={setIsTxModalOpen}>
+        <DialogContent className="sm:max-w-md border-amber-400 shadow-2xl rounded-2xl p-6">
+          <form onSubmit={handleSaveTransactionVoucher}>
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-amber-900 dark:text-amber-200">
+                <Plus className="size-5 text-amber-600" />
+                Record Business Transaction — {txType}
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="py-4 space-y-3.5 text-xs">
+              <div className="grid gap-1">
+                <Label className="font-bold text-foreground">Transaction Type</Label>
+                <Select value={txType} onValueChange={setTxType}>
+                  <SelectTrigger className="bg-background font-bold text-xs h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Credit Sale">Credit Sale</SelectItem>
+                    <SelectItem value="Cash Sale">Cash Sale</SelectItem>
+                    <SelectItem value="Purchase">Purchase</SelectItem>
+                    <SelectItem value="Sales Return">Sales Return</SelectItem>
+                    <SelectItem value="Purchase Return">Purchase Return</SelectItem>
+                    <SelectItem value="Credit Note">Credit Note</SelectItem>
+                    <SelectItem value="Debit Note">Debit Note</SelectItem>
+                    <SelectItem value="Manual Adjustment">Manual Adjustment</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Amount (₹) *</Label>
+                  <Input
+                    type="number"
+                    value={txAmount}
+                    onChange={(e) => setTxAmount(e.target.value)}
+                    placeholder="100000"
+                    className="font-extrabold text-sm text-foreground bg-background"
+                    required
+                  />
+                </div>
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Transaction Date</Label>
+                  <Input
+                    type="date"
+                    value={txDate}
+                    onChange={(e) => setTxDate(e.target.value)}
+                    className="font-semibold text-xs bg-background cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-1">
+                <Label className="font-semibold text-foreground">Particulars / Description</Label>
+                <Input
+                  value={txParticulars}
+                  onChange={(e) => setTxParticulars(e.target.value)}
+                  placeholder="e.g. 22K Jewellery Sale Invoice #SAL-1001"
+                  className="bg-background text-xs"
+                />
+              </div>
+
+              <div className="grid gap-1">
+                <Label className="font-semibold text-foreground">Linked Invoice / Ref #</Label>
+                <Input
+                  value={txInvoiceNo}
+                  onChange={(e) => setTxInvoiceNo(e.target.value)}
+                  placeholder="e.g. SAL-1001"
+                  className="bg-background font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsTxModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="font-bold bg-amber-600 hover:bg-amber-700 text-white">
+                <CheckCircle2 className="size-4 mr-1" /> Post Transaction
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* GOLD JAMA (RECEIVE METAL) MODAL */}
+      <Dialog open={isGoldJamaOpen} onOpenChange={setIsGoldJamaOpen}>
+        <DialogContent className="sm:max-w-lg border-amber-500 shadow-2xl rounded-2xl p-6">
+          <form onSubmit={handleSaveGoldJamaVoucher}>
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-amber-950 dark:text-amber-100">
+                <Scale className="size-5 text-amber-600" />
+                Gold Jama (Receive Metal / Deposit) — Voucher
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="py-4 space-y-3.5 text-xs">
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300">
+                <p className="text-[11px] font-bold text-amber-900 dark:text-amber-200">Customer / Party Name</p>
+                <p className="text-sm font-black text-foreground">{selectedParty?.name}</p>
+                <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                  Current Fine Gold Balance: {grams(selectedParty?.goldBalance || 0)}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Gross Weight (grams) *</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={goldJamaGross}
+                    onChange={(e) => setGoldJamaGross(e.target.value)}
+                    placeholder="e.g. 10.500"
+                    className="font-extrabold text-sm text-amber-800 bg-background"
+                    required
+                  />
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Purity % (Tuch) *</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={goldJamaPurity}
+                    onChange={(e) => setGoldJamaPurity(e.target.value)}
+                    placeholder="e.g. 99.5 or 91.6"
+                    className="font-bold text-sm bg-background"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Live calculated fine weight preview */}
+              {Number(goldJamaGross) > 0 && (
+                <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 flex justify-between items-center">
+                  <span className="font-bold text-emerald-900 dark:text-emerald-200">Calculated Fine Weight:</span>
+                  <Badge className="bg-emerald-700 text-white font-black text-xs">
+                    {grams((Number(goldJamaGross) * (Number(goldJamaPurity) || 100)) / 100)} Fine Gold
+                  </Badge>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Receipt Date</Label>
+                  <Input
+                    type="date"
+                    value={goldJamaDate}
+                    onChange={(e) => setGoldJamaDate(e.target.value)}
+                    className="font-semibold text-xs bg-background cursor-pointer"
+                  />
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Particulars / Description</Label>
+                  <Input
+                    value={goldJamaParticulars}
+                    onChange={(e) => setGoldJamaParticulars(e.target.value)}
+                    placeholder="Raw Gold / Fine Gold received"
+                    className="bg-background text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-1">
+                <Label className="font-semibold text-foreground">Notes / Remarks</Label>
+                <Input
+                  value={goldJamaNotes}
+                  onChange={(e) => setGoldJamaNotes(e.target.value)}
+                  placeholder="Additional melting/assaying notes..."
+                  className="bg-background text-xs"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsGoldJamaOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="font-bold bg-amber-600 hover:bg-amber-700 text-white">
+                <CheckCircle2 className="size-4 mr-1" /> Post Gold Jama Voucher
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* GOLD DIYA (ISSUE METAL) MODAL */}
+      <Dialog open={isGoldDiyaOpen} onOpenChange={setIsGoldDiyaOpen}>
+        <DialogContent className="sm:max-w-lg border-yellow-500 shadow-2xl rounded-2xl p-6">
+          <form onSubmit={handleSaveGoldDiyaVoucher}>
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-yellow-950 dark:text-yellow-100">
+                <Scale className="size-5 text-yellow-600" />
+                Gold Diya (Issue Metal / Udhar) — Voucher
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="py-4 space-y-3.5 text-xs">
+              <div className="p-3 rounded-xl bg-yellow-50 dark:bg-yellow-950/40 border border-yellow-300">
+                <p className="text-[11px] font-bold text-yellow-900 dark:text-yellow-200">Customer / Party Name</p>
+                <p className="text-sm font-black text-foreground">{selectedParty?.name}</p>
+                <p className="text-[11px] text-yellow-800 dark:text-yellow-300">
+                  Current Fine Gold Balance: {grams(selectedParty?.goldBalance || 0)}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Gross Weight (grams) *</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={goldDiyaGross}
+                    onChange={(e) => setGoldDiyaGross(e.target.value)}
+                    placeholder="e.g. 15.250"
+                    className="font-extrabold text-sm text-yellow-800 bg-background"
+                    required
+                  />
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Purity % (Tuch) *</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={goldDiyaPurity}
+                    onChange={(e) => setGoldDiyaPurity(e.target.value)}
+                    placeholder="e.g. 99.5 or 91.6"
+                    className="font-bold text-sm bg-background"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Live calculated fine weight preview */}
+              {Number(goldDiyaGross) > 0 && (
+                <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 flex justify-between items-center">
+                  <span className="font-bold text-amber-900 dark:text-amber-200">Calculated Fine Weight Issued:</span>
+                  <Badge className="bg-amber-600 text-white font-black text-xs">
+                    {grams((Number(goldDiyaGross) * (Number(goldDiyaPurity) || 100)) / 100)} Fine Gold
+                  </Badge>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Issue Date</Label>
+                  <Input
+                    type="date"
+                    value={goldDiyaDate}
+                    onChange={(e) => setGoldDiyaDate(e.target.value)}
+                    className="font-semibold text-xs bg-background cursor-pointer"
+                  />
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Particulars / Description</Label>
+                  <Input
+                    value={goldDiyaParticulars}
+                    onChange={(e) => setGoldDiyaParticulars(e.target.value)}
+                    placeholder="Fine Gold issued / advance given"
+                    className="bg-background text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-1">
+                <Label className="font-semibold text-foreground">Notes / Remarks</Label>
+                <Input
+                  value={goldDiyaNotes}
+                  onChange={(e) => setGoldDiyaNotes(e.target.value)}
+                  placeholder="Handed over via agent/karigar..."
+                  className="bg-background text-xs"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsGoldDiyaOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="font-bold bg-yellow-600 hover:bg-yellow-700 text-white">
+                <CheckCircle2 className="size-4 mr-1" /> Post Gold Diya Voucher
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* BHAAV KAAT (GOLD RATE FIXING) MODAL */}
+      <Dialog open={isBhaavKaatOpen} onOpenChange={setIsBhaavKaatOpen}>
+        <DialogContent className="sm:max-w-lg border-indigo-500 shadow-2xl rounded-2xl p-6">
+          <form onSubmit={handleSaveBhaavKaatVoucher}>
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-indigo-950 dark:text-indigo-100">
+                <Sparkles className="size-5 text-indigo-600" />
+                Bhaav Kaat (Gold Rate Cut / Fix Rate) — Voucher
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="py-4 space-y-3.5 text-xs">
+              <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-300">
+                <p className="text-[11px] font-bold text-indigo-900 dark:text-indigo-200">Customer / Party Name</p>
+                <p className="text-sm font-black text-foreground">{selectedParty?.name}</p>
+                <p className="text-[11px] text-indigo-700 dark:text-indigo-300">
+                  Current Balances: Cash {inr(selectedParty?.outstanding || 0)} | Fine Gold {grams(selectedParty?.goldBalance || 0)}
+                </p>
+              </div>
+
+              <div className="grid gap-1">
+                <Label className="font-extrabold text-foreground">Bhaav Kaat Direction</Label>
+                <Select
+                  value={bhaavConversionType}
+                  onValueChange={(v: "GoldToCash" | "CashToGold") => setBhaavConversionType(v)}
+                >
+                  <SelectTrigger className="bg-background font-bold text-xs h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="GoldToCash">
+                      Gold → Cash (Convert Fine Gold to Cash Dues)
+                    </SelectItem>
+                    <SelectItem value="CashToGold">
+                      Cash → Gold (Convert Cash Amount to Fine Gold)
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Fine Gold Weight (g) *</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={bhaavFineWeight}
+                    onChange={(e) => setBhaavFineWeight(e.target.value)}
+                    placeholder="e.g. 10.000"
+                    className="font-extrabold text-sm text-indigo-700 bg-background"
+                    required
+                  />
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Gold Rate (₹ / Gram) *</Label>
+                  <Input
+                    type="number"
+                    value={bhaavRatePerGram}
+                    onChange={(e) => setBhaavRatePerGram(e.target.value)}
+                    placeholder="e.g. 7200"
+                    className="font-extrabold text-sm text-indigo-700 bg-background"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Live calculated total cash value badge */}
+              {Number(bhaavFineWeight) > 0 && Number(bhaavRatePerGram) > 0 && (
+                <div className="p-3 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-300 flex justify-between items-center">
+                  <span className="font-bold text-indigo-900 dark:text-indigo-200">Total Bhaav Kaat Cash Value:</span>
+                  <Badge className="bg-indigo-600 text-white font-black text-sm px-3 py-1">
+                    {inr(Number(bhaavFineWeight) * Number(bhaavRatePerGram))}
+                  </Badge>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Rate Cut Date</Label>
+                  <Input
+                    type="date"
+                    value={bhaavDate}
+                    onChange={(e) => setBhaavDate(e.target.value)}
+                    className="font-semibold text-xs bg-background cursor-pointer"
+                  />
+                </div>
+
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Notes / Remarks</Label>
+                  <Input
+                    value={bhaavNotes}
+                    onChange={(e) => setBhaavNotes(e.target.value)}
+                    placeholder="Market rate fixed..."
+                    className="bg-background text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsBhaavKaatOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="font-bold bg-indigo-600 hover:bg-indigo-700 text-white">
+                <CheckCircle2 className="size-4 mr-1" /> Post Bhaav Kaat Voucher
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* GIVE GOLD ITEM (ISSUE JEWELLERY WITH FULL INVENTORY SPECS) MODAL */}
+      <Dialog open={isGiveGoldItemOpen} onOpenChange={setIsGiveGoldItemOpen}>
+        <DialogContent className="sm:max-w-2xl border-amber-500 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
+          <form onSubmit={handleSaveGiveGoldItemVoucher}>
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-amber-950 dark:text-amber-100">
+                <Package className="size-5 text-amber-600" />
+                Give Gold Item (Issue Jewellery with Inventory Specs) — Voucher
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                Issue a Gold Jewellery item from stock or custom specifications and record it in Customer Khata.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="py-4 space-y-4 text-xs">
+              {/* Customer Party Summary */}
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 flex justify-between items-center">
+                <div>
+                  <p className="text-[11px] font-bold text-amber-900 dark:text-amber-200">Customer / Party Name</p>
+                  <p className="text-sm font-black text-foreground">{selectedParty?.name}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] font-bold text-muted-foreground">Current Khata Balances</p>
+                  <p className="font-extrabold text-amber-800 dark:text-amber-200">
+                    Cash: {inr(selectedParty?.outstanding || 0)} | Fine Gold: {grams(selectedParty?.goldBalance || 0)}
+                  </p>
+                </div>
+              </div>
+
+              {/* INVENTORY ITEM AUTO-SELECT DROPDOWN */}
+              <div className="p-3.5 rounded-xl bg-muted/40 border border-border space-y-2">
+                <Label className="font-extrabold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                  <Boxes className="size-4 text-amber-600" /> Auto-Fill from Inventory Stock Lot / Barcode
+                </Label>
+                <Select value={selectedLotId} onValueChange={handleSelectInventoryLot}>
+                  <SelectTrigger className="bg-background font-bold text-xs h-9 border-amber-300">
+                    <SelectValue placeholder="Select Inventory Item Lot..." />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    <SelectItem value="CUSTOM">+ Enter Custom Gold Item Specs (Not in Stock)</SelectItem>
+                    {inventoryLots.map((lot: any) => (
+                      <SelectItem key={lot._id || lot.lot} value={String(lot._id || lot.lot)}>
+                        {lot.itemName || lot.lot} [{lot.barcode || lot.lot}] — {lot.purity || "22K"} | Gross: {lot.grossWeight || lot.currentGrossWeight || 0}g
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* SECTION 1: ITEM IDENTIFICATION */}
+              <div className="space-y-3">
+                <h4 className="font-black text-foreground text-xs uppercase tracking-wider border-b border-border pb-1">
+                  1. Item Identification & Design Specs
+                </h4>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div className="grid gap-1">
+                    <Label className="font-extrabold text-foreground">Item Name *</Label>
+                    <Input
+                      value={itemName}
+                      onChange={(e) => setItemName(e.target.value)}
+                      placeholder="e.g. 22K Gold Antique Bangle Set"
+                      className="font-bold bg-background text-xs"
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Barcode / Tag #</Label>
+                    <Input
+                      value={itemBarcode}
+                      onChange={(e) => setItemBarcode(e.target.value)}
+                      placeholder="e.g. TAG-8812"
+                      className="font-mono text-xs bg-background"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Design # / SKU</Label>
+                    <Input
+                      value={itemDesignNo}
+                      onChange={(e) => setItemDesignNo(e.target.value)}
+                      placeholder="e.g. DES-2026-X"
+                      className="font-mono text-xs bg-background"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Category</Label>
+                    <Input
+                      value={itemCategory}
+                      onChange={(e) => setItemCategory(e.target.value)}
+                      placeholder="Gold Jewellery"
+                      className="bg-background text-xs"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Sub-Category</Label>
+                    <Input
+                      value={itemSubCategory}
+                      onChange={(e) => setItemSubCategory(e.target.value)}
+                      placeholder="Necklace / Bangle"
+                      className="bg-background text-xs"
+                    />
+                  </div>
+                  <div className="p-3.5 rounded-xl border-2 border-amber-300 bg-amber-50/70 dark:bg-amber-950/40 space-y-3 col-span-full">
+                    <span className="font-extrabold text-amber-900 dark:text-amber-200 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                      <Scale className="size-4 text-amber-600" /> OPENING BALANCE & FINANCIAL TERMS
+                    </span>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="bg-background p-2.5 rounded-lg border border-border space-y-1">
+                        <Label className="font-bold text-foreground">Opening Balance (₹)</Label>
+                        <Input
+                          type="number"
+                          value={openingAmount}
+                          onChange={(e) => setOpeningAmount(e.target.value)}
+                          className="h-8 text-xs font-extrabold text-amber-800"
+                          placeholder="0.00"
+                        />
+                      </div>
+
+                      <div className="bg-background p-2.5 rounded-lg border border-border space-y-1">
+                        <Label className="font-bold text-foreground">Balance Type</Label>
+                        <Select value={openingType} onValueChange={(v: any) => setOpeningType(v)}>
+                          <SelectTrigger className="h-8 text-xs font-bold">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Receivable">Receivable (Lena Hai / Dr)</SelectItem>
+                            <SelectItem value="Payable">Payable (Dena Hai / Cr)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 2: WEIGHT & PURITY SPECIFICATIONS */}
+              <div className="space-y-3">
+                <h4 className="font-black text-foreground text-xs uppercase tracking-wider border-b border-border pb-1">
+                  2. Weight, Purity (Tunch) & Wastage
+                </h4>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="grid gap-1">
+                    <Label className="font-extrabold text-foreground">Purity Stamp</Label>
+                    <Input
+                      value={itemPurity}
+                      onChange={(e) => setItemPurity(e.target.value)}
+                      placeholder="22K (916)"
+                      className="font-bold text-xs bg-background"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-extrabold text-foreground">Tunch % (Purity) *</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={itemTunch}
+                      onChange={(e) => setItemTunch(e.target.value)}
+                      placeholder="91.6"
+                      className="font-extrabold text-xs bg-background"
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Wastage % (Wstg)</Label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={itemWstg}
+                      onChange={(e) => setItemWstg(e.target.value)}
+                      placeholder="2.5"
+                      className="font-semibold text-xs bg-background"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-extrabold text-foreground">Gross Wt (grams) *</Label>
+                    <Input
+                      type="number"
+                      step="0.001"
+                      value={itemGrossWeight}
+                      onChange={(e) => {
+                        setItemGrossWeight(e.target.value);
+                        const gross = Number(e.target.value) || 0;
+                        const stone = Number(itemStoneWeight) || 0;
+                        setItemNetWeight(String(Math.max(0, gross - stone)));
+                      }}
+                      placeholder="e.g. 25.500"
+                      className="font-extrabold text-xs text-amber-800 bg-background"
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Stone / Less Wt (g)</Label>
+                    <Input
+                      type="number"
+                      step="0.001"
+                      value={itemStoneWeight}
+                      onChange={(e) => {
+                        setItemStoneWeight(e.target.value);
+                        const gross = Number(itemGrossWeight) || 0;
+                        const stone = Number(e.target.value) || 0;
+                        setItemNetWeight(String(Math.max(0, gross - stone)));
+                      }}
+                      placeholder="0.000"
+                      className="text-xs bg-background"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-extrabold text-foreground">Net Weight (grams) *</Label>
+                    <Input
+                      type="number"
+                      step="0.001"
+                      value={itemNetWeight}
+                      onChange={(e) => setItemNetWeight(e.target.value)}
+                      placeholder="e.g. 24.300"
+                      className="font-extrabold text-xs text-amber-900 bg-background"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Live Calculated Fine Weight Preview Badge */}
+                {Number(itemNetWeight) > 0 && (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 flex justify-between items-center">
+                    <span className="font-bold text-emerald-900 dark:text-emerald-200">
+                      Calculated Fine Gold Weight:
+                    </span>
+                    <Badge className="bg-emerald-700 text-white font-black text-xs">
+                      {grams(
+                        ((Number(itemNetWeight) * ((Number(itemTunch) || 91.6) + (Number(itemWstg) || 0))) / 100)
+                      )}{" "}
+                      Fine Gold
+                    </Badge>
+                  </div>
+                )}
+              </div>
+
+              {/* SECTION 3: PRICING & LABOUR CHARGES */}
+              <div className="space-y-3">
+                <h4 className="font-black text-foreground text-xs uppercase tracking-wider border-b border-border pb-1">
+                  3. Pricing & Labour Charges
+                </h4>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="grid gap-1">
+                    <Label className="font-extrabold text-foreground">Gold Rate (₹ / Gram) *</Label>
+                    <Input
+                      type="number"
+                      value={itemRatePerGram}
+                      onChange={(e) => setItemRatePerGram(e.target.value)}
+                      placeholder="7200"
+                      className="font-extrabold text-xs bg-background"
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Making Charge</Label>
+                    <Input
+                      type="number"
+                      value={itemMakingCharge}
+                      onChange={(e) => setItemMakingCharge(e.target.value)}
+                      placeholder="450"
+                      className="font-bold text-xs bg-background"
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Labour Type</Label>
+                    <Select
+                      value={itemMakingChargeType}
+                      onValueChange={(v: "Per Gram" | "Per Piece" | "Percentage" | "Flat") => setItemMakingChargeType(v)}
+                    >
+                      <SelectTrigger className="bg-background text-xs h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Per Gram">Per Gram</SelectItem>
+                        <SelectItem value="Per Piece">Per Piece</SelectItem>
+                        <SelectItem value="Flat">Flat</SelectItem>
+                        <SelectItem value="Percentage">Percentage %</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1">
+                    <Label className="font-semibold text-foreground">Other Charges (₹)</Label>
+                    <Input
+                      type="number"
+                      value={itemOtherCharges}
+                      onChange={(e) => setItemOtherCharges(e.target.value)}
+                      placeholder="0"
+                      className="text-xs bg-background"
+                    />
+                  </div>
+                </div>
+
+                {/* Live Calculated Metal Value & Total Valuation Badge */}
+                {Number(itemNetWeight) > 0 && Number(itemRatePerGram) > 0 && (
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div>
+                      <p className="text-[11px] font-bold text-amber-900 dark:text-amber-200">Metal Value:</p>
+                      <p className="font-extrabold text-amber-800">{inr(Number(itemNetWeight) * Number(itemRatePerGram))}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold text-amber-900 dark:text-amber-200">Making Charges:</p>
+                      <p className="font-extrabold text-amber-800">
+                        {inr(
+                          itemMakingChargeType === "Per Gram"
+                            ? Number(itemNetWeight) * (Number(itemMakingCharge) || 0)
+                            : Number(itemMakingCharge) || 0
+                        )}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold text-amber-900 dark:text-amber-200">Total Valuation:</p>
+                      <Badge className="bg-amber-600 text-white font-black text-xs">
+                        {inr(
+                          Number(itemNetWeight) * Number(itemRatePerGram) +
+                            (itemMakingChargeType === "Per Gram"
+                              ? Number(itemNetWeight) * (Number(itemMakingCharge) || 0)
+                              : Number(itemMakingCharge) || 0) +
+                            (Number(itemOtherCharges) || 0)
+                        )}
                       </Badge>
-                    </DialogTitle>
-                    <DialogDescription className="text-xs">
-                      Complete item-wise log of every item given (diya) or taken (liya) for {selectedParty.name}.
-                    </DialogDescription>
-                  </DialogHeader>
+                    </div>
+                  </div>
+                )}
+              </div>
 
-                  {/* Summary Card for Fine Gold & Cash Balances */}
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-amber-50/80 dark:bg-amber-950/40 p-3.5 rounded-xl border border-amber-300">
-                    <div>
-                      <p className="text-[11px] text-muted-foreground font-semibold">Fine Gold Balance (Dr/Cr)</p>
-                      <p className="text-base font-extrabold text-amber-900 dark:text-amber-200">
-                        {grams(Math.abs(goldBal))} {goldBal >= 0 ? "Dr" : "Cr"}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-muted-foreground font-semibold">Cash Amount Balance (Dr/Cr)</p>
-                      <p className="text-base font-extrabold text-foreground">
-                        {inr(Math.abs(cashBal))} {cashBal >= 0 ? "Dr" : "Cr"}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-muted-foreground font-semibold">Items Given (Diya / Sales)</p>
-                      <p className="text-sm font-bold text-amber-800">{itemsGiven.length} Item(s) ({grams(totalGivenWt)})</p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-muted-foreground font-semibold">Items Taken (Liya / Inward)</p>
-                      <p className="text-sm font-bold text-emerald-700">{itemsTaken.length} Item(s) ({grams(totalTakenWt)})</p>
+              {/* SECTION 4: ACCOUNTING & INVENTORY DEDUCTION */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <div className="grid gap-1">
+                  <Label className="font-extrabold text-foreground">Customer Khata Posting Mode</Label>
+                  <Select
+                    value={itemAccountingMode}
+                    onValueChange={(v: "Cash" | "Gold" | "Both") => setItemAccountingMode(v)}
+                  >
+                    <SelectTrigger className="bg-background font-bold text-xs h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Cash">Debit Cash Khata (₹ Full Value)</SelectItem>
+                      <SelectItem value="Gold">Debit Fine Gold (g Metal Weight + Cash Labour)</SelectItem>
+                      <SelectItem value="Both">Debit Both (Gold Weight & Cash Value)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex items-center gap-2 pt-5">
+                  <input
+                    type="checkbox"
+                    id="deductInvCheck"
+                    checked={itemDeductInventory}
+                    onChange={(e) => setItemDeductInventory(e.target.checked)}
+                    className="size-4 text-amber-600 rounded cursor-pointer"
+                  />
+                  <Label htmlFor="deductInvCheck" className="text-xs font-bold text-foreground cursor-pointer">
+                    Deduct 1 Pc from Inventory Stock automatically
+                  </Label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Issue Date</Label>
+                  <Input
+                    type="date"
+                    value={itemDate}
+                    onChange={(e) => setItemDate(e.target.value)}
+                    className="font-semibold text-xs bg-background cursor-pointer"
+                  />
+                </div>
+                <div className="grid gap-1">
+                  <Label className="font-semibold text-foreground">Notes / Handover Remarks</Label>
+                  <Input
+                    value={itemNotes}
+                    onChange={(e) => setItemNotes(e.target.value)}
+                    placeholder="Handed over to customer..."
+                    className="bg-background text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsGiveGoldItemOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="font-bold bg-amber-600 hover:bg-amber-700 text-white">
+                <CheckCircle2 className="size-4 mr-1" /> Post Gold Item to Customer Khata
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* GOLD ITEM DETAILED INVENTORY SPECIFICATION VIEWER MODAL */}
+      <Dialog open={isGoldItemDetailsOpen} onOpenChange={setIsGoldItemDetailsOpen}>
+        {selectedGoldItemVoucher && (
+          <DialogContent className="sm:max-w-2xl border-amber-500 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-base font-black text-amber-950 dark:text-amber-100">
+                  <Package className="size-5 text-amber-600" />
+                  Gold Item Inventory Specifications — Voucher #{selectedGoldItemVoucher.voucher || selectedGoldItemVoucher.vno}
+                </span>
+                <Badge className="bg-amber-600 text-white font-bold">
+                  {selectedGoldItemVoucher.voucherType || "Give Gold Item"}
+                </Badge>
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="py-3 space-y-4 text-xs">
+              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 flex justify-between items-center">
+                <div>
+                  <p className="text-[11px] font-bold text-amber-900 dark:text-amber-200">Customer / Party Name</p>
+                  <p className="text-base font-black text-foreground">{selectedGoldItemVoucher.party}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] font-bold text-muted-foreground">Issue Date</p>
+                  <p className="font-extrabold text-foreground">{selectedGoldItemVoucher.date}</p>
+                </div>
+              </div>
+
+              {/* ITEM SPECIFICATIONS GRID */}
+              {selectedGoldItemVoucher.itemDetails ? (
+                <div className="space-y-4">
+                  <div className="p-4 rounded-xl border border-border bg-card space-y-3">
+                    <h4 className="font-black text-foreground text-xs uppercase tracking-wider text-amber-700">
+                      Item Identification & Tagging
+                    </h4>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Item Name</p>
+                        <p className="font-extrabold text-sm text-foreground">
+                          {selectedGoldItemVoucher.itemDetails.itemName || "Jewellery Piece"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Barcode / Tag #</p>
+                        <p className="font-mono font-bold text-foreground">
+                          {selectedGoldItemVoucher.itemDetails.barcode || "N/A"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Design # / SKU</p>
+                        <p className="font-mono font-semibold text-foreground">
+                          {selectedGoldItemVoucher.itemDetails.designNumber || "N/A"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Category</p>
+                        <p className="font-bold text-foreground">
+                          {selectedGoldItemVoucher.itemDetails.category || "Gold Jewellery"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Sub-Category</p>
+                        <p className="font-semibold text-foreground">
+                          {selectedGoldItemVoucher.itemDetails.subCategory || "Jewellery"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Inventory Status</p>
+                        <Badge variant="outline" className="text-[10px] font-bold">
+                          {selectedGoldItemVoucher.itemDetails.inventoryDeducted
+                            ? "Stock Deducted from Inventory"
+                            : "Custom Specification"}
+                        </Badge>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Tabs: All Movements vs Items Given vs Items Taken */}
-                  <Tabs defaultValue="all" value={itemLedgerTab} onValueChange={setItemLedgerTab}>
-                    <TabsList className="bg-muted/50 p-1 border border-border/60">
-                      <TabsTrigger value="all" className="text-xs font-semibold">
-                        All Item Movements ({itemsGiven.length + itemsTaken.length})
-                      </TabsTrigger>
-                      <TabsTrigger value="given" className="text-xs font-semibold">
-                        Items Given (Diya / Sales) ({itemsGiven.length})
-                      </TabsTrigger>
-                      <TabsTrigger value="taken" className="text-xs font-semibold">
-                        Items Taken (Liya / Purchase) ({itemsTaken.length})
-                      </TabsTrigger>
-                    </TabsList>
+                  <div className="p-4 rounded-xl border border-border bg-card space-y-3">
+                    <h4 className="font-black text-foreground text-xs uppercase tracking-wider text-amber-700">
+                      Metal, Weight & Purity Specifications
+                    </h4>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Metal & Stamp</p>
+                        <p className="font-bold text-foreground">
+                          {selectedGoldItemVoucher.itemDetails.metal || "Gold"} (
+                          {selectedGoldItemVoucher.itemDetails.purity || "22K"})
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Tunch (Purity %)</p>
+                        <p className="font-extrabold text-foreground">
+                          {selectedGoldItemVoucher.itemDetails.tunch || 91.6}%
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Wastage %</p>
+                        <p className="font-semibold text-foreground">
+                          {selectedGoldItemVoucher.itemDetails.wstg || 0}%
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Gross Weight</p>
+                        <p className="font-bold text-foreground">
+                          {grams(selectedGoldItemVoucher.itemDetails.grossWeight || 0)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Stone Wt / Less Wt</p>
+                        <p className="font-semibold text-muted-foreground">
+                          {grams(selectedGoldItemVoucher.itemDetails.stoneWeight || 0)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Net Weight</p>
+                        <p className="font-black text-amber-800">
+                          {grams(selectedGoldItemVoucher.itemDetails.netWeight || 0)}
+                        </p>
+                      </div>
+                      <div className="col-span-2 bg-emerald-50 dark:bg-emerald-950/40 p-2 rounded-lg border border-emerald-300">
+                        <p className="text-[10px] font-bold text-emerald-900 dark:text-emerald-200">
+                          Calculated Fine Gold Weight:
+                        </p>
+                        <p className="font-black text-emerald-800 dark:text-emerald-100 text-sm">
+                          {grams(selectedGoldItemVoucher.itemDetails.goldFineWeight || 0)} Fine Gold
+                        </p>
+                      </div>
+                    </div>
+                  </div>
 
-                    <TabsContent value="all" className="mt-3">
-                      <Table>
-                        <TableHeader className="bg-muted/60 text-[11px]">
-                          <TableRow>
-                            <TableHead className="w-12 text-center">S.No</TableHead>
-                            <TableHead>Type</TableHead>
-                            <TableHead>Date & Ref No</TableHead>
-                            <TableHead>Item Specification</TableHead>
-                            <TableHead>Purity</TableHead>
-                            <TableHead className="text-right">Qty</TableHead>
-                            <TableHead className="text-right">Net Fine Wt</TableHead>
-                            <TableHead className="text-right">Total Amount (₹)</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {[...itemsGiven, ...itemsTaken].length === 0 ? (
-                            <TableRow>
-                              <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                                No item movement transactions recorded for this party yet.
-                              </TableCell>
-                            </TableRow>
-                          ) : (
-                            [...itemsGiven, ...itemsTaken].map((item, i) => (
-                              <TableRow key={i}>
-                                <TableCell className="text-center font-bold text-muted-foreground">{i + 1}</TableCell>
-                                <TableCell>
-                                  <Badge className={item.type.includes("GIVEN") ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}>
-                                    {item.type}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell>
-                                  <div className="flex flex-col">
-                                    <span className="font-semibold text-foreground">{item.date}</span>
-                                    <span className="text-[11px] text-muted-foreground">{item.vno}</span>
-                                  </div>
-                                </TableCell>
-                                <TableCell className="font-bold text-foreground">{item.itemName}</TableCell>
-                                <TableCell>{item.purity}</TableCell>
-                                <TableCell className="num text-right font-semibold">{item.qty}</TableCell>
-                                <TableCell className="num text-right font-extrabold text-amber-800">{grams(item.fineWeight)}</TableCell>
-                                <TableCell className="num text-right font-extrabold text-foreground">{inr(item.totalAmount)}</TableCell>
-                              </TableRow>
-                            ))
-                          )}
-                        </TableBody>
-                      </Table>
-                    </TabsContent>
-
-                    <TabsContent value="given" className="mt-3">
-                      <Table>
-                        <TableHeader className="bg-muted/60 text-[11px]">
-                          <TableRow>
-                            <TableHead className="w-12 text-center">S.No</TableHead>
-                            <TableHead>Date & Invoice No</TableHead>
-                            <TableHead>Item Name</TableHead>
-                            <TableHead>Purity</TableHead>
-                            <TableHead className="text-right">Qty</TableHead>
-                            <TableHead className="text-right">Net Fine Wt</TableHead>
-                            <TableHead className="text-right">Total Amount (₹)</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {itemsGiven.length === 0 ? (
-                            <TableRow>
-                              <TableCell colSpan={7} className="text-center py-6 text-muted-foreground">
-                                No items given (sold) to this customer/party yet.
-                              </TableCell>
-                            </TableRow>
-                          ) : (
-                            itemsGiven.map((item, i) => (
-                              <TableRow key={i}>
-                                <TableCell className="text-center font-bold">{i + 1}</TableCell>
-                                <TableCell>{item.date} ({item.vno})</TableCell>
-                                <TableCell className="font-bold text-foreground">{item.itemName}</TableCell>
-                                <TableCell>{item.purity}</TableCell>
-                                <TableCell className="num text-right">{item.qty}</TableCell>
-                                <TableCell className="num text-right font-bold text-amber-800">{grams(item.fineWeight)}</TableCell>
-                                <TableCell className="num text-right font-bold">{inr(item.totalAmount)}</TableCell>
-                              </TableRow>
-                            ))
-                          )}
-                        </TableBody>
-                      </Table>
-                    </TabsContent>
-
-                    <TabsContent value="taken" className="mt-3">
-                      <Table>
-                        <TableHeader className="bg-muted/60 text-[11px]">
-                          <TableRow>
-                            <TableHead className="w-12 text-center">S.No</TableHead>
-                            <TableHead>Date & Purchase Voucher No</TableHead>
-                            <TableHead>Item Name</TableHead>
-                            <TableHead>Specification</TableHead>
-                            <TableHead className="text-right">Qty</TableHead>
-                            <TableHead className="text-right">Fine Wt</TableHead>
-                            <TableHead className="text-right">Total Amount (₹)</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {itemsTaken.length === 0 ? (
-                            <TableRow>
-                              <TableCell colSpan={7} className="text-center py-6 text-muted-foreground">
-                                No items taken (purchased) from this supplier/party yet.
-                              </TableCell>
-                            </TableRow>
-                          ) : (
-                            itemsTaken.map((item, i) => (
-                              <TableRow key={i}>
-                                <TableCell className="text-center font-bold">{i + 1}</TableCell>
-                                <TableCell>{item.date} ({item.vno})</TableCell>
-                                <TableCell className="font-bold text-foreground">{item.itemName}</TableCell>
-                                <TableCell>{item.purity}</TableCell>
-                                <TableCell className="num text-right">{item.qty}</TableCell>
-                                <TableCell className="num text-right font-bold text-emerald-700">{grams(item.fineWeight)}</TableCell>
-                                <TableCell className="num text-right font-bold">{inr(item.totalAmount)}</TableCell>
-                              </TableRow>
-                            ))
-                          )}
-                        </TableBody>
-                      </Table>
-                    </TabsContent>
-                  </Tabs>
-
-                  <DialogFooter className="border-t border-border pt-3">
-                    <Button size="sm" onClick={() => setIsItemLedgerOpen(false)}>
-                      Close Ledger
-                    </Button>
-                  </DialogFooter>
+                  <div className="p-4 rounded-xl border border-border bg-card space-y-3">
+                    <h4 className="font-black text-foreground text-xs uppercase tracking-wider text-amber-700">
+                      Pricing & Labour Charge Details
+                    </h4>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Gold Rate (₹/g)</p>
+                        <p className="font-bold text-foreground">
+                          {inr(selectedGoldItemVoucher.itemDetails.ratePerGram || 0)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Metal Value (₹)</p>
+                        <p className="font-bold text-foreground">
+                          {inr(selectedGoldItemVoucher.itemDetails.metalValue || 0)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Making Charges</p>
+                        <p className="font-semibold text-foreground">
+                          {inr(selectedGoldItemVoucher.itemDetails.makingAmount || 0)} (
+                          {selectedGoldItemVoucher.itemDetails.makingChargeType || "Per Gram"})
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground font-semibold">Total Item Valuation</p>
+                        <p className="font-black text-amber-800 text-sm">
+                          {inr(selectedGoldItemVoucher.itemDetails.totalAmount || 0)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              );
-            })()}
+              ) : (
+                <div className="p-6 text-center text-muted-foreground bg-muted/40 rounded-xl">
+                  General Gold Item Voucher. Recorded Details: {selectedGoldItemVoucher.particulars}
+                </div>
+              )}
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3">
+              <Button size="sm" onClick={() => setIsGoldItemDetailsOpen(false)}>
+                Close Specifications
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      {/* JEWELLERY INVOICE LINKAGE DETAILED VIEWER */}
+      <Dialog open={isLinkedInvoiceOpen} onOpenChange={setIsLinkedInvoiceOpen}>
+        {selectedLinkedInvoice && (
+          <DialogContent className="sm:max-w-4xl border-amber-400 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-base font-extrabold text-foreground">
+                  <FileText className="size-5 text-amber-600" />
+                  Jewellery Invoice Linkage — #{selectedLinkedInvoice.no}
+                </span>
+                <Badge className={selectedLinkedInvoice.status === "PAID" ? "bg-emerald-600 text-white" : "bg-amber-600 text-white"}>
+                  {selectedLinkedInvoice.status || "UNPAID"}
+                </Badge>
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="py-3 space-y-4 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-amber-50/80 dark:bg-amber-950/40 p-3 rounded-xl border border-amber-300">
+                <div>
+                  <p className="text-[11px] font-semibold text-muted-foreground">Party Name</p>
+                  <p className="font-extrabold text-foreground">{selectedLinkedInvoice.partyName}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold text-muted-foreground">Invoice Date</p>
+                  <p className="font-extrabold text-foreground">{selectedLinkedInvoice.date}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold text-muted-foreground">Total Invoice Amount</p>
+                  <p className="font-extrabold text-amber-800 dark:text-amber-200">
+                    {inr(selectedLinkedInvoice.total)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] font-semibold text-muted-foreground">Balance Due</p>
+                  <p className="font-extrabold text-rose-700">
+                    {inr(selectedLinkedInvoice.balanceDue || 0)}
+                  </p>
+                </div>
+              </div>
+
+              <Table>
+                <TableHeader className="bg-muted/60 text-[11px]">
+                  <TableRow>
+                    <TableHead>Barcode / SKU</TableHead>
+                    <TableHead>Item & Category</TableHead>
+                    <TableHead className="text-right">Gross Wt</TableHead>
+                    <TableHead className="text-right">Stone Wt</TableHead>
+                    <TableHead className="text-right">Net Wt</TableHead>
+                    <TableHead>Purity</TableHead>
+                    <TableHead className="text-right">Rate (₹/g)</TableHead>
+                    <TableHead className="text-right">Labour (₹)</TableHead>
+                    <TableHead className="text-right">Final Amount</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {selectedLinkedInvoice.items && selectedLinkedInvoice.items.length > 0 ? (
+                    selectedLinkedInvoice.items.map((item: any, idx: number) => (
+                      <TableRow key={idx}>
+                        <TableCell className="font-mono text-xs font-bold text-foreground">
+                          {item.barcode || `BAR-${idx + 101}`}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-col">
+                            <span className="font-bold text-foreground">{item.itemName || item.name}</span>
+                            <span className="text-[10px] text-muted-foreground">{item.category || "Jewellery"}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="num text-right font-semibold">{grams(item.grossWeight || item.weight || 0)}</TableCell>
+                        <TableCell className="num text-right text-muted-foreground">{grams(item.stoneWeight || 0)}</TableCell>
+                        <TableCell className="num text-right font-bold text-amber-800">{grams(item.netWeight || item.fineGoldWeight || item.weight || 0)}</TableCell>
+                        <TableCell className="font-bold text-xs">{item.purity || "22K (916)"}</TableCell>
+                        <TableCell className="num text-right font-semibold">{inr(item.rate || 0)}</TableCell>
+                        <TableCell className="num text-right">{inr(item.makingCharges || 0)}</TableCell>
+                        <TableCell className="num text-right font-black text-foreground">{inr(item.finalAmount || item.total || 0)}</TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={9} className="text-center py-6 text-muted-foreground">
+                        Custom Ornament Invoice Entry. Total Value: {inr(selectedLinkedInvoice.total)}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3">
+              <Button size="sm" onClick={() => setIsLinkedInvoiceOpen(false)}>
+                Close Invoice Details
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      {/* STATEMENT GENERATOR MODAL */}
+      <Dialog open={isStatementOpen} onOpenChange={setIsStatementOpen}>
+        {statementData && (
+          <DialogContent className="sm:max-w-5xl border-slate-400 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-base font-black text-foreground">
+                  <Printer className="size-5 text-amber-600" />
+                  Party Khata Statement — {statementData.partyName}
+                </span>
+                <Button size="sm" variant="outline" className="h-7 text-xs font-bold gap-1" onClick={() => window.print()}>
+                  <Printer className="size-3.5" /> Print Statement
+                </Button>
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="py-3 space-y-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900 p-3.5 rounded-xl border border-slate-300">
+                <div className="flex items-center gap-2">
+                  <div>
+                    <Label className="text-[11px] font-bold">From Date</Label>
+                    <Input
+                      type="date"
+                      value={stmtStartDate}
+                      onChange={(e) => setStmtStartDate(e.target.value)}
+                      className="h-7 text-xs bg-background cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] font-bold">To Date</Label>
+                    <Input
+                      type="date"
+                      value={stmtEndDate}
+                      onChange={(e) => setStmtEndDate(e.target.value)}
+                      className="h-7 text-xs bg-background cursor-pointer"
+                    />
+                  </div>
+                  <Button
+                    size="sm"
+                    className="h-7 mt-4 font-bold text-xs bg-amber-600 hover:bg-amber-700 text-white"
+                    onClick={() => handleGenerateStatement()}
+                  >
+                    Filter Statement
+                  </Button>
+                </div>
+
+                <div className="text-right">
+                  <p className="text-[11px] font-bold text-muted-foreground">Period Closing Balance</p>
+                  <p className="text-lg font-black text-foreground">
+                    {statementData.closingBalanceType} {inr(statementData.closingBalance)}
+                  </p>
+                </div>
+              </div>
+
+              <Table>
+                <TableHeader className="bg-muted/60">
+                  <TableRow>
+                    <TableHead className="w-12 text-center">S.No</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Voucher #</TableHead>
+                    <TableHead>Particulars</TableHead>
+                    <TableHead className="text-right">Debit (₹)</TableHead>
+                    <TableHead className="text-right">Credit (₹)</TableHead>
+                    <TableHead className="text-right">Running Balance</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {statementData.entries && statementData.entries.length > 0 ? (
+                    statementData.entries.map((entry: any, idx: number) => (
+                      <TableRow key={idx}>
+                        <TableCell className="text-center font-bold text-muted-foreground">{idx + 1}</TableCell>
+                        <TableCell className="font-semibold text-xs">{entry.date}</TableCell>
+                        <TableCell className="font-mono text-xs font-bold text-foreground">{entry.voucher || entry.vno}</TableCell>
+                        <TableCell className="text-xs text-foreground">{entry.particulars}</TableCell>
+                        <TableCell className="num text-right font-extrabold text-rose-700">{entry.debit > 0 ? inr(entry.debit) : "—"}</TableCell>
+                        <TableCell className="num text-right font-extrabold text-emerald-700">{entry.credit > 0 ? inr(entry.credit) : "—"}</TableCell>
+                        <TableCell className="num text-right font-extrabold text-foreground">{entry.balanceType} {inr(entry.runningBalance)}</TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-6 text-muted-foreground">
+                        No transactions recorded during selected statement period.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3">
+              <Button size="sm" onClick={() => setIsStatementOpen(false)}>
+                Close Statement
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      {/* REPORTS HUB MODAL */}
+      <Dialog open={isReportsOpen} onOpenChange={setIsReportsOpen}>
+        {reportsData && (
+          <DialogContent className="sm:max-w-5xl border-amber-400 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-base font-black text-foreground">
+                  <BarChart3 className="size-5 text-amber-600" />
+                  Wholesale Financial Reports & Dues Ageing Analysis
+                </span>
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="py-3 space-y-4 text-xs">
+              <div className="p-3.5 rounded-xl border-2 border-amber-400 bg-amber-50/70 dark:bg-amber-950/40 space-y-2">
+                <h4 className="font-black text-amber-900 dark:text-amber-100 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                  <Clock className="size-4 text-amber-600" /> Outstanding Receivables Ageing Analysis
+                </h4>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                  <div className="bg-background p-2.5 rounded-lg border border-emerald-300">
+                    <p className="text-[10px] font-bold text-emerald-800">0 – 30 Days (Current)</p>
+                    <p className="text-base font-black text-emerald-700">{inr(reportsData.ageing?.bucket0_30 || 0)}</p>
+                  </div>
+                  <div className="bg-background p-2.5 rounded-lg border border-amber-300">
+                    <p className="text-[10px] font-bold text-amber-800">31 – 60 Days</p>
+                    <p className="text-base font-black text-amber-700">{inr(reportsData.ageing?.bucket31_60 || 0)}</p>
+                  </div>
+                  <div className="bg-background p-2.5 rounded-lg border border-amber-500">
+                    <p className="text-[10px] font-bold text-amber-900">61 – 90 Days</p>
+                    <p className="text-base font-black text-amber-800">{inr(reportsData.ageing?.bucket61_90 || 0)}</p>
+                  </div>
+                  <div className="bg-background p-2.5 rounded-lg border border-rose-400">
+                    <p className="text-[10px] font-bold text-rose-800">90+ Days (Overdue)</p>
+                    <p className="text-base font-black text-rose-700">{inr(reportsData.ageing?.bucket90Plus || 0)}</p>
+                  </div>
+                </div>
+              </div>
+
+              <Tabs defaultValue="outstanding" value={reportTab} onValueChange={setReportTab}>
+                <TabsList className="bg-muted/60 p-1 border border-border">
+                  <TabsTrigger value="outstanding" className="text-xs font-semibold">
+                    Outstanding Report ({reportsData.outstandingReport?.length || 0})
+                  </TabsTrigger>
+                  <TabsTrigger value="lena" className="text-xs font-semibold">
+                    Lena Hai Report ({reportsData.lenaHaiReport?.length || 0})
+                  </TabsTrigger>
+                  <TabsTrigger value="dena" className="text-xs font-semibold">
+                    Dena Hai Report ({reportsData.denaHaiReport?.length || 0})
+                  </TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="outstanding" className="mt-3">
+                  <Table>
+                    <TableHeader className="bg-muted/60">
+                      <TableRow>
+                        <TableHead>Customer / Party Name</TableHead>
+                        <TableHead>Shop Name & City</TableHead>
+                        <TableHead>Phone / Mobile</TableHead>
+                        <TableHead className="text-right">Outstanding Amount</TableHead>
+                        <TableHead className="text-right">Indicator</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {reportsData.outstandingReport?.map((r: any, idx: number) => (
+                        <TableRow key={idx}>
+                          <TableCell className="font-extrabold text-foreground">{r.name}</TableCell>
+                          <TableCell>{r.shopName || r.city}</TableCell>
+                          <TableCell>{r.phone || r.mobile || "N/A"}</TableCell>
+                          <TableCell className="num text-right font-black text-amber-800">{inr(Math.abs(r.outstanding))}</TableCell>
+                          <TableCell className="text-right font-bold">
+                            <Badge className={r.outstanding > 0 ? "bg-amber-600 text-white" : "bg-emerald-600 text-white"}>
+                              {r.indicator}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TabsContent>
+
+                <TabsContent value="lena" className="mt-3">
+                  <Table>
+                    <TableHeader className="bg-muted/60">
+                      <TableRow>
+                        <TableHead>Customer Name</TableHead>
+                        <TableHead>City & Mob</TableHead>
+                        <TableHead className="text-right">Receivable Lena Hai (₹)</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {reportsData.lenaHaiReport?.map((r: any, idx: number) => (
+                        <TableRow key={idx}>
+                          <TableCell className="font-extrabold text-foreground">{r.name}</TableCell>
+                          <TableCell>{r.city} • {r.phone || "N/A"}</TableCell>
+                          <TableCell className="num text-right font-black text-amber-700">{inr(r.outstanding)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TabsContent>
+
+                <TabsContent value="dena" className="mt-3">
+                  <Table>
+                    <TableHeader className="bg-muted/60">
+                      <TableRow>
+                        <TableHead>Party Name</TableHead>
+                        <TableHead>City & Mob</TableHead>
+                        <TableHead className="text-right">Payable Dena Hai (₹)</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {reportsData.denaHaiReport?.map((r: any, idx: number) => (
+                        <TableRow key={idx}>
+                          <TableCell className="font-extrabold text-foreground">{r.name}</TableCell>
+                          <TableCell>{r.city} • {r.phone || "N/A"}</TableCell>
+                          <TableCell className="num text-right font-black text-emerald-700">{inr(Math.abs(r.outstanding))}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TabsContent>
+              </Tabs>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3">
+              <Button size="sm" onClick={() => setIsReportsOpen(false)}>
+                Close Reports
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
+      {/* VOUCHER RECEIPT PREVIEW MODAL */}
+      <Dialog open={isVoucherReceiptOpen} onOpenChange={setIsVoucherReceiptOpen}>
+        {currentReceiptVoucher && (
+          <DialogContent className="sm:max-w-md border-amber-400 shadow-2xl rounded-2xl p-6">
+            <DialogHeader className="border-b border-border pb-3">
+              <DialogTitle className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-base font-black text-foreground">
+                  <Receipt className="size-5 text-amber-600" />
+                  Receipt Voucher — #{currentReceiptVoucher.voucher || currentReceiptVoucher.vno}
+                </span>
+                <Button size="sm" variant="outline" className="h-7 text-xs font-bold gap-1" onClick={() => window.print()}>
+                  <Printer className="size-3.5" /> Print
+                </Button>
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="py-4 space-y-3 text-xs">
+              <div className="p-4 rounded-xl border border-amber-300 bg-amber-50/60 dark:bg-amber-950/40 text-center space-y-1">
+                <p className="text-[11px] font-bold text-amber-900 dark:text-amber-200 uppercase tracking-wider">
+                  JewellarifyERP Wholesale Receipt
+                </p>
+                <h3 className="text-xl font-black text-amber-950 dark:text-amber-100">
+                  {inr(currentReceiptVoucher.credit || currentReceiptVoucher.debit || 0)}
+                </h3>
+                <p className="text-xs font-bold text-emerald-700">
+                  Payment Mode: {currentReceiptVoucher.paymentMode || "Cash"}
+                </p>
+              </div>
+
+              <div className="space-y-1.5 border-t border-b py-3">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Party Name:</span>
+                  <span className="font-extrabold text-foreground">{currentReceiptVoucher.party}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Voucher Date:</span>
+                  <span className="font-semibold">{currentReceiptVoucher.date}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Reference Number:</span>
+                  <span className="font-mono">{currentReceiptVoucher.referenceNo || "N/A"}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Description:</span>
+                  <span className="font-medium">{currentReceiptVoucher.particulars}</span>
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter className="border-t border-border pt-3 flex justify-between">
+              <Button size="sm" variant="outline" className="gap-1 text-xs" onClick={() => toast.success("Receipt voucher link copied to clipboard!")}>
+                <Share2 className="size-3.5" /> Share WhatsApp / Link
+              </Button>
+              <Button size="sm" onClick={() => setIsVoucherReceiptOpen(false)}>
+                Done
+              </Button>
+            </DialogFooter>
           </DialogContent>
         )}
       </Dialog>

@@ -249,7 +249,7 @@ export function BillingPage() {
 
   // Quick Create Customer State
   const [newCustName, setNewCustName] = useState("");
-  const [newCustCity, setNewCustCity] = useState("Rajkot");
+  const [newCustCity, setNewCustCity] = useState("");
   const [newCustContactPerson, setNewCustContactPerson] = useState("");
   const [newCustPhone, setNewCustPhone] = useState("");
   const [newCustAddress, setNewCustAddress] = useState("");
@@ -590,7 +590,7 @@ export function BillingPage() {
     setIsQuickCustomerOpen(false);
     // Reset Quick Form
     setNewCustName("");
-    setNewCustCity("Rajkot");
+    setNewCustCity("");
     setNewCustContactPerson("");
     setNewCustPhone("");
     setNewCustAddress("");
@@ -979,8 +979,8 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
           lbrAmt = nw * lbr;
         }
 
-        // Line Total (₹)
-        const baseAmt = nw * rt;
+        // Line Total (₹) calculated using Fine Wt (fineGold) * Gold Rate
+        const baseAmt = updated.fineGold * rt;
         updated.amount = Math.round(baseAmt + lbrAmt + oth - disc);
 
         return updated;
@@ -1330,13 +1330,13 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         code: getNextCustomerCode(customerList),
         name: cleanPartyName,
         type: "Retailer",
-        city: formAddress ? (formAddress.split(",")[0] ?? "Rajkot").trim() || "Rajkot" : "Rajkot",
+        city: formAddress ? (formAddress.split(",")[0] ?? "").trim() : "",
         credit: 5000000,
         outstanding: newCustomerOutstanding,
         group: "Gold A",
         phone: formPhone.trim() || "—",
         contactPerson: formContactPerson.trim() || cleanPartyName,
-        address: formAddress.trim() || "Rajkot",
+        address: formAddress.trim(),
       };
 
       const savedCust = await createCustomerApi(newCustObj);
@@ -1937,7 +1937,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                     <SelectContent className="max-h-60">
                       {customerList.map((c) => (
                         <SelectItem key={c._id || c.code || c.name} value={c.name} className="text-xs font-bold">
-                          {c.name} ({c.city || "Rajkot"})
+                          {c.name}{c.city ? ` (${c.city})` : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -1958,7 +1958,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                       >
                         <div>
                           <span className="font-extrabold text-foreground">{c.name}</span>
-                          <span className="text-[10px] text-muted-foreground block">{c.city || "Rajkot"} · {c.phone || "No phone"}</span>
+                          <span className="text-[10px] text-muted-foreground block">{c.city || "—"} · {c.phone || "No phone"}</span>
                         </div>
                         <div className="text-right">
                           <span className="font-bold text-amber-900 dark:text-amber-100 text-[10px] block">
@@ -2044,15 +2044,15 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
             </div>
 
             {/* MMI Spreadsheet Multi-Row Voucher Items Grid */}
-            <div className="rounded-xl border border-amber-300 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-hidden shrink-0 shadow-xs flex flex-col">
-              <div className="bg-amber-100/90 dark:bg-slate-900 px-3 py-1 border-b border-amber-300 dark:border-slate-800 flex justify-between items-center shrink-0">
-                <span className="text-[11px] font-black text-amber-950 dark:text-amber-100 uppercase tracking-wider">
+            <div className="rounded-xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-hidden shrink-0 shadow-xs flex flex-col">
+              <div className="bg-slate-100 dark:bg-slate-900 px-3 py-1.5 border-b border-slate-300 dark:border-slate-800 flex justify-between items-center shrink-0">
+                <span className="text-[11px] font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider">
                   Voucher Items Grid (Sale / Return / Metal / Cash)
                 </span>
                 <div className="flex items-center gap-2">
                   {availableLots.length > 0 && (
                     <select
-                      className="h-6 text-[10px] bg-white dark:bg-slate-950 border border-amber-300 font-bold px-2 text-amber-950 dark:text-amber-100 rounded cursor-pointer shadow-2xs"
+                      className="h-6.5 text-[10px] bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 font-bold px-2 text-slate-900 dark:text-slate-100 rounded-md cursor-pointer shadow-2xs"
                       onChange={(e) => {
                         if (e.target.value) {
                           const targetId = lineItems[lineItems.length - 1]?.id;
@@ -2076,7 +2076,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                     size="sm"
                     variant="outline"
                     onClick={addLineItem}
-                    className="h-6 text-[10px] font-black gap-1 border-amber-300 text-amber-950 dark:text-amber-100 bg-amber-50 hover:bg-amber-100 shadow-2xs"
+                    className="h-6.5 text-[10px] font-black gap-1 border-amber-300 text-amber-900 dark:text-amber-100 bg-amber-50 hover:bg-amber-100 shadow-2xs"
                   >
                     <Plus className="size-3" /> Add Item Line (Ins)
                   </Button>
@@ -2085,26 +2085,26 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
               <div className="overflow-x-auto overflow-y-auto max-h-[175px] flex-1">
                 <Table className="w-full text-xs border-collapse">
-                  <TableHeader className="bg-amber-100/90 dark:bg-slate-900 sticky top-0 text-[11px] font-black z-10">
-                    <TableRow className="border-b border-amber-300 dark:border-slate-800">
-                      <TableHead className="w-[50px] min-w-[50px] text-center font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Type</TableHead>
-                      <TableHead className="w-[150px] min-w-[140px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Item Name</TableHead>
-                      <TableHead className="w-[65px] min-w-[60px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Stamp</TableHead>
-                      <TableHead className="w-[90px] min-w-[85px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Remarks</TableHead>
-                      <TableHead className="w-[60px] min-w-[55px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Unit</TableHead>
-                      <TableHead className="w-[45px] min-w-[40px] text-center font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Pc</TableHead>
-                      <TableHead className="w-[85px] min-w-[80px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Gr.Wt.</TableHead>
-                      <TableHead className="w-[75px] min-w-[70px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Less</TableHead>
-                      <TableHead className="w-[85px] min-w-[80px] text-right font-black text-amber-950 bg-amber-200/80 dark:bg-amber-950/80 p-1 border-r border-amber-300 dark:border-slate-800">Net.Wt.</TableHead>
-                      <TableHead className="w-[65px] min-w-[60px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Tunch</TableHead>
-                      <TableHead className="w-[65px] min-w-[60px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Wstg</TableHead>
-                      <TableHead className="w-[95px] min-w-[90px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Rate</TableHead>
-                      <TableHead className="w-[75px] min-w-[70px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Lbr.</TableHead>
-                      <TableHead className="w-[55px] min-w-[50px] text-center font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">On</TableHead>
-                      <TableHead className="w-[70px] min-w-[65px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Other</TableHead>
-                      <TableHead className="w-[70px] min-w-[65px] text-right font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Dis.</TableHead>
-                      <TableHead className="w-[95px] min-w-[90px] text-right font-black text-amber-950 bg-amber-200/90 dark:bg-amber-950/80 p-1 border-r border-amber-300 dark:border-slate-800">Fine</TableHead>
-                      <TableHead className="w-[105px] min-w-[100px] text-right font-black text-amber-950 bg-amber-300/80 dark:bg-amber-900/80 p-1 border-r border-amber-300 dark:border-slate-800">Total</TableHead>
+                  <TableHeader className="bg-slate-200/90 dark:bg-slate-800 sticky top-0 text-[11px] font-black z-10">
+                    <TableRow className="border-b border-slate-300 dark:border-slate-700">
+                      <TableHead className="w-[50px] min-w-[50px] text-center font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Type</TableHead>
+                      <TableHead className="w-[150px] min-w-[140px] font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Item Name</TableHead>
+                      <TableHead className="w-[65px] min-w-[60px] font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Stamp</TableHead>
+                      <TableHead className="w-[90px] min-w-[85px] font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Remarks</TableHead>
+                      <TableHead className="w-[60px] min-w-[55px] font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Unit</TableHead>
+                      <TableHead className="w-[45px] min-w-[40px] text-center font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Pc</TableHead>
+                      <TableHead className="w-[85px] min-w-[80px] text-right font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Gr.Wt.</TableHead>
+                      <TableHead className="w-[75px] min-w-[70px] text-right font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Less</TableHead>
+                      <TableHead className="w-[85px] min-w-[80px] text-right font-black text-amber-950 bg-amber-100 dark:bg-amber-950/80 p-1 border-r border-slate-300 dark:border-slate-700">Net.Wt.</TableHead>
+                      <TableHead className="w-[65px] min-w-[60px] text-right font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Tunch</TableHead>
+                      <TableHead className="w-[65px] min-w-[60px] text-right font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Wstg</TableHead>
+                      <TableHead className="w-[95px] min-w-[90px] text-right font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Rate</TableHead>
+                      <TableHead className="w-[75px] min-w-[70px] text-right font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Lbr.</TableHead>
+                      <TableHead className="w-[55px] min-w-[50px] text-center font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">On</TableHead>
+                      <TableHead className="w-[70px] min-w-[65px] text-right font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Other</TableHead>
+                      <TableHead className="w-[70px] min-w-[65px] text-right font-black p-1 border-r border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100">Dis.</TableHead>
+                      <TableHead className="w-[95px] min-w-[90px] text-right font-black text-amber-950 bg-amber-200/80 dark:bg-amber-950/80 p-1 border-r border-slate-300 dark:border-slate-700">Fine</TableHead>
+                      <TableHead className="w-[105px] min-w-[100px] text-right font-black text-amber-950 bg-amber-300/80 dark:bg-amber-900/80 p-1 border-r border-slate-300 dark:border-slate-700">Total</TableHead>
                       <TableHead className="w-[35px] min-w-[35px] text-center font-black p-1">Act</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -3085,13 +3085,13 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                       </TableRow>
 
                       {/* Net Balance Row (Last Bal + Current Sale Fine / Cash - Settlements) */}
-                      <TableRow className="font-black bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950 text-sm border-t-2 border-slate-900">
-                        <TableCell className="uppercase">Net Balance</TableCell>
-                        <TableCell className="text-right">—</TableCell>
-                        <TableCell className="text-right font-black">
-                          {(selectedCustomerKhata.goldFine + (totalSalesFineGold - totalReturnFineGold) - (metalRcptList[0]?.fineWeight || 0) + (metalPaidList[0]?.fineWeight || 0)).toFixed(3)}
+                      <TableRow className="font-black bg-amber-500 text-slate-950 dark:bg-amber-400 dark:text-slate-950 text-xs border-t-2 border-amber-600 shadow-xs">
+                        <TableCell className="uppercase font-black text-amber-950 py-2">Net Balance</TableCell>
+                        <TableCell className="text-right py-2">—</TableCell>
+                        <TableCell className="text-right font-black text-amber-950 py-2">
+                          {(selectedCustomerKhata.goldFine + (totalSalesFineGold - totalReturnFineGold) - (metalRcptList[0]?.fineWeight || 0) + (metalPaidList[0]?.fineWeight || 0)).toFixed(3)} g
                         </TableCell>
-                        <TableCell className="text-right font-black">
+                        <TableCell className="text-right font-black text-amber-950 py-2 text-sm">
                           {inr(selectedCustomerKhata.cashAmount + grandTotal - (Number(receiptList[0]?.amount || cashAmountInput) + Number(onlineAmountInput)) + Number(paymentList[0]?.amount || 0))}
                         </TableCell>
                       </TableRow>

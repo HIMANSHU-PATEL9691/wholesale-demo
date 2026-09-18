@@ -19,27 +19,13 @@ export async function fetchApi<T>(endpoint: string, options?: RequestInit): Prom
   if (method !== "GET") {
     apiCache.clear();
   } else {
-    // SWR Pattern: Return cached data instantly if available
     const cached = apiCache.get(endpoint);
-    if (cached) {
+    if (cached && options?.cache !== "no-store" && options?.cache !== "no-cache") {
       const isStale = Date.now() - cached.timestamp > CACHE_TTL_MS;
       if (!isStale) {
         return cached.data;
       }
-      // If stale, return cached immediately and revalidate in background
-      fetch(`${API_BASE_URL}${endpoint}`, {
-        headers: { "Content-Type": "application/json" },
-        ...options,
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((freshData) => {
-          if (freshData !== null) {
-            apiCache.set(endpoint, { data: freshData, timestamp: Date.now() });
-          }
-        })
-        .catch(() => {});
-
-      return cached.data;
+      apiCache.delete(endpoint);
     }
   }
 
@@ -90,6 +76,26 @@ export async function updateCustomerApi(id: string, customer: any) {
 }
 export async function deleteCustomerApi(id: string) {
   return fetchApi<any>(`/customers/${id}`, { method: "DELETE" });
+}
+
+// Suppliers API
+export async function getSuppliersApi() {
+  return fetchApi<any[]>("/suppliers");
+}
+export async function createSupplierApi(supplier: any) {
+  return fetchApi<any>("/suppliers", {
+    method: "POST",
+    body: JSON.stringify(supplier),
+  });
+}
+export async function updateSupplierApi(id: string, supplier: any) {
+  return fetchApi<any>(`/suppliers/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(supplier),
+  });
+}
+export async function deleteSupplierApi(id: string) {
+  return fetchApi<any>(`/suppliers/${id}`, { method: "DELETE" });
 }
 
 // Metal Rates API
@@ -185,6 +191,9 @@ export async function getInventoryLedgerApi(params?: Record<string, string>) {
   const query = params ? "?" + new URLSearchParams(params).toString() : "";
   return fetchApi<any[]>(`/inventory/ledger${query}`);
 }
+export async function deleteStockMovementApi(id: string) {
+  return fetchApi<any>(`/inventory/movements/${id}`, { method: "DELETE" });
+}
 export async function getProductStockLedgerApi(id: string) {
   return fetchApi<any>(`/inventory/${id}/ledger`);
 }
@@ -242,9 +251,72 @@ export async function getAuditLogApi() {
   return fetchApi<any[]>("/inventory/audit-log");
 }
 
-// Ledger Entries API
-export async function getLedgerEntriesApi() {
-  return fetchApi<any[]>("/ledger");
+// Ledger Entries & Khata API
+export async function getLedgerEntriesApi(params?: { party?: string; partyId?: string; voucherType?: string }) {
+  const query = new URLSearchParams(params as any).toString();
+  return fetchApi<any[]>(`/ledger${query ? `?${query}` : ""}`);
+}
+export async function getCustomerKhataApi(partyName: string, partyId?: string) {
+  const query = partyId ? `?partyId=${partyId}` : "";
+  return fetchApi<any>(`/ledger/khata/${encodeURIComponent(partyName)}${query}`);
+}
+export async function createJamaVoucherApi(payload: any) {
+  return fetchApi<any>("/ledger/jama", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function createDiyaVoucherApi(payload: any) {
+  return fetchApi<any>("/ledger/diya", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function createGoldJamaVoucherApi(payload: any) {
+  return fetchApi<any>("/ledger/gold-jama", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function createGoldDiyaVoucherApi(payload: any) {
+  return fetchApi<any>("/ledger/gold-diya", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function createBhaavKaatVoucherApi(payload: any) {
+  return fetchApi<any>("/ledger/bhaav-kaat", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function createGiveGoldItemVoucherApi(payload: any) {
+  return fetchApi<any>("/ledger/give-gold-item", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function createTransactionVoucherApi(payload: any) {
+  return fetchApi<any>("/ledger/transaction", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function cancelLedgerEntryApi(id: string, reason: string, cancelledBy = "System Admin") {
+  return fetchApi<any>(`/ledger/${id}/cancel`, {
+    method: "PUT",
+    body: JSON.stringify({ cancelledReason: reason, cancelledBy }),
+  });
+}
+export async function getCustomerStatementApi(partyName: string, partyId?: string, startDate?: string, endDate?: string) {
+  const params = new URLSearchParams({ partyName });
+  if (partyId) params.append("partyId", partyId);
+  if (startDate) params.append("startDate", startDate);
+  if (endDate) params.append("endDate", endDate);
+  return fetchApi<any>(`/ledger/statement?${params.toString()}`);
+}
+export async function getCustomerReportsApi() {
+  return fetchApi<any>("/ledger/reports");
 }
 export async function createLedgerEntryApi(entry: any) {
   return fetchApi<any>("/ledger", {
@@ -316,6 +388,75 @@ export async function settleKarigarLabourApi(settlementData: any) {
     body: JSON.stringify(settlementData),
   });
 }
+export async function issueMetalFromInventoryApi(payload: any) {
+  return fetchApi<any>("/jobworks/issue-from-inventory", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function advanceJobworkStageApi(jobId: string, payload: any) {
+  return fetchApi<any>(`/jobworks/${jobId}/advance-stage`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+export async function completeAndRestockJobworkApi(jobId: string, payload: any) {
+  return fetchApi<any>(`/jobworks/${jobId}/complete-and-restock`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+// REAL-TIME JEWELLERY-KARIGAR MATERIAL ACCOUNTING WORKFLOW APIs
+export async function issueJobworkApi(payload: any) {
+  return fetchApi<any>("/jobworks/issue", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function addJobworkMetalApi(jobId: string, payload: any) {
+  return fetchApi<any>(`/jobworks/${jobId}/add-metal`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function subtractJobworkMetalApi(jobId: string, payload: any) {
+  return fetchApi<any>(`/jobworks/${jobId}/subtract-metal`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function handoverJobworkApi(jobId: string, payload: any) {
+  return fetchApi<any>(`/jobworks/${jobId}/handover`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function receiveJobworkToVaultApi(jobId: string, payload: any) {
+  return fetchApi<any>(`/jobworks/${jobId}/receive-vault`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getJobworkReconciliationApi(jobId: string) {
+  return fetchApi<any>(`/jobworks/reconciliation/${jobId}`);
+}
+
+export async function getKarigarKhataStatementApi(karigarId: string) {
+  return fetchApi<any>(`/karigars/${karigarId}/statement`);
+}
+
+export async function settleKarigarKhataApi(karigarId: string, payload: any) {
+  return fetchApi<any>(`/karigars/${karigarId}/settle-khata`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
 
 // Karigar Vouchers & Register Report API
 export async function getKarigarVouchersApi(params?: Record<string, string>) {
@@ -341,5 +482,22 @@ export async function getKarigarRegisterReportApi(params?: Record<string, string
   const query = params ? "?" + new URLSearchParams(params).toString() : "";
   return fetchApi<any>(`/karigar-vouchers/register-report${query}`);
 }
+
+// Universal Live Ledger & Reconciliation API
+export async function getUniversalLedgerApi(params?: Record<string, string>) {
+  const query = params ? "?" + new URLSearchParams(params).toString() : "";
+  return fetchApi<{ entries: any[]; total: number; page: number; totalPages: number }>(`/ledger/universal${query}`);
+}
+
+export async function reconcileUniversalLedgerApi(module: string, targetId?: string) {
+  const params = new URLSearchParams({ module });
+  if (targetId) params.append("targetId", targetId);
+  return fetchApi<any>(`/ledger/reconcile?${params.toString()}`);
+}
+
+export async function getAuditTrailApi() {
+  return fetchApi<any[]>("/ledger/audit-trail");
+}
+
 
 

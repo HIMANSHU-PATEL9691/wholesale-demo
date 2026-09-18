@@ -668,7 +668,7 @@ export function ReportsPage() {
                         <TableRow key={c._id || i} className="hover:bg-muted/30">
                           <TableCell className="num font-bold text-primary">{c.code || `CST-${i+1}`}</TableCell>
                           <TableCell className="font-extrabold text-foreground">{c.name}</TableCell>
-                          <TableCell className="text-slate-600">{c.city || "Rajkot"}</TableCell>
+                          <TableCell className="text-slate-600">{c.city || "—"}</TableCell>
                           <TableCell className="text-right num text-slate-500">{inr(out * 0.3)}</TableCell>
                           <TableCell className="text-right num text-emerald-700 font-semibold">{inr(out * 0.7)}</TableCell>
                           <TableCell className="text-right num text-rose-700 font-semibold">₹0.00</TableCell>

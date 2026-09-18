@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { UniversalLedger } from "@/components/ledger/UniversalLedger";
 import {
   Dialog,
   DialogContent,
@@ -50,10 +51,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  getCustomersApi,
-  createCustomerApi,
-  updateCustomerApi,
-  deleteCustomerApi,
+  getSuppliersApi,
+  createSupplierApi,
+  updateSupplierApi,
+  deleteSupplierApi,
   getPurchaseOrdersApi,
 } from "@/lib/api";
 
@@ -90,7 +91,6 @@ export function SuppliersPage() {
 
   // Search & Filter States
   const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("ALL");
 
   // Selected Supplier for Profile / Ledger View
   const [selectedSupplier, setSelectedSupplier] = useState<any>(null);
@@ -151,25 +151,8 @@ export function SuppliersPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [allParties, pos] = await Promise.all([getCustomersApi(), getPurchaseOrdersApi()]);
-
-      // Filter Supplier accounts
-      const supplierList = (allParties || []).filter((p) => {
-        const groupUpper = (p.group || "").toUpperCase();
-        const typeUpper = (p.type || "").toUpperCase();
-        const nameUpper = (p.name || "").toUpperCase();
-        return (
-          groupUpper.includes("SUPPLIER") ||
-          typeUpper.includes("SUPPLIER") ||
-          typeUpper.includes("DEALER") ||
-          typeUpper.includes("REFINER") ||
-          typeUpper.includes("MANUFACTURER") ||
-          nameUpper.includes("REFINERY") ||
-          nameUpper.includes("BULLION")
-        );
-      });
-
-      setSuppliers(supplierList);
+      const [supplierList, pos] = await Promise.all([getSuppliersApi(), getPurchaseOrdersApi()]);
+      setSuppliers(supplierList || []);
       setPurchaseOrders(pos || []);
     } catch (err) {
       console.error("[Suppliers Fetch Error]", err);
@@ -230,8 +213,8 @@ export function SuppliersPage() {
     setBalDate(new Date().toISOString().split("T")[0]);
     setProfitPercent("0.00");
     setAddress("");
-    setCity("Rajkot");
-    setState("Gujarat");
+    setCity("");
+    setState("");
     setPhone("");
     setEmail("");
     setGstin("");
@@ -258,8 +241,8 @@ export function SuppliersPage() {
     setBalDate(sup.balDate || new Date().toISOString().split("T")[0]);
     setProfitPercent(String(sup.profitPercent || 0));
     setAddress(sup.address || "");
-    setCity(sup.city || "Rajkot");
-    setState(sup.state || "Gujarat");
+    setCity(sup.city || "");
+    setState(sup.state || "");
     setPhone(sup.phone || "");
     setEmail(sup.email || "");
     setGstin(sup.gstin || "");
@@ -316,10 +299,10 @@ export function SuppliersPage() {
       };
 
       if (editingId) {
-        await updateCustomerApi(editingId, payload);
+        await updateSupplierApi(editingId, payload);
         toast.success(`Supplier Master "${name}" updated successfully!`);
       } else {
-        await createCustomerApi(payload);
+        await createSupplierApi(payload);
         toast.success(`Supplier Master "${name}" created successfully!`);
       }
 
@@ -334,7 +317,7 @@ export function SuppliersPage() {
   const handleDeleteSupplier = async (id: string, supName: string) => {
     if (!confirm(`Are you sure you want to delete supplier "${supName}"?`)) return;
     try {
-      await deleteCustomerApi(id);
+      await deleteSupplierApi(id);
       toast.success(`Supplier "${supName}" deleted`);
       fetchData();
     } catch (err: any) {
@@ -392,24 +375,21 @@ export function SuppliersPage() {
   const filteredSuppliers = useMemo(() => {
     return suppliers.filter((s) => {
       const q = searchQuery.toLowerCase().trim();
-      const matchesSearch =
+      return (
         !q ||
         (s.name && s.name.toLowerCase().includes(q)) ||
         (s.firmName && s.firmName.toLowerCase().includes(q)) ||
         (s.code && s.code.toLowerCase().includes(q)) ||
         (s.phone && s.phone.toLowerCase().includes(q)) ||
         (s.city && s.city.toLowerCase().includes(q)) ||
-        (s.gstin && s.gstin.toLowerCase().includes(q));
-
-      const matchesCat = categoryFilter === "ALL" || s.type === categoryFilter || s.group === categoryFilter;
-
-      return matchesSearch && matchesCat;
+        (s.gstin && s.gstin.toLowerCase().includes(q))
+      );
     });
-  }, [suppliers, searchQuery, categoryFilter]);
+  }, [suppliers, searchQuery]);
 
   // Aggregate Summary Metrics
-  const totalPayableCash = suppliers.reduce((sum, s) => sum + (Number(s.outstanding || s.cashAmountOpening) || 0), 0);
-  const totalPayableGold = suppliers.reduce((sum, s) => sum + (Number(s.fineGoldBalance || s.goldFineOpening) || 0), 0);
+  const totalPayableCash = suppliers.reduce((sum, s) => sum + Math.abs(Number(s.outstanding || s.cashAmountOpening) || 0), 0);
+  const totalPayableGold = suppliers.reduce((sum, s) => sum + Math.abs(Number(s.fineGoldBalance || s.goldFineOpening) || 0), 0);
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
@@ -467,27 +447,15 @@ export function SuppliersPage() {
         {/* Search & Filter Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative w-full sm:w-80">
+            <div className="relative w-full sm:w-96">
               <Search className="size-4 absolute left-3 top-2.5 text-muted-foreground" />
               <Input
-                placeholder="Search supplier, firm, phone, GSTIN, city..."
+                placeholder="Search supplier, firm, phone, city..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 h-9 text-xs bg-background border-border/80 focus-visible:ring-amber-500"
               />
             </div>
-            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-              <SelectTrigger className="h-9 text-xs bg-background w-48 font-semibold">
-                <SelectValue placeholder="Category / Group" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All Groups</SelectItem>
-                <SelectItem value="SUPPLIER">SUPPLIER</SelectItem>
-                <SelectItem value="Bullion Dealer">Bullion Dealer</SelectItem>
-                <SelectItem value="Refiner">Gold Refiner</SelectItem>
-                <SelectItem value="Jewellery Manufacturer">Jewellery Manufacturer</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
 
           <div className="text-xs text-muted-foreground font-medium">
@@ -502,8 +470,8 @@ export function SuppliersPage() {
               <TableRow className="border-b border-border/80">
                 <TableHead className="w-12 text-center font-bold">S.No</TableHead>
                 <TableHead className="font-bold">Supplier / Account Name</TableHead>
-                <TableHead className="font-bold">Group / Type</TableHead>
-                <TableHead className="font-bold">Contact & GSTIN</TableHead>
+                <TableHead className="font-bold">Location / City</TableHead>
+                <TableHead className="font-bold">Contact Phone</TableHead>
                 <TableHead className="text-right font-bold">Opening Cash (₹)</TableHead>
                 <TableHead className="text-right font-bold">Opening Gold (g)</TableHead>
                 <TableHead className="text-right font-extrabold text-foreground">Current Cash Bal (₹)</TableHead>
@@ -539,14 +507,14 @@ export function SuppliersPage() {
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-0.5">
-                          <span className="font-bold text-xs text-amber-900 dark:text-amber-300">{sup.group || "SUPPLIER"}</span>
-                          <span className="text-[11px] text-muted-foreground">{sup.city || "Rajkot"}, {sup.state || "Gujarat"}</span>
+                          <span className="font-extrabold text-xs text-slate-800 dark:text-slate-200">{sup.city || "—"}</span>
+                          <span className="text-[11px] text-muted-foreground">{sup.state || ""}</span>
                         </div>
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col text-xs">
                           <span className="font-semibold text-foreground">{sup.phone || "—"}</span>
-                          <span className="text-[11px] text-muted-foreground font-mono">{sup.gstin || "URD (Unregistered)"}</span>
+                          <span className="text-[11px] text-muted-foreground font-mono">{sup.email || "—"}</span>
                         </div>
                       </TableCell>
                       <TableCell className="num text-right font-medium text-xs">
@@ -556,12 +524,14 @@ export function SuppliersPage() {
                         {grams(sup.openingGold || sup.goldFineOpening || 0)} {sup.goldFineType || "Dr"}
                       </TableCell>
                       <TableCell className="num text-right font-extrabold text-xs text-foreground">
-                        <span className={cashBal >= 0 ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}>
-                          {inr(Math.abs(cashBal))} {cashBal >= 0 ? "Dr" : "Cr"}
+                        <span className={cashBal < 0 ? "text-amber-800 dark:text-amber-400 font-extrabold" : cashBal > 0 ? "text-emerald-700 dark:text-emerald-400 font-extrabold" : "text-muted-foreground font-semibold"}>
+                          {inr(Math.abs(cashBal))} {cashBal < 0 ? "Cr" : cashBal > 0 ? "Dr" : ""}
                         </span>
                       </TableCell>
                       <TableCell className="num text-right font-extrabold text-xs text-amber-900 dark:text-amber-300">
-                        {grams(Math.abs(goldBal))} {goldBal >= 0 ? "Dr" : "Cr"}
+                        <span className={goldBal < 0 ? "text-amber-900 dark:text-amber-300 font-extrabold" : goldBal > 0 ? "text-emerald-700 dark:text-emerald-400 font-extrabold" : "text-muted-foreground font-semibold"}>
+                          {grams(Math.abs(goldBal))} {goldBal < 0 ? "Cr" : goldBal > 0 ? "Dr" : ""}
+                        </span>
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-1">
@@ -616,40 +586,22 @@ export function SuppliersPage() {
           </DialogHeader>
 
           <form onSubmit={handleSaveAccountMaster} className="space-y-4 pt-2">
-            {/* Row 1: Account Name, Group, A/c No */}
+            {/* Row 1: Account Name & A/c No */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-muted/40 p-3 rounded-xl border border-border/80">
-              <div className="sm:col-span-6 grid gap-1">
+              <div className="sm:col-span-8 grid gap-1">
                 <Label className="font-extrabold text-foreground">
                   Account Name <span className="text-amber-500 font-bold">*</span>
                 </Label>
                 <Input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. SANMATI JEWELLRS or RS GOLD"
+                  placeholder="Enter Supplier / Account Name"
                   className="bg-background font-bold text-xs h-9"
                   required
                 />
               </div>
 
               <div className="sm:col-span-4 grid gap-1">
-                <Label className="font-extrabold text-foreground">
-                  Group <span className="text-amber-500 font-bold">*</span>
-                </Label>
-                <Select value={group} onValueChange={setGroup}>
-                  <SelectTrigger className="bg-background font-bold text-xs h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ACCOUNT_GROUPS.map((g) => (
-                      <SelectItem key={g} value={g}>
-                        {g}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="sm:col-span-2 grid gap-1">
                 <Label className="font-extrabold text-foreground">A/c No</Label>
                 <Input
                   value={acNo}
@@ -819,7 +771,7 @@ export function SuppliersPage() {
                     <Input
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
-                      placeholder="Rajkot"
+                      placeholder="City Name"
                       className="bg-background"
                     />
                   </div>
@@ -838,7 +790,7 @@ export function SuppliersPage() {
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="supplier@example.com"
+                      placeholder="Email Address"
                       className="bg-background"
                     />
                   </div>
@@ -852,7 +804,7 @@ export function SuppliersPage() {
                     <Input
                       value={gstin}
                       onChange={(e) => setGstin(e.target.value)}
-                      placeholder="24AAAAA0000A1Z5"
+                      placeholder="GSTIN Number"
                       className="bg-background font-mono text-xs uppercase"
                     />
                   </div>
@@ -916,7 +868,7 @@ export function SuppliersPage() {
                   <Truck className="size-5 text-amber-600" /> {selectedSupplier.name}
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground">
-                  Firm: <strong className="text-foreground">{selectedSupplier.firmName || selectedSupplier.name}</strong> | Code: {selectedSupplier.code || selectedSupplier.acNo} | GSTIN: {selectedSupplier.gstin || "URD"}
+                  Firm: <strong className="text-foreground">{selectedSupplier.firmName || selectedSupplier.name}</strong> | Code: {selectedSupplier.code || selectedSupplier.acNo}
                 </DialogDescription>
               </div>
 
@@ -956,7 +908,7 @@ export function SuppliersPage() {
               <div className="bg-muted/40 border border-border p-3 rounded-xl">
                 <span className="text-[11px] text-muted-foreground font-semibold block">Contact Info</span>
                 <span className="text-xs font-bold text-foreground block">{selectedSupplier.phone || "No phone registered"}</span>
-                <span className="text-[11px] text-muted-foreground">{selectedSupplier.city || "Rajkot"}, {selectedSupplier.state || "Gujarat"}</span>
+                <span className="text-[11px] text-muted-foreground">{selectedSupplier.city || "—"}{selectedSupplier.state ? `, ${selectedSupplier.state}` : ""}</span>
               </div>
             </div>
 
@@ -1024,31 +976,95 @@ export function SuppliersPage() {
                 </div>
               </TabsContent>
 
-              <TabsContent value="purchases" className="mt-3">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Voucher No</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Bill No</TableHead>
-                      <TableHead className="text-right">Gold Fine (g)</TableHead>
-                      <TableHead className="text-right">Total Amount (₹)</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {purchaseOrders
-                      .filter((p) => p.supplier === selectedSupplier.name)
-                      .map((po, pIdx) => (
-                        <TableRow key={pIdx}>
-                          <TableCell className="font-bold">{po.no}</TableCell>
-                          <TableCell>{po.date}</TableCell>
-                          <TableCell>{po.billNo || "N/A"}</TableCell>
-                          <TableCell className="num text-right font-bold text-amber-800">{grams(po.fineGoldWeight || 0)}</TableCell>
-                          <TableCell className="num text-right font-extrabold">{inr(po.amount)}</TableCell>
-                        </TableRow>
-                      ))}
-                  </TableBody>
-                </Table>
+              <TabsContent value="purchases" className="mt-3 space-y-3">
+                {purchaseOrders.filter((p) => {
+                  if (!p.supplier) return false;
+                  const sName = (selectedSupplier.name || "").toLowerCase().trim();
+                  const fName = (selectedSupplier.firmName || "").toLowerCase().trim();
+                  const pSup = p.supplier.toLowerCase().trim();
+                  return pSup === sName || pSup === fName || pSup.includes(sName) || sName.includes(pSup);
+                }).length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground border border-dashed rounded-xl">
+                    No purchase vouchers recorded for {selectedSupplier.name} yet.
+                  </div>
+                ) : (
+                  purchaseOrders
+                    .filter((p) => {
+                      if (!p.supplier) return false;
+                      const sName = (selectedSupplier.name || "").toLowerCase().trim();
+                      const fName = (selectedSupplier.firmName || "").toLowerCase().trim();
+                      const pSup = p.supplier.toLowerCase().trim();
+                      return pSup === sName || pSup === fName || pSup.includes(sName) || sName.includes(pSup);
+                    })
+                    .map((po, pIdx) => (
+                      <div key={pIdx} className="rounded-xl border border-amber-300/80 bg-gradient-to-br from-card via-card to-amber-50/20 dark:to-slate-900 p-3 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-extrabold text-sm text-foreground">{po.no}</span>
+                            <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-900 font-bold">
+                              {po.series || "PURCHASE"}
+                            </Badge>
+                            <span className="text-xs text-muted-foreground">• Date: <strong>{po.date}</strong></span>
+                            <span className="text-xs text-muted-foreground">• Bill No: <strong>{po.billNo || "N/A"}</strong></span>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="text-xs font-bold text-amber-900 dark:text-amber-300">
+                              Fine Gold: <strong>{grams(po.fineGoldWeight || po.weight || 0)}</strong>
+                            </span>
+                            <span className="text-sm font-black text-amber-950 dark:text-amber-100 num">
+                              Total: {inr(po.amount)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Purchased Items Grid */}
+                        <div className="overflow-x-auto rounded-lg border border-border/70 bg-background">
+                          <Table className="w-full text-xs">
+                            <TableHeader className="bg-muted/40 text-[11px]">
+                              <TableRow>
+                                <TableHead className="font-bold">Item Name</TableHead>
+                                <TableHead className="font-bold">Stamp</TableHead>
+                                <TableHead className="text-center font-bold">Pcs</TableHead>
+                                <TableHead className="text-right font-bold">Gross Wt (g)</TableHead>
+                                <TableHead className="text-right font-bold">Less (g)</TableHead>
+                                <TableHead className="text-right font-bold">Net Wt (g)</TableHead>
+                                <TableHead className="text-center font-bold">Tunch %</TableHead>
+                                <TableHead className="text-right font-bold text-amber-900 dark:text-amber-300">Fine Wt (g)</TableHead>
+                                <TableHead className="text-right font-bold">Rate (₹)</TableHead>
+                                <TableHead className="text-right font-extrabold text-foreground">Total (₹)</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {Array.isArray(po.items) && po.items.length > 0 ? (
+                                po.items.map((item: any, iIdx: number) => (
+                                  <TableRow key={iIdx} className="hover:bg-muted/20 text-[11px]">
+                                    <TableCell className="font-bold text-foreground">{item.itemName || "Inward Item"}</TableCell>
+                                    <TableCell className="text-amber-800 dark:text-amber-300 font-bold">{item.stamp || "22K"}</TableCell>
+                                    <TableCell className="text-center font-bold">{item.qty || 1}</TableCell>
+                                    <TableCell className="num text-right">{grams(item.grossWeight || 0)}</TableCell>
+                                    <TableCell className="num text-right text-muted-foreground">{grams(item.lessWeight || 0)}</TableCell>
+                                    <TableCell className="num text-right font-bold">{grams(item.netWeight || 0)}</TableCell>
+                                    <TableCell className="text-center font-bold text-amber-900">{item.tunch || ((item.itemName || "").toLowerCase().includes("fine") ? 99.9 : 91.6)}%</TableCell>
+                                    <TableCell className="num text-right font-extrabold text-amber-900 dark:text-amber-300">
+                                      {grams(item.goldFineWeight || item.goldFine || 0)}
+                                    </TableCell>
+                                    <TableCell className="num text-right">{inr(item.rate || 0)}</TableCell>
+                                    <TableCell className="num text-right font-extrabold text-foreground">{inr(item.total || 0)}</TableCell>
+                                  </TableRow>
+                                ))
+                              ) : (
+                                <TableRow>
+                                  <TableCell colSpan={10} className="text-center py-2 text-muted-foreground italic">
+                                    {po.itemName || "Jewellery Purchase"} — {grams(po.fineGoldWeight || po.weight || 0)} Fine Gold
+                                  </TableCell>
+                                </TableRow>
+                              )}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      </div>
+                    ))
+                )}
               </TabsContent>
 
               <TabsContent value="master" className="mt-3">
@@ -1063,7 +1079,7 @@ export function SuppliersPage() {
                   </div>
                   <div>
                     <p className="text-muted-foreground">City & State:</p>
-                    <p className="font-bold text-foreground">{selectedSupplier.city || "Rajkot"}, {selectedSupplier.state || "Gujarat"}</p>
+                    <p className="font-bold text-foreground">{selectedSupplier.city || "—"}{selectedSupplier.state ? `, ${selectedSupplier.state}` : ""}</p>
                   </div>
                   <div>
                     <p className="text-muted-foreground">GSTIN:</p>
