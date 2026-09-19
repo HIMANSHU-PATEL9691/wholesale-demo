@@ -49,6 +49,16 @@ import {
   getLedgerEntriesApi,
   getKarigarsApi,
 } from "@/lib/api";
+import {
+  exportDayBook,
+  exportCashBook,
+  exportGoldBook,
+  exportSilverBook,
+  exportStockItemwise,
+  exportStockStampwise,
+  exportPartyOutstandings,
+  exportAllReports,
+} from "@/lib/excelExport";
 
 export function ReportsPage() {
   const [selectedPeriod, setSelectedPeriod] = useState("Current FY 2026-27");
@@ -196,7 +206,30 @@ export function ReportsPage() {
   const stampPurityList = Object.values(stampPurityMap);
 
   const handleExport = (reportName: string) => {
-    toast.success(`Exporting ${reportName} (${selectedPeriod}) statement to Excel / PDF!`);
+    try {
+      if (reportName.includes("DAY Book") || reportName === "DAY Book") {
+        exportDayBook(filteredDayBook);
+      } else if (reportName.includes("CASH Book") || reportName === "CASH Book") {
+        exportCashBook(filteredDayBook);
+      } else if (reportName.includes("GOLD Book") || reportName === "GOLD Book") {
+        exportGoldBook(filteredDayBook);
+      } else if (reportName.includes("SILVER Book") || reportName === "SILVER Book") {
+        exportSilverBook(filteredDayBook);
+      } else if (reportName === "Stock Valuation Ledger") {
+        if (stockSubTab === "stamp") {
+          exportStockStampwise(stampPurityList);
+        } else {
+          exportStockItemwise(lots);
+        }
+      } else if (reportName === "Party Ledger Statement") {
+        exportPartyOutstandings(customers);
+      } else {
+        exportAllReports({ filteredDayBook, lots, stampPurityList, customers, invoices, purchaseOrders });
+      }
+      toast.success(`${reportName} exported to Excel successfully!`);
+    } catch (err) {
+      toast.error("Failed to export report");
+    }
   };
 
   return (
@@ -216,7 +249,14 @@ export function ReportsPage() {
             </Button>
             <Button
               size="sm"
-              onClick={() => handleExport("Complete Financial & Stock Ledger Suite")}
+              onClick={() => {
+                try {
+                  exportAllReports({ filteredDayBook, lots, stampPurityList, customers, invoices, purchaseOrders });
+                  toast.success("All Reports exported to Excel!");
+                } catch (err) {
+                  toast.error("Export failed");
+                }
+              }}
               className="gap-1.5 shadow-2xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
             >
               <Download className="size-4" /> Export All Ledgers

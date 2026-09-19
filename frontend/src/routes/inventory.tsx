@@ -77,6 +77,7 @@ import {
   getLowStockItemsApi,
   getDeadStockItemsApi,
   getLocationsApi,
+  createLocationApi,
   recalculateInventoryApi,
   importOpeningStockApi,
   getAuditLogApi,
@@ -134,21 +135,7 @@ export function InventoryPage() {
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Items Master Setup Modal State
-  const [isItemMasterOpen, setIsItemMasterOpen] = useState(false);
-  const [itemMasterName, setItemMasterName] = useState("");
-  const [itemMasterGroup, setItemMasterGroup] = useState("GOLD JEWELLERY");
-  const [itemMasterType, setItemMasterType] = useState("General");
-  const [itemMasterStockMethod, setItemMasterStockMethod] = useState("Default");
-  const [itemMasterUsedStudding, setItemMasterUsedStudding] = useState(false);
-  const [itemMasterAllowedLoss, setItemMasterAllowedLoss] = useState("");
-  const [itemMasterMaintainPc, setItemMasterMaintainPc] = useState(true);
-  const [itemMasterLessDetails, setItemMasterLessDetails] = useState(true);
-  const [itemMasterAddWstgPolish, setItemMasterAddWstgPolish] = useState(true);
-  const [itemMasterPolishPercent, setItemMasterPolishPercent] = useState("");
-  const [itemMasterUseStamp, setItemMasterUseStamp] = useState(true);
-  const [itemMasterDisplaySale, setItemMasterDisplaySale] = useState(true);
-  const [itemMasterDisplayPurchase, setItemMasterDisplayPurchase] = useState(true);
+
 
   // OPEN.STOCK Opening Stock Voucher Modal State
   const [isOpenStockModalOpen, setIsOpenStockModalOpen] = useState(false);
@@ -234,7 +221,7 @@ export function InventoryPage() {
     stoneQuantity: 0,
     makingCharge: 0,
     makingChargeType: "Per Gram",
-    ratePerGram: 7200,
+    ratePerGram: 0,
     pieces: 1,
     openingQuantity: 1,
     openingGrossWeight: 0,
@@ -242,8 +229,8 @@ export function InventoryPage() {
     openingValue: 0,
     reorderLevel: 5,
     minimumStock: 1,
-    locationId: "MAIN_VAULT",
-    warehouse: "HQ Vault (Rajkot)",
+    locationId: "",
+    warehouse: "",
     material: "",
     plating: "",
     baseMetal: "",
@@ -261,8 +248,8 @@ export function InventoryPage() {
 
   const [transferForm, setTransferForm] = useState<any>({
     productId: "",
-    fromLocationId: "MAIN_VAULT",
-    fromLocationName: "HQ Vault (Rajkot)",
+    fromLocationId: "",
+    fromLocationName: "",
     toLocationId: "SHOWROOM_01",
     toLocationName: "Main Showroom - Jaipur",
     quantity: 1,
@@ -288,9 +275,58 @@ export function InventoryPage() {
     labourRate: 0,
     labourOn: "Wt",
     otherCharges: 0,
-    warehouse: "HQ Vault (Rajkot)",
+    warehouse: "",
     remark: "",
   });
+
+  // Inline Location Editing in Stock Table
+  const [editingLocationLotId, setEditingLocationLotId] = useState<string | null>(null);
+  const [inlineLocationVal, setInlineLocationVal] = useState<string>("");
+
+  const handleSaveInlineLocation = async (lotId: string) => {
+    const val = inlineLocationVal.trim();
+    setEditingLocationLotId(null);
+    try {
+      await updateLotApi(lotId, {
+        warehouse: val,
+        locationId: val ? val.toUpperCase().replace(/\s+/g, "_") : "",
+      });
+      toast.success(val ? `Location updated to "${val}"` : "Location cleared");
+      fetchData();
+    } catch (err) {
+      toast.error("Failed to update location");
+    }
+  };
+
+  // Inline Rate Editing in Stock Table
+  const [editingRateLotId, setEditingRateLotId] = useState<string | null>(null);
+  const [inlineRateVal, setInlineRateVal] = useState<string>("");
+
+  const handleSaveInlineRate = async (lotId: string, item: any) => {
+    const val = Number(inlineRateVal) || 0;
+    setEditingRateLotId(null);
+    try {
+      const gr = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0);
+      const less = Number(item.lessWeight) || 0;
+      const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : (item.weight !== undefined ? Number(item.weight) : Math.max(0, gr - less));
+      const lbr = Number(item.labourRate) || 0;
+      const lbrOn = item.labourOn || "Wt";
+      const pc = Number(item.pieces) || 1;
+      const lbrAmt = lbrOn === "Pc" ? pc * lbr : net * lbr;
+      const other = Number(item.otherCharges) || 0;
+      const newStockVal = val > 0 ? Math.round(net * val + lbrAmt + other) : (lbr > 0 || other > 0 ? Math.round(lbrAmt + other) : 0);
+
+      await updateLotApi(lotId, {
+        ratePerGram: val,
+        currentStockValue: newStockVal,
+        openingValue: newStockVal,
+      });
+      toast.success(val > 0 ? `Rate updated to ₹${val.toLocaleString("en-IN")}/g` : "Rate cleared");
+      fetchData();
+    } catch (err) {
+      toast.error("Failed to update rate");
+    }
+  };
 
   const [importCsvText, setImportCsvText] = useState("");
 
@@ -552,9 +588,13 @@ export function InventoryPage() {
       return;
     }
 
-    const selectedWarehouseName = openStockWarehouse || (locations && locations.length > 0 ? locations[0].name : "Main Vault");
-    const matchedLocObj = locations.find((l) => l.name === selectedWarehouseName);
-    const selectedLocationId = matchedLocObj ? matchedLocObj.locationId : "MAIN_VAULT";
+    const selectedWarehouseName = openStockWarehouse ? openStockWarehouse.trim() : "";
+    const matchedLocObj = locations.find((l) => l.name?.toLowerCase() === selectedWarehouseName.toLowerCase());
+    const selectedLocationId = matchedLocObj ? matchedLocObj.locationId : (selectedWarehouseName ? selectedWarehouseName.toUpperCase().replace(/\s+/g, "_") : "");
+
+    if (selectedWarehouseName && !matchedLocObj) {
+      createLocationApi({ name: selectedWarehouseName, locationId: selectedLocationId, type: "Warehouse" }).catch(() => {});
+    }
 
     try {
       const lotPromises = openStockRows.map(async (row, idx) => {
@@ -575,16 +615,16 @@ export function InventoryPage() {
           lessWeight: row.lessWeight,
           goldFineWeight: row.goldFineWeight,
           silverFineWeight: row.silverFineWeight,
-          ratePerGram: row.rate,
-          labourRate: row.labourRate,
+          ratePerGram: Number(row.rate) || 0,
+          labourRate: Number(row.labourRate) || 0,
           labourOn: row.labourOn,
-          otherCharges: row.otherCharges,
+          otherCharges: Number(row.otherCharges) || 0,
           pieces: row.pc,
           openingQuantity: row.pc,
           openingGrossWeight: row.grossWeight,
           openingNetWeight: row.netWeight,
-          openingValue: row.total || (row.goldFineWeight * 9840),
-          currentStockValue: row.total || (row.goldFineWeight * 9840),
+          openingValue: Number(row.total) || 0,
+          currentStockValue: Number(row.total) || 0,
           status: "In Stock",
           warehouse: selectedWarehouseName,
           locationId: selectedLocationId,
@@ -692,7 +732,7 @@ export function InventoryPage() {
       labourRate: Number(item.labourRate) || 0,
       labourOn: item.labourOn || "Wt",
       otherCharges: Number(item.otherCharges) || 0,
-      warehouse: item.warehouse || "HQ Vault (Rajkot)",
+      warehouse: item.warehouse || "",
       remark: item.remark || "",
     });
     setIsEditProductOpen(true);
@@ -722,7 +762,7 @@ export function InventoryPage() {
       const other = Number(editProduct.otherCharges) || 0;
 
       const lineLabour = editProduct.labourOn === "Pc" ? pc * lbr : net * lbr;
-      const totalVal = Math.round(net * rate + lineLabour + other);
+      const totalVal = (rate > 0 || lbr > 0 || other > 0) ? Math.round(net * rate + lineLabour + other) : 0;
 
       const updatePayload = {
         itemName: editProduct.itemName,
@@ -762,47 +802,7 @@ export function InventoryPage() {
     }
   };
 
-  // Save MMI Items Master Setup
-  const handleSaveItemMaster = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!itemMasterName.trim()) {
-      toast.error("Please enter Item Name");
-      return;
-    }
 
-    const itemCode = `ITEM-${Date.now().toString().slice(-6)}`;
-    const itemPayload = {
-      lot: itemCode,
-      sku: itemCode,
-      barcode: itemCode,
-      itemName: itemMasterName.trim(),
-      category: itemMasterGroup,
-      productType: itemMasterType as any,
-      stockMethod: itemMasterStockMethod,
-      usedInStuding: itemMasterUsedStudding,
-      allowedLossPercent: Number(itemMasterAllowedLoss) || 0,
-      maintainPcStock: itemMasterMaintainPc,
-      lessDetails: itemMasterLessDetails,
-      addWstgPolish: itemMasterAddWstgPolish,
-      polishPercent: Number(itemMasterPolishPercent) || 0,
-      displayInSale: itemMasterDisplaySale,
-      displayInPurchase: itemMasterDisplayPurchase,
-      pieces: 0,
-      grossWeight: 0,
-      weight: 0,
-      status: "Master Item",
-    };
-
-    try {
-      await createLotApi(itemPayload);
-      toast.success(`Items Master definition "${itemMasterName}" saved!`);
-      setIsItemMasterOpen(false);
-      setItemMasterName("");
-      fetchData();
-    } catch (err) {
-      toast.error("Failed to save Item Master");
-    }
-  };
 
   // Open Issue Metal Modal with optional pre-filled lot
   const handleOpenIssueMetalModal = (lotItem?: any) => {
@@ -863,29 +863,38 @@ export function InventoryPage() {
 
   // Summary Metrics
   const totalProducts = lotList.length;
-  const totalPieces = lotList.reduce((s, item) => s + (Number(item.pieces) || 0), 0);
-  const totalGrossWeight = lotList.reduce(
-    (s, item) => s + (item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0)),
-    0
-  );
-  const totalNetWeight = lotList.reduce(
-    (s, item) => s + (item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0)),
-    0
-  );
+  const totalPieces = lotList.reduce((s, item) => {
+    if (item.status === "Out of Stock") return s;
+    return s + Math.max(0, Number(item.pieces) || 0);
+  }, 0);
+  const totalGrossWeight = lotList.reduce((s, item) => {
+    if (item.status === "Out of Stock" || Number(item.pieces) <= 0) return s;
+    const gr = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0);
+    return s + Math.max(0, gr);
+  }, 0);
+  const totalNetWeight = lotList.reduce((s, item) => {
+    if (item.status === "Out of Stock" || Number(item.pieces) <= 0) return s;
+    const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
+    return s + Math.max(0, net);
+  }, 0);
   const totalGoldFineSum = lotList.reduce((s, item) => {
+    if (item.status === "Out of Stock" || Number(item.pieces) <= 0) return s;
+    const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
+    if (net <= 0) return s;
     if (item.goldFineWeight !== undefined && item.goldFineWeight !== null && Number(item.goldFineWeight) > 0) {
       return s + Number(item.goldFineWeight);
     }
-    const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
     const isFine = (item.itemName || "").toLowerCase().includes("fine") || item.stamp === "24K" || item.purity === "24K";
     const tunch = Number(item.tunch) > 0 ? Number(item.tunch) : (isFine ? 99.9 : 91.6);
     const wstg = Number(item.wstg) || 0;
     return s + (net * (tunch + wstg)) / 100;
   }, 0);
   const totalValuation = valuationData?.totalValuation || lotList.reduce((s, item) => {
+    if (item.status === "Out of Stock" || Number(item.pieces) <= 0) return s;
     const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
+    if (net <= 0) return s;
     const rate = Number(item.ratePerGram) || 0;
-    return s + (rate > 0 && net > 0 ? Math.round(net * rate) : (Number(item.currentStockValue) || 0));
+    return s + (rate > 0 ? Math.round(net * rate) : (Number(item.currentStockValue) || 0));
   }, 0);
 
   // Filtered Stock Items
@@ -922,14 +931,7 @@ export function InventoryPage() {
             >
               <Hammer className="size-3.5" /> Issue Pure Metal to Karigar
             </Button>
-            <Button
-              size="sm"
-              onClick={() => setIsItemMasterOpen(true)}
-              variant="outline"
-              className="gap-1.5 font-bold border-amber-300 text-amber-900 bg-amber-50 dark:bg-amber-950 dark:text-amber-300 text-xs"
-            >
-              <Plus className="size-3.5" /> + Items Master Setup
-            </Button>
+
             <Button
               size="sm"
               onClick={() => setIsOpenStockModalOpen(true)}
@@ -1066,29 +1068,44 @@ export function InventoryPage() {
                     </TableRow>
                   ) : (
                     filteredLots.map((item, idx) => {
+                      const isOut =
+                        item.status === "Out of Stock" ||
+                        (item.pieces !== undefined && Number(item.pieces) <= 0) ||
+                        (item.currentNetWeight !== undefined && Number(item.currentNetWeight) <= 0 && Number(item.weight || 0) <= 0);
+
+                      const pcs = isOut ? 0 : (item.pieces !== undefined ? Number(item.pieces) : 1);
                       const stamp = item.stamp || item.purity || "22K";
-                      const gr = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0);
-                      const less = Number(item.lessWeight) || 0;
-                      const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : (item.weight !== undefined ? Number(item.weight) : Math.max(0, gr - less));
+                      const gr = isOut ? 0 : (item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0));
+                      const less = isOut ? 0 : (Number(item.lessWeight) || 0);
+                      const net = isOut ? 0 : (item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : (item.weight !== undefined ? Number(item.weight) : Math.max(0, gr - less)));
                       const isFine = (item.itemName || "").toLowerCase().includes("fine") || stamp === "24K" || item.purity === "24K";
                       const tunch = Number(item.tunch) > 0 ? Number(item.tunch) : (isFine ? 99.9 : 91.6);
                       const wstg = Number(item.wstg) || 0;
-                      const fineGold = item.goldFineWeight !== undefined && item.goldFineWeight !== null && Number(item.goldFineWeight) > 0
-                        ? Number(item.goldFineWeight)
-                        : (net * (tunch + wstg)) / 100;
+                      const fineGold = isOut || net <= 0
+                        ? 0
+                        : (item.goldFineWeight !== undefined && item.goldFineWeight !== null && Number(item.goldFineWeight) > 0
+                          ? Number(item.goldFineWeight)
+                          : (net * (tunch + wstg)) / 100);
                       const rate = Number(item.ratePerGram) || 0;
                       const lbr = Number(item.labourRate) || 0;
                       const lbrOn = item.labourOn || "Wt";
-                      const lbrAmt = lbrOn === "Pc" ? (Number(item.pieces) || 1) * lbr : net * lbr;
+                      const lbrAmt = lbrOn === "Pc" ? pcs * lbr : net * lbr;
                       const calculatedVal = Math.round(net * rate + lbrAmt + (Number(item.otherCharges) || 0));
-                      const val = calculatedVal > 0 ? calculatedVal : (item.currentStockValue || 0);
+                      const val = isOut || net <= 0 ? 0 : ((rate > 0 || lbr > 0 || (Number(item.otherCharges) || 0) > 0) ? calculatedVal : (Number(item.currentStockValue) || 0));
 
                       return (
-                        <TableRow key={item._id || item.lot} className="hover:bg-muted/40 transition-colors border-b border-border/40">
+                        <TableRow key={item._id || item.lot} className={`hover:bg-muted/40 transition-colors border-b border-border/40 ${isOut ? "opacity-60 bg-slate-50/50 dark:bg-slate-900/20" : ""}`}>
                           <TableCell className="text-center font-bold text-[11px] text-muted-foreground px-1.5 py-1.5">{idx + 1}</TableCell>
                           <TableCell className="px-2 py-1.5">
                             <div className="flex flex-col">
-                              <span className="font-extrabold text-foreground text-[11px] leading-tight">{item.itemName}</span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-extrabold text-foreground text-[11px] leading-tight">{item.itemName}</span>
+                                {isOut && (
+                                  <Badge variant="outline" className="bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border-rose-300 text-[9px] px-1 py-0 h-4 font-bold">
+                                    Sold / Out of Stock
+                                  </Badge>
+                                )}
+                              </div>
                               <span className="text-[10px] text-muted-foreground leading-tight">{item.lot}</span>
                             </div>
                           </TableCell>
@@ -1102,7 +1119,7 @@ export function InventoryPage() {
                               {stamp}
                             </Badge>
                           </TableCell>
-                          <TableCell className="num text-right font-bold text-[11px] px-1.5 py-1.5">{item.pieces || 1}</TableCell>
+                          <TableCell className="num text-right font-bold text-[11px] px-1.5 py-1.5">{pcs}</TableCell>
                           <TableCell className="num text-right font-semibold text-[11px] px-1.5 py-1.5">{grams(gr)}</TableCell>
                           <TableCell className="num text-right font-semibold text-[11px] text-slate-700 dark:text-slate-300 px-1.5 py-1.5">{grams(less)}</TableCell>
                           <TableCell className="num text-right font-bold text-[11px] text-amber-950 dark:text-amber-100 px-1.5 py-1.5">{grams(net)}</TableCell>
@@ -1113,16 +1130,70 @@ export function InventoryPage() {
                             {grams(fineGold)}
                           </TableCell>
                           <TableCell className="num text-right font-semibold text-[11px] px-1.5 py-1.5">
-                            {rate ? inr(rate) : "—"}
+                            {editingRateLotId === (item._id || item.lot) ? (
+                              <Input
+                                autoFocus
+                                type="number"
+                                value={inlineRateVal}
+                                onChange={(e) => setInlineRateVal(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") handleSaveInlineRate(item._id || item.lot, item);
+                                  if (e.key === "Escape") setEditingRateLotId(null);
+                                }}
+                                onBlur={() => handleSaveInlineRate(item._id || item.lot, item)}
+                                className="h-6 text-[11px] w-24 px-1 py-0 bg-background font-semibold text-right border-amber-400 ml-auto"
+                                placeholder="0"
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                className="cursor-pointer hover:text-amber-800 dark:hover:text-amber-300 flex items-center gap-1 ml-auto group/rate font-semibold transition-colors"
+                                onClick={() => {
+                                  setEditingRateLotId(item._id || item.lot);
+                                  setInlineRateVal(item.ratePerGram ? String(item.ratePerGram) : "");
+                                }}
+                                title="Click to enter/edit rate manually"
+                              >
+                                <span>{rate ? inr(rate) : "—"}</span>
+                                <Pencil className="size-2.5 opacity-0 group-hover/rate:opacity-100 text-amber-600" />
+                              </button>
+                            )}
                           </TableCell>
                           <TableCell className="num text-right text-[11px] px-1.5 py-1.5">
                             {lbr ? `₹${lbr}/${lbrOn === "Pc" ? "pc" : "g"}` : "—"}
                           </TableCell>
                           <TableCell className="num text-right font-extrabold text-foreground text-[11px] px-1.5 py-1.5">
-                            {inr(val)}
+                            {val > 0 ? inr(val) : "—"}
                           </TableCell>
                           <TableCell className="text-[11px] text-muted-foreground font-medium px-1.5 py-1.5 whitespace-nowrap">
-                            {item.warehouse || "HQ Vault"}
+                            {editingLocationLotId === (item._id || item.lot) ? (
+                              <Input
+                                autoFocus
+                                value={inlineLocationVal}
+                                onChange={(e) => setInlineLocationVal(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") handleSaveInlineLocation(item._id || item.lot);
+                                  if (e.key === "Escape") setEditingLocationLotId(null);
+                                }}
+                                onBlur={() => handleSaveInlineLocation(item._id || item.lot)}
+                                className="h-6 text-[11px] w-32 px-1 py-0 bg-background font-semibold border-amber-400"
+                                placeholder="Enter location..."
+                                list="table-inline-locations"
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                className="cursor-pointer hover:text-amber-800 dark:hover:text-amber-300 flex items-center gap-1 group/loc font-semibold text-left transition-colors"
+                                onClick={() => {
+                                  setEditingLocationLotId(item._id || item.lot);
+                                  setInlineLocationVal(item.warehouse || "");
+                                }}
+                                title="Click to edit location manually"
+                              >
+                                <span>{item.warehouse || "—"}</span>
+                                <Pencil className="size-2.5 opacity-0 group-hover/loc:opacity-100 text-amber-600" />
+                              </button>
+                            )}
                           </TableCell>
                           <TableCell className="text-right px-1.5 py-1.5">
                             <div className="flex justify-end gap-0.5">
@@ -1144,6 +1215,11 @@ export function InventoryPage() {
                 </TableBody>
               </Table>
             </div>
+            <datalist id="table-inline-locations">
+              {locations.map((loc) => (
+                <option key={loc._id || loc.locationId} value={loc.name} />
+              ))}
+            </datalist>
           </Panel>
         </TabsContent>
 
@@ -1317,23 +1393,20 @@ export function InventoryPage() {
                   />
                 </div>
                 <div className="flex items-center gap-2">
-                  <Label className="font-black text-amber-950 dark:text-amber-100">Vault / Location</Label>
-                  <Select
-                    value={openStockWarehouse || (locations && locations.length > 0 ? locations[0].name : "Main Vault")}
-                    onValueChange={(val) => setOpenStockWarehouse(val)}
-                  >
-                    <SelectTrigger className="h-7 text-xs bg-white dark:bg-slate-950 font-black border-amber-300 min-w-[140px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {locations.map((loc) => (
-                        <SelectItem key={loc._id || loc.locationId} value={loc.name}>
-                          {loc.name}
-                        </SelectItem>
-                      ))}
-                      {locations.length === 0 && <SelectItem value="Main Vault">Main Vault</SelectItem>}
-                    </SelectContent>
-                  </Select>
+                  <Label className="font-black text-amber-950 dark:text-amber-100 whitespace-nowrap">Vault / Location</Label>
+                  <Input
+                    type="text"
+                    value={openStockWarehouse}
+                    onChange={(e) => setOpenStockWarehouse(e.target.value)}
+                    placeholder="Enter location manually..."
+                    className="h-7 text-xs bg-white dark:bg-slate-950 font-bold w-48 border-amber-300 placeholder:font-normal placeholder:text-muted-foreground/60"
+                    list="open-stock-locations-list"
+                  />
+                  <datalist id="open-stock-locations-list">
+                    {locations.map((loc) => (
+                      <option key={loc._id || loc.locationId} value={loc.name} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
             </div>
@@ -1667,131 +1740,7 @@ export function InventoryPage() {
         </DialogContent>
       </Dialog>
 
-      {/* ========================================================================= */}
-      {/* MODAL 2: MMI ITEMS MASTER SETUP FORM (Screenshot 3)                         */}
-      {/* ========================================================================= */}
-      <Dialog open={isItemMasterOpen} onOpenChange={setIsItemMasterOpen}>
-        <DialogContent className="sm:max-w-3xl border-amber-400 shadow-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6">
-          <form onSubmit={handleSaveItemMaster}>
-            <DialogHeader className="border-b border-border pb-3">
-              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-foreground">
-                <Gem className="size-5 text-amber-600" />
-                Items Master — Inventory Definition Setup
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Configure item master specs, groups, stock rules, and display controls.
-              </DialogDescription>
-            </DialogHeader>
 
-            <div className="py-4 space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-muted/40 p-3 rounded-xl border border-border/80">
-                <div className="grid gap-1">
-                  <Label className="font-extrabold text-foreground">
-                    Item Name <span className="text-amber-500 font-bold">*</span>
-                  </Label>
-                  <Input
-                    value={itemMasterName}
-                    onChange={(e) => setItemMasterName(e.target.value)}
-                    placeholder="e.g. BENGAL, LADIES RING, KUNDAN HAR"
-                    className="bg-background font-bold uppercase"
-                    required
-                  />
-                </div>
-
-                <div className="grid gap-1">
-                  <Label className="font-extrabold text-foreground">Item Group</Label>
-                  <Select value={itemMasterGroup} onValueChange={setItemMasterGroup}>
-                    <SelectTrigger className="bg-background font-bold text-xs h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="GOLD JEWELLERY">GOLD JEWELLERY</SelectItem>
-                      <SelectItem value="SILVER JEWELLERY">SILVER JEWELLERY</SelectItem>
-                      <SelectItem value="DIAMOND JEWELLERY">DIAMOND JEWELLERY</SelectItem>
-                      <SelectItem value="BULLION">BULLION</SelectItem>
-                      <SelectItem value="LOOSE STONES">LOOSE STONES</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="grid gap-1">
-                  <Label className="font-extrabold text-foreground">Item Type</Label>
-                  <Select value={itemMasterType} onValueChange={setItemMasterType}>
-                    <SelectTrigger className="bg-background text-xs h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="General">General</SelectItem>
-                      <SelectItem value="Studded">Studded</SelectItem>
-                      <SelectItem value="Bullion">Bullion</SelectItem>
-                      <SelectItem value="Serial Bar">Serial Bar</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="grid gap-1">
-                  <Label className="font-extrabold text-foreground">Stock Method</Label>
-                  <Select value={itemMasterStockMethod} onValueChange={setItemMasterStockMethod}>
-                    <SelectTrigger className="bg-background text-xs h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Default">Default</SelectItem>
-                      <SelectItem value="Barcode / Tag Wise">Barcode / Tag Wise</SelectItem>
-                      <SelectItem value="Batch Wise">Batch Wise</SelectItem>
-                      <SelectItem value="Gross Weight Basis">Gross Weight Basis</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Stock Configuration & Restriction Options (Screenshot 3 Right Box) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2 p-3 rounded-xl border border-border bg-background">
-                  <span className="font-bold text-foreground block border-b border-border pb-1">Stock Control Flags</span>
-                  <div className="flex items-center gap-2">
-                    <Checkbox id="m-pc" checked={itemMasterMaintainPc} onCheckedChange={(c) => setItemMasterMaintainPc(Boolean(c))} />
-                    <Label htmlFor="m-pc" className="font-semibold cursor-pointer">Maintain Pc Stock</Label>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Checkbox id="m-less" checked={itemMasterLessDetails} onCheckedChange={(c) => setItemMasterLessDetails(Boolean(c))} />
-                    <Label htmlFor="m-less" className="font-semibold cursor-pointer">Less Details</Label>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Checkbox id="m-wstg" checked={itemMasterAddWstgPolish} onCheckedChange={(c) => setItemMasterAddWstgPolish(Boolean(c))} />
-                    <Label htmlFor="m-wstg" className="font-semibold cursor-pointer">Add.Wstg./Polish</Label>
-                  </div>
-                </div>
-
-                <div className="space-y-2 p-3 rounded-xl border border-border bg-background">
-                  <span className="font-bold text-foreground block border-b border-border pb-1">Display & Transaction Control</span>
-                  <div className="flex items-center gap-2">
-                    <Checkbox id="d-sale" checked={itemMasterDisplaySale} onCheckedChange={(c) => setItemMasterDisplaySale(Boolean(c))} />
-                    <Label htmlFor="d-sale" className="font-semibold cursor-pointer">Display Item In Sale</Label>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Checkbox id="d-pur" checked={itemMasterDisplayPurchase} onCheckedChange={(c) => setItemMasterDisplayPurchase(Boolean(c))} />
-                    <Label htmlFor="d-pur" className="font-semibold cursor-pointer">Display Item In Purchase</Label>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Checkbox id="d-stamp" checked={itemMasterUseStamp} onCheckedChange={(c) => setItemMasterUseStamp(Boolean(c))} />
-                    <Label htmlFor="d-stamp" className="font-semibold cursor-pointer">Use Stamp (18K/22K/24K)</Label>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setIsItemMasterOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" className="font-bold bg-amber-600 hover:bg-amber-700 text-white">
-                <CheckCircle2 className="size-4 mr-1" /> Save Item Master
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
 
       {/* VIEW PRODUCT DETAIL MODAL */}
       <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
@@ -1818,6 +1767,10 @@ export function InventoryPage() {
               <div>
                 <p className="text-muted-foreground">Gold Fine Wt:</p>
                 <p className="font-bold text-amber-800">{grams(selectedLot.goldFineWeight || ((selectedLot.weight || 0) * ((selectedLot.tunch || 91.6) / 100)))}</p>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Vault / Location:</p>
+                <p className="font-bold text-amber-900 dark:text-amber-300">{selectedLot.warehouse || "—"}</p>
               </div>
             </div>
 
@@ -2015,29 +1968,27 @@ export function InventoryPage() {
 
               <div className="space-y-1">
                 <Label className="font-bold">Vault / Location</Label>
-                <Select
-                  value={editProduct.warehouse || (locations && locations.length > 0 ? locations[0].name : "Main Vault")}
-                  onValueChange={(val) => {
-                    const loc = locations.find((l) => l.name === val);
+                <Input
+                  type="text"
+                  value={editProduct.warehouse || ""}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const loc = locations.find((l) => l.name?.toLowerCase() === val.trim().toLowerCase());
                     setEditProduct({
                       ...editProduct,
                       warehouse: val,
-                      locationId: loc ? loc.locationId : editProduct.locationId,
+                      locationId: loc ? loc.locationId : (val.trim() ? val.trim().toUpperCase().replace(/\s+/g, "_") : ""),
                     });
                   }}
-                >
-                  <SelectTrigger className="h-8 text-xs font-semibold">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {locations.map((loc) => (
-                      <SelectItem key={loc._id || loc.locationId} value={loc.name}>
-                        {loc.name}
-                      </SelectItem>
-                    ))}
-                    {locations.length === 0 && <SelectItem value="Main Vault">Main Vault</SelectItem>}
-                  </SelectContent>
-                </Select>
+                  placeholder="Enter location manually..."
+                  className="h-8 text-xs font-semibold"
+                  list="edit-locations-datalist"
+                />
+                <datalist id="edit-locations-datalist">
+                  {locations.map((loc) => (
+                    <option key={loc._id || loc.locationId} value={loc.name} />
+                  ))}
+                </datalist>
               </div>
             </div>
 

@@ -290,6 +290,12 @@ export async function createBhaavKaatVoucherApi(payload: any) {
     body: JSON.stringify(payload),
   });
 }
+export async function createPaymentSettlementApi(payload: any) {
+  return fetchApi<any>("/ledger/payment-settlement", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
 export async function createGiveGoldItemVoucherApi(payload: any) {
   return fetchApi<any>("/ledger/give-gold-item", {
     method: "POST",
@@ -308,6 +314,9 @@ export async function cancelLedgerEntryApi(id: string, reason: string, cancelled
     body: JSON.stringify({ cancelledReason: reason, cancelledBy }),
   });
 }
+export async function deleteLedgerEntryApi(id: string) {
+  return fetchApi<any>(`/ledger/${id}`, { method: "DELETE" });
+}
 export async function getCustomerStatementApi(partyName: string, partyId?: string, startDate?: string, endDate?: string) {
   const params = new URLSearchParams({ partyName });
   if (partyId) params.append("partyId", partyId);
@@ -323,9 +332,6 @@ export async function createLedgerEntryApi(entry: any) {
     method: "POST",
     body: JSON.stringify(entry),
   });
-}
-export async function deleteLedgerEntryApi(id: string) {
-  return fetchApi<any>(`/ledger/${id}`, { method: "DELETE" });
 }
 
 // Karigars API

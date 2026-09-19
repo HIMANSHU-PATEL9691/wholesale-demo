@@ -361,12 +361,177 @@
 }
 
 @media print {
-  body {
-    background: #ffffff !important;
-    color: #000000 !important;
+  /* ── Reset: white background, black text ─────────────────────── */
+  * {
+    color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
-  aside, nav, header {
+  html, body {
+    background: #fff !important;
+    color: #000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 11pt !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
+  /* ── Hide the app shell, keep the portal ──────────────────── */
+  #root,
+  aside, nav, header, footer,
+  [data-sidebar], [data-sonner-toaster],
+  .sidebar, .topbar {
     display: none !important;
   }
-}
 
+  /* ── Show the Radix portal (contains the dialog) ────────── */
+  div[data-radix-portal] {
+    display: block !important;
+    position: static !important;
+  }
+
+  /* ── Remove the dark overlay behind the dialog ──────────── */
+  [data-radix-dialog-overlay] {
+    display: none !important;
+  }
+
+  /* ── Reset ALL portal/dialog wrappers to flow layout ─────── */
+  div[data-radix-portal] [role="dialog"],
+  div[data-radix-portal] > div,
+  #print-statement {
+    position: static !important;
+    transform: none !important;
+    translate: 0 0 !important;
+    scale: 1 !important;
+    rotate: 0deg !important;
+    inset: auto !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    animation: none !important;
+  }
+
+  /* ── Statement dialog: full page, clean white layout ─────────── */
+  #print-statement {
+    max-width: 100% !important;
+    width: 100% !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 10pt 15pt !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  /* ── Hide non-print elements inside the statement ───────────── */
+  .print\:hidden,
+  #print-statement .print\:hidden,
+  #print-statement button[data-radix-dialog-close],
+  #print-statement > button.absolute,
+  #print-statement button:not(.print-keep),
+  #print-statement input {
+    display: none !important;
+  }
+
+  /* ── Statement header — business branding ───────────────────── */
+  #print-statement::before {
+    content: "Ankit Jewellers — Gold Jewellery Wholesaler";
+    display: block;
+    text-align: center;
+    font-size: 16pt;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    padding: 12pt 0 6pt;
+    border-bottom: 2pt solid #b8860b;
+    margin-bottom: 12pt;
+    color: #333;
+  }
+
+  /* ── Statement footer — printed date ────────────────────────── */
+  #print-statement::after {
+    content: "Printed on: " attr(data-print-date) " | This is a computer-generated statement.";
+    display: block;
+    text-align: center;
+    font-size: 8pt;
+    color: #888;
+    padding-top: 12pt;
+    margin-top: 12pt;
+    border-top: 1px solid #ccc;
+  }
+
+  /* ── Table styling for print ────────────────────────────────── */
+  #print-statement table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 10pt !important;
+  }
+  #print-statement th {
+    background: #f5f0e0 !important;
+    color: #333 !important;
+    font-weight: 800 !important;
+    border: 1px solid #ccc !important;
+    padding: 6pt 8pt !important;
+    font-size: 9pt !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.3px !important;
+  }
+  #print-statement td {
+    border: 1px solid #ddd !important;
+    padding: 5pt 8pt !important;
+    font-size: 10pt !important;
+    color: #222 !important;
+  }
+  #print-statement tr:nth-child(even) td {
+    background: #fafaf5 !important;
+  }
+
+  /* ── Keep Debit/Credit colors visible in print ──────────────── */
+  #print-statement .text-rose-700,
+  #print-statement .text-red-700 {
+    color: #c00 !important;
+  }
+  #print-statement .text-emerald-700,
+  #print-statement .text-green-700 {
+    color: #060 !important;
+  }
+  #print-statement .text-amber-700,
+  #print-statement .text-amber-800 {
+    color: #92400e !important;
+  }
+
+  /* ── Party name and balance summary ─────────────────────────── */
+  #print-statement [class*="DialogHeader"] {
+    border-bottom: none !important;
+    padding-bottom: 4pt !important;
+  }
+  #print-statement [class*="DialogTitle"] span {
+    font-size: 13pt !important;
+    color: #000 !important;
+  }
+
+  /* ── Ensure text is dark and legible in print ──────────────── */
+  #print-statement .text-foreground,
+  #print-statement .text-muted-foreground,
+  #print-statement td {
+    color: #0f172a !important;
+  }
+
+  /* ── Filter bar: show clean layout, hide dark background ─────── */
+  #print-statement .bg-slate-50,
+  #print-statement .dark\:bg-slate-900 {
+    background: transparent !important;
+    border: none !important;
+    padding: 4pt 0 !important;
+  }
+
+  /* ── Page setup ─────────────────────────────────────────────── */
+  @page {
+    size: A4 landscape;
+    margin: 12mm 15mm;
+  }
+}

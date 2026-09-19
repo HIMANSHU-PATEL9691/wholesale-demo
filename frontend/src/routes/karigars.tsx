@@ -264,7 +264,7 @@ export function KarigarsPage() {
     wastageGms: "0",
     labourRate: "150",
     labourOn: "Wt",
-    ratePerGram: "7200",
+    ratePerGram: "",
     scrapWeight: "0",
     remark: "",
   });
@@ -671,10 +671,10 @@ export function KarigarsPage() {
       wastageGms: String(job.wastage || "0.000"),
       labourRate: actualLabour ? String(actualLabour) : "",
       labourOn: "Wt",
-      ratePerGram: job.ratePerGram ? String(job.ratePerGram) : "9842",
+      ratePerGram: job.ratePerGram ? String(job.ratePerGram) : "",
       scrapWeight: String(job.returnedScrapWeight || "0.000"),
       scrapPurity: String(job.returnedScrapPurity || ""),
-      warehouse: "HQ Vault (Rajkot)",
+      warehouse: "",
       remark: `Restocked finished item from Job #${job.jobNo} (${activeKarigarName})`,
     });
     setIsRestockModalOpen(true);
@@ -941,7 +941,7 @@ export function KarigarsPage() {
           wastageGms: Number(restockForm.wastageGms) || 0,
           labourRate: Number(restockForm.labourRate) || 0,
           labourOn: restockForm.labourOn,
-          ratePerGram: Number(restockForm.ratePerGram) || 9842,
+          ratePerGram: Number(restockForm.ratePerGram) || 0,
           scrapWeight: Number(restockForm.scrapWeight) || 0,
           scrapPurity: Number(restockForm.scrapPurity) || resolvedRestockTouch,
           warehouse: restockForm.warehouse,
@@ -2301,6 +2301,17 @@ export function KarigarsPage() {
                     type="number"
                     value={restockForm.ratePerGram}
                     onChange={(e) => setRestockForm({ ...restockForm, ratePerGram: e.target.value })}
+                    className="h-9 text-xs font-bold"
+                  />
+                </div>
+
+                <div>
+                  <Label className="font-extrabold text-xs">Vault / Location</Label>
+                  <Input
+                    type="text"
+                    value={restockForm.warehouse || ""}
+                    onChange={(e) => setRestockForm({ ...restockForm, warehouse: e.target.value })}
+                    placeholder="Enter location manually..."
                     className="h-9 text-xs font-bold"
                   />
                 </div>
