@@ -1527,8 +1527,7 @@ export const completeAndRestockJobwork = async (req: Request, res: Response): Pr
       : (job.touchPurity || (job.targetPurity ? parsePurityValue(job.targetPurity, job.itemName) : parsePurityValue(job.itemName)));
     const wstg = Number(wastageGms) || 0;
     const lbrRate = Number(labourRate) || 0;
-    const mRateDoc = await MetalRate.findOne({ metal: "Gold 24K" }).lean();
-    const goldRate = Number(ratePerGram) > 0 ? Number(ratePerGram) : (mRateDoc?.rate || 9842);
+    const goldRate = Number(ratePerGram) > 0 ? Number(ratePerGram) : 0;
 
     const fineReturned = parseFloat(((net * (tunch + wstg)) / 100).toFixed(3));
     const scrpWt = Number(scrapWeight) || 0;
@@ -1573,8 +1572,8 @@ export const completeAndRestockJobwork = async (req: Request, res: Response): Pr
       currentStockValue: 0,
       openingValue: totalItemValue,
       status: "In Vault",
-      warehouse: warehouse || "HQ Vault (Rajkot)",
-      locationId: locationId || "MAIN_VAULT",
+      warehouse: warehouse || "",
+      locationId: locationId || (warehouse ? String(warehouse).toUpperCase().replace(/\s+/g, "_") : ""),
       remark: remark || `Finished Item Restocked from Karigar ${activeKarigarName} (Job #${job.jobNo})`,
     });
 
@@ -1592,8 +1591,8 @@ export const completeAndRestockJobwork = async (req: Request, res: Response): Pr
       goldFineWeight: fineReturned,
       rate: goldRate,
       totalValue: totalItemValue,
-      locationId: locationId || "MAIN_VAULT",
-      locationName: warehouse || "Main HQ Vault",
+      locationId: locationId || (warehouse ? String(warehouse).toUpperCase().replace(/\s+/g, "_") : ""),
+      locationName: warehouse || "",
       remarks: `Restocked finished item Tag #${lotCode} from Karigar ${activeKarigarName}`,
     });
 
@@ -2149,8 +2148,8 @@ export const receiveJobworkToVault = async (req: Request, res: Response): Promis
       tagNo,
       itemName,
       category = "Gold Jewellery",
-      warehouse = "Main HQ Vault",
-      locationId = "MAIN_VAULT",
+      warehouse = "",
+      locationId = "",
       remarks = "",
     } = req.body;
 
@@ -2247,8 +2246,7 @@ export const receiveJobworkToVault = async (req: Request, res: Response): Promis
 
     // 2. Restock finished item into Vault (InventoryLot)
     const lotCode = tagNo || `TAG-${job.jobNo}-${Date.now().toString().slice(-4)}`;
-    const mRateDoc2 = await MetalRate.findOne({ metal: "Gold 24K" }).lean();
-    const goldRate = Number(req.body.ratePerGram) > 0 ? Number(req.body.ratePerGram) : (mRateDoc2?.rate || 9842);
+    const goldRate = Number(req.body.ratePerGram) > 0 ? Number(req.body.ratePerGram) : 0;
     const totalItemValue = Math.round(fWt * goldRate);
 
     const newInventoryLot = await InventoryLot.create({

@@ -1,29 +1,61 @@
 import mongoose from "mongoose";
 import dns from "dns";
+import dotenv from "dotenv";
+import path from "path";
+
+// Ensure env variables are loaded even if db.ts is imported before server.ts
+dotenv.config({ path: path.join(__dirname, "../../.env") });
+dotenv.config();
 
 // Force IPv4 first DNS lookup to prevent IPv6 DNS resolution delays on Windows for MongoDB Atlas SRV hostnames
 dns.setDefaultResultOrder("ipv4first");
 
+let isConnecting = false;
+
 export const connectDB = async (): Promise<void> => {
+  if (mongoose.connection.readyState === 1) return;
+  if (isConnecting) return;
+
+  isConnecting = true;
   try {
-    const connUri = process.env.MONGO_URI || process.env.MONGODB_URI || "mongodb://localhost:27017/aurum_erp";
-    
+    const connUri = process.env.MONGODB_URI || process.env.MONGO_URI || "mongodb://localhost:27017/aurum_erp";
+
     // Disable autoIndex on startup to prevent slow index build checks on Atlas
     mongoose.set("autoIndex", false);
-    
+
     const conn = await mongoose.connect(connUri, {
       family: 4,
       maxPoolSize: 10,
-      minPoolSize: 0,
-      serverSelectionTimeoutMS: 5000,
-      connectTimeoutMS: 10000,
+      minPoolSize: 1,
+      serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 15000,
       socketTimeoutMS: 45000,
       compressors: ["zlib"],
     });
-    console.log(`[MongoDB] Connected: ${conn.connection.host} / DB: ${conn.connection.name}`);
+
+    console.log(`[MongoDB] Connected successfully: ${conn.connection.host} / DB: ${conn.connection.name}`);
   } catch (error) {
     console.error(`[MongoDB Error] Connection failed: ${(error as Error).message}`);
-    console.log("[MongoDB Note] Server continuing with mock data fallback available for frontend.");
+  } finally {
+    isConnecting = false;
   }
 };
+
+export const ensureDBConnected = async (): Promise<boolean> => {
+  if ((mongoose.connection.readyState as number) === 1) return true;
+  await connectDB();
+  return (mongoose.connection.readyState as number) === 1;
+};
+
+// Reconnect automatically if connection drops
+mongoose.connection.on("disconnected", () => {
+  console.warn("[MongoDB] Connection lost. Attempting auto-reconnect...");
+  setTimeout(() => {
+    connectDB();
+  }, 2000);
+});
+
+mongoose.connection.on("error", (err) => {
+  console.error("[MongoDB] Connection error:", err.message);
+});
 

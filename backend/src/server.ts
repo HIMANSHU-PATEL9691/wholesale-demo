@@ -1,7 +1,8 @@
 import express, { Express, Request, Response } from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import { connectDB } from "./config/db";
+import mongoose from "mongoose";
+import { connectDB, ensureDBConnected } from "./config/db";
 
 import customerRoutes from "./routes/customerRoutes";
 import supplierRoutes from "./routes/supplierRoutes";
@@ -27,6 +28,15 @@ connectDB();
 // Middleware
 app.use(cors());
 app.use(express.json());
+
+// Auto-reconnect middleware: Ensure MongoDB is connected before running any route
+app.use(async (req, res, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    console.log(`[Express] Request ${req.method} ${req.originalUrl} received while DB readyState=${mongoose.connection.readyState}. Reconnecting to MongoDB...`);
+    await ensureDBConnected();
+  }
+  next();
+});
 
 // Routes
 app.use("/api/customers", customerRoutes);

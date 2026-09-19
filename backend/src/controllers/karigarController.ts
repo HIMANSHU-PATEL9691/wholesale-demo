@@ -611,8 +611,7 @@ export const settleKarigarKhata = async (req: Request, res: Response): Promise<v
       narration = "",
     } = req.body;
 
-    const rateDoc = await MetalRate.findOne({ metal: "Gold 24K" }).lean();
-    const goldRatePerGram = Number(req.body.goldRatePerGram) > 0 ? Number(req.body.goldRatePerGram) : (rateDoc?.rate || 9842);
+    const goldRatePerGram = Number(req.body.goldRatePerGram) > 0 ? Number(req.body.goldRatePerGram) : 0;
 
     const amt = Number(settlementAmount);
     if (!amt || amt <= 0 || !settlementType) {

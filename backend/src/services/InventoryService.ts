@@ -158,8 +158,8 @@ export class InventoryService {
 
     if (isInbound) {
       item.pieces = (item.pieces || 0) + quantityIn;
-      item.currentGrossWeight = curGross + grossWeightIn;
-      item.currentNetWeight = curNet + netWeightIn;
+      item.currentGrossWeight = Number((curGross + grossWeightIn).toFixed(3));
+      item.currentNetWeight = Number((curNet + netWeightIn).toFixed(3));
       item.weight = item.currentNetWeight;
       item.grossWeight = item.currentGrossWeight;
       item.currentStockValue = (item.currentStockValue || 0) + totalVal;
@@ -168,8 +168,8 @@ export class InventoryService {
       }
     } else if (isOutbound) {
       item.pieces = Math.max(0, (item.pieces || 0) - quantityOut);
-      item.currentGrossWeight = Math.max(0, curGross - grossWeightOut);
-      item.currentNetWeight = Math.max(0, curNet - netWeightOut);
+      item.currentGrossWeight = Math.max(0, Number((curGross - grossWeightOut).toFixed(3)));
+      item.currentNetWeight = Math.max(0, Number((curNet - netWeightOut).toFixed(3)));
       item.weight = item.currentNetWeight;
       item.grossWeight = item.currentGrossWeight;
       item.currentStockValue = Math.max(0, (item.currentStockValue || 0) - totalVal);
@@ -178,11 +178,25 @@ export class InventoryService {
       }
     }
 
-    item.availableQuantity = Math.max(0, item.pieces - (item.reservedQuantity || 0));
-    if (params.movementType === "KARIGAR_ISSUE" && (item.pieces <= 0 || item.currentNetWeight <= 0)) {
-      item.status = "Issued to Karigar";
+    const effTunch = (Number(item.tunch) || 91.6) + (Number(item.wstg) || 0);
+    if (item.pieces <= 0 || item.currentNetWeight <= 0) {
+      item.pieces = 0;
+      item.availableQuantity = 0;
+      item.currentGrossWeight = 0;
+      item.grossWeight = 0;
+      item.currentNetWeight = 0;
+      item.weight = 0;
+      item.goldFineWeight = 0;
+      item.silverFineWeight = 0;
+      item.currentStockValue = 0;
+      item.status = params.movementType === "KARIGAR_ISSUE" ? "Issued to Karigar" : "Out of Stock";
     } else {
-      item.status = (item.pieces <= 0 && item.currentNetWeight <= 0) ? "Out of Stock" : item.pieces <= item.reorderLevel ? "Low Stock" : "In Stock";
+      item.availableQuantity = Math.max(0, item.pieces - (item.reservedQuantity || 0));
+      item.goldFineWeight = Number(((item.currentNetWeight * effTunch) / 100).toFixed(3));
+      if (item.ratePerGram && item.ratePerGram > 0) {
+        item.currentStockValue = Math.round(item.currentNetWeight * item.ratePerGram);
+      }
+      item.status = item.pieces <= (item.reorderLevel || 2) || item.currentNetWeight <= 50 ? "Low Stock" : "In Stock";
     }
     await item.save();
 
@@ -300,8 +314,8 @@ export class InventoryService {
       productName: item.itemName || item.lot,
       sku: item.sku || item.lot,
       barcode: item.barcode || item.lot,
-      locationId: params.locationId || item.locationId || "MAIN_VAULT",
-      locationName: params.locationName || item.warehouse || "Main HQ Vault",
+      locationId: params.locationId || item.locationId || "",
+      locationName: params.locationName || item.warehouse || "",
       adjustmentType: isIncrease ? "INCREASE" : "DECREASE",
       systemQuantity: sysQty,
       physicalQuantity: params.physicalQuantity,
@@ -531,13 +545,32 @@ export class InventoryService {
       }
 
       item.pieces = Math.max(0, currentQty);
-      item.currentGrossWeight = Math.max(0, currentGrossWt);
-      item.currentNetWeight = Math.max(0, currentNetWt);
+      item.currentGrossWeight = Math.max(0, Number(currentGrossWt.toFixed(3)));
+      item.currentNetWeight = Math.max(0, Number(currentNetWt.toFixed(3)));
       item.weight = item.currentNetWeight;
       item.grossWeight = item.currentGrossWeight;
       item.currentStockValue = Math.max(0, currentVal);
-      item.availableQuantity = Math.max(0, item.pieces - (item.reservedQuantity || 0));
-      item.status = item.pieces <= 0 ? "Out of Stock" : item.pieces <= item.reorderLevel ? "Low Stock" : "In Stock";
+      const effTunch = (Number(item.tunch) || 91.6) + (Number(item.wstg) || 0);
+
+      if (item.pieces <= 0 || item.currentNetWeight <= 0) {
+        item.pieces = 0;
+        item.availableQuantity = 0;
+        item.currentGrossWeight = 0;
+        item.grossWeight = 0;
+        item.currentNetWeight = 0;
+        item.weight = 0;
+        item.goldFineWeight = 0;
+        item.silverFineWeight = 0;
+        item.currentStockValue = 0;
+        item.status = "Out of Stock";
+      } else {
+        item.availableQuantity = Math.max(0, item.pieces - (item.reservedQuantity || 0));
+        item.goldFineWeight = Number(((item.currentNetWeight * effTunch) / 100).toFixed(3));
+        if (item.ratePerGram && item.ratePerGram > 0) {
+          item.currentStockValue = Math.round(item.currentNetWeight * item.ratePerGram);
+        }
+        item.status = item.pieces <= (item.reorderLevel || 2) || item.currentNetWeight <= 50 ? "Low Stock" : "In Stock";
+      }
 
       await item.save();
       count++;

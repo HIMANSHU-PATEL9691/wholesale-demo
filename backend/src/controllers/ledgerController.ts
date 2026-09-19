@@ -47,11 +47,37 @@ export const getLedgerEntries = async (req: Request, res: Response): Promise<voi
       if (endDate) filter.date.$lte = String(endDate);
     }
 
-    const entries = await LedgerEntry.find(filter).sort({ date: -1, createdAt: -1 }).lean();
-    res.json(entries || []);
+    const rawEntries = await LedgerEntry.find(filter).lean();
+    rawEntries.sort((a: any, b: any) => {
+      const tA = getEntryEpoch(a);
+      const tB = getEntryEpoch(b);
+      return tB - tA; // descending for general list
+    });
+    res.json(rawEntries || []);
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
   }
+};
+
+// Helper: Normalize date and createdAt to millisecond epoch for accurate chronology
+const getEntryEpoch = (entry: any): number => {
+  if (entry.createdAt) {
+    const t = new Date(entry.createdAt).getTime();
+    if (!isNaN(t) && t > 0) return t;
+  }
+  const dStr = String(entry.date || "").trim();
+  if (dStr.includes("/")) {
+    const parts = dStr.split("/");
+    if (parts.length === 3) {
+      const [d, m, y] = parts;
+      const t = new Date(`${y}-${m}-${d}`).getTime();
+      if (!isNaN(t)) return t;
+    }
+  } else if (dStr) {
+    const t = new Date(dStr).getTime();
+    if (!isNaN(t)) return t;
+  }
+  return 0;
 };
 
 export const getCustomerKhata = async (req: Request, res: Response): Promise<void> => {
@@ -73,10 +99,13 @@ export const getCustomerKhata = async (req: Request, res: Response): Promise<voi
       orConditions.push({ party: nameRegex });
       orConditions.push({ account: nameRegex });
     }
-    const query = { $or: orConditions };
+    const query: any = { $or: orConditions, isCancelled: { $ne: true } };
 
-    // Fetch chronological ledger entries
-    const entries = await LedgerEntry.find(query).sort({ date: 1, createdAt: 1 }).lean();
+    // Fetch ledger entries (excluding cancelled/deleted ones)
+    const entries = await LedgerEntry.find(query).lean();
+
+    // Sort forward strictly by chronological epoch timestamp
+    entries.sort((a: any, b: any) => getEntryEpoch(a) - getEntryEpoch(b));
 
     // Compute Running Balances (Cash ₹ & Fine Gold Grams)
     let runningVal = 0;
@@ -481,6 +510,197 @@ export const createBhaavKaatVoucher = async (req: Request, res: Response): Promi
     res.status(201).json({
       message: `Bhaav Kaat voucher recorded for ${fine}g @ ₹${rate}/g (Total ₹${totalAmt})`,
       voucher: savedEntry,
+    });
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+  }
+};
+
+// Universal Dual-Mode Payment Settlement Voucher (Amount vs Metal)
+export const createPaymentSettlementVoucher = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const {
+      partyName,
+      partyId,
+      mode, // "AMOUNT" | "METAL"
+      settlementType, // AMOUNT: "AMOUNT_AND_GOLD" (Rate Cut) | "AMOUNT_ONLY", METAL: "METAL_ONLY" | "METAL_AND_CASH" (Rate Fix)
+      amount,
+      paymentMode, // "Cash" | "Bank" | "UPI" | "Cheque"
+      ratePerGram,
+      grossWeight,
+      purity,
+      fineWeight,
+      metalType, // "Gold" | "Silver"
+      date,
+      referenceNo,
+      notes,
+      allocatedInvoiceIds,
+      createdBy,
+    } = req.body;
+
+    if (!partyName) {
+      res.status(400).json({ error: "Party name is required" });
+      return;
+    }
+
+    // Find party doc
+    let customerDoc = null;
+    if (partyId && mongoose.Types.ObjectId.isValid(partyId)) {
+      customerDoc = await Customer.findById(partyId);
+    }
+    if (!customerDoc) {
+      customerDoc = await Customer.findOne({ name: partyName });
+    }
+
+    const vDate = date || new Date().toISOString().split("T")[0];
+    const userCreatedBy = createdBy || "Wholesale Manager";
+    const selectedMetal = metalType || "Gold";
+
+    let vNo = "";
+    let cashCredit = 0;
+    let goldCredit = 0;
+    let particulars = "";
+    let voucherType = "Jama";
+
+    if (mode === "AMOUNT") {
+      const payAmt = Number(amount) || 0;
+      if (payAmt <= 0) {
+        res.status(400).json({ error: "Valid payment amount is required" });
+        return;
+      }
+      cashCredit = payAmt;
+
+      if (settlementType === "AMOUNT_AND_GOLD") {
+        const rate = Number(ratePerGram);
+        if (!rate || rate <= 0) {
+          res.status(400).json({ error: "Gold rate per gram is required for Bhaav Kaat settlement" });
+          return;
+        }
+        // Calculate equivalent fine weight if not explicitly passed
+        const calculatedFine = Number(fineWeight) > 0 
+          ? Number(fineWeight) 
+          : Math.round((payAmt / rate) * 1000) / 1000;
+        goldCredit = calculatedFine;
+        vNo = await generateVoucherNumber("JAM-BKT");
+        voucherType = "Jama (Bhaav Kaat)";
+        particulars = `Jama Payment of ₹${payAmt.toLocaleString("en-IN")} via ${paymentMode || "Cash"} with Bhaav Kaat @ ₹${rate}/g (Deducted ${calculatedFine}g Fine Gold) ${referenceNo ? `- Ref: ${referenceNo}` : ""} ${notes ? `(${notes})` : ""}`.trim();
+      } else {
+        // AMOUNT_ONLY
+        vNo = await generateVoucherNumber("JAM");
+        voucherType = "Jama";
+        particulars = `Jama Payment of ₹${payAmt.toLocaleString("en-IN")} via ${paymentMode || "Cash"} (Cash Only Settlement) ${referenceNo ? `- Ref: ${referenceNo}` : ""} ${notes ? `(${notes})` : ""}`.trim();
+      }
+    } else if (mode === "METAL") {
+      const gross = Number(grossWeight) || 0;
+      const pur = Number(purity) || 100;
+      const fine = Number(fineWeight) > 0 ? Number(fineWeight) : Math.round(((gross * pur) / 100) * 1000) / 1000;
+
+      if (fine <= 0) {
+        res.status(400).json({ error: "Valid metal gross weight or fine weight is required" });
+        return;
+      }
+      goldCredit = fine;
+
+      if (settlementType === "METAL_AND_CASH") {
+        const rate = Number(ratePerGram);
+        if (!rate || rate <= 0) {
+          res.status(400).json({ error: "Rate per gram is required to calculate cash value" });
+          return;
+        }
+        const cashVal = Math.round(fine * rate * 100) / 100;
+        cashCredit = cashVal;
+        vNo = await generateVoucherNumber("G-JAM-RT");
+        voucherType = "Gold Jama (Rate Fix)";
+        particulars = `${selectedMetal} Jama - Received ${fine}g Fine ${selectedMetal} (${gross}g @ ${pur}%) & Credited ₹${cashVal.toLocaleString("en-IN")} Cash @ ₹${rate}/g ${referenceNo ? `- Ref: ${referenceNo}` : ""} ${notes ? `(${notes})` : ""}`.trim();
+      } else {
+        // METAL_ONLY
+        vNo = await generateVoucherNumber("G-JAM");
+        voucherType = "Gold Jama";
+        particulars = `${selectedMetal} Jama - Received ${fine}g Fine ${selectedMetal} (${gross}g @ ${pur}%) (Pure Metal Khata Settlement) ${referenceNo ? `- Ref: ${referenceNo}` : ""} ${notes ? `(${notes})` : ""}`.trim();
+      }
+    } else {
+      res.status(400).json({ error: "Invalid settlement mode. Must be AMOUNT or METAL" });
+      return;
+    }
+
+    const currentCashBal = customerDoc ? customerDoc.outstanding : 0;
+    const newCashBal = Math.round((currentCashBal - cashCredit) * 100) / 100;
+    const cashBalType = newCashBal > 0 ? "Lena Hai" : newCashBal < 0 ? "Dena Hai" : "Settled";
+
+    const currentGoldBal = customerDoc ? customerDoc.goldBalance || 0 : 0;
+    const newGoldBal = Math.round((currentGoldBal - goldCredit) * 1000) / 1000;
+    const goldBalType = newGoldBal > 0 ? "Gold Lena" : newGoldBal < 0 ? "Gold Dena" : "Gold Settled";
+
+    const newEntry = new LedgerEntry({
+      voucher: vNo,
+      vno: vNo,
+      date: vDate,
+      party: partyName,
+      partyId: customerDoc ? String(customerDoc._id) : partyId || "",
+      account: partyName,
+      particulars,
+      debit: 0,
+      credit: cashCredit,
+      balance: Math.abs(newCashBal),
+      balanceType: cashBalType,
+      metalType: selectedMetal,
+      grossWeight: Number(grossWeight) || 0,
+      purity: Number(purity) || 100,
+      fineWeight: goldCredit,
+      ratePerGram: Number(ratePerGram) || 0,
+      goldDebit: 0,
+      goldCredit: goldCredit,
+      goldBalance: Math.abs(newGoldBal),
+      goldBalanceType: goldBalType,
+      voucherType,
+      paymentMode: mode === "AMOUNT" ? paymentMode || "Cash" : "Other",
+      referenceNo: referenceNo || "",
+      allocatedInvoiceIds: allocatedInvoiceIds || [],
+      notes: notes || "",
+      createdBy: userCreatedBy,
+      auditTrail: [
+        {
+          action: `Payment Settlement Voucher Created (${mode} / ${settlementType})`,
+          performedBy: userCreatedBy,
+          timestamp: new Date().toISOString(),
+          details: `Settled Cash: ₹${cashCredit}, Gold: ${goldCredit}g for ${partyName}`,
+        },
+      ],
+    });
+
+    const savedEntry = await newEntry.save();
+
+    // Partial/Full Invoice Allocation Updates if cash payment was made
+    if (cashCredit > 0 && allocatedInvoiceIds && Array.isArray(allocatedInvoiceIds) && allocatedInvoiceIds.length > 0) {
+      let remainingCredit = cashCredit;
+      for (const invId of allocatedInvoiceIds) {
+        if (remainingCredit <= 0) break;
+        const inv = await Invoice.findById(invId);
+        if (inv) {
+          const due = Number(inv.balanceDue !== undefined ? inv.balanceDue : inv.total || 0);
+          const payTowards = Math.min(remainingCredit, due);
+          const newDue = Math.max(0, Math.round((due - payTowards) * 100) / 100);
+          inv.balanceDue = newDue;
+          inv.status = newDue === 0 ? "PAID" : "PARTIAL";
+          await inv.save();
+          remainingCredit -= payTowards;
+        }
+      }
+    }
+
+    // Recalculate customer total dynamically
+    let updatedCustomerTotals = null;
+    if (customerDoc) {
+      updatedCustomerTotals = await recalculateCustomerTotals(customerDoc.name, String(customerDoc._id));
+    }
+
+    res.status(201).json({
+      message: "Payment Settlement voucher created successfully",
+      voucher: savedEntry,
+      newOutstanding: updatedCustomerTotals?.outstanding ?? newCashBal,
+      newGoldBalance: updatedCustomerTotals?.goldBalance ?? newGoldBal,
+      cashBalType,
+      goldBalType,
     });
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });

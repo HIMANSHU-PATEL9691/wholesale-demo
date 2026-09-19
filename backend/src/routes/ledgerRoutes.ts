@@ -9,6 +9,7 @@ import {
   createBhaavKaatVoucher,
   createGiveGoldItemVoucher,
   createTransactionVoucher,
+  createPaymentSettlementVoucher,
   cancelLedgerEntry,
   getCustomerStatement,
   getCustomerReports,
@@ -35,6 +36,7 @@ router.post("/diya", createDiyaVoucher);
 router.post("/gold-jama", createGoldJamaVoucher);
 router.post("/gold-diya", createGoldDiyaVoucher);
 router.post("/bhaav-kaat", createBhaavKaatVoucher);
+router.post("/payment-settlement", createPaymentSettlementVoucher);
 router.post("/give-gold-item", createGiveGoldItemVoucher);
 router.post("/transaction", createTransactionVoucher);
 router.post("/", createLedgerEntry);

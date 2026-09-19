@@ -276,7 +276,7 @@ export const syncPurchaseOrderStockAndSupplier = async (saved: any): Promise<voi
           currentStockValue: 0,
           openingValue: 0,
           status: "In Stock",
-          warehouse: "HQ Vault (Rajkot)",
+          warehouse: (saved as any).warehouse || (item as any).warehouse || "",
           remark: `Purchase Voucher #${saved.no} (${saved.date || ""})`,
         });
       } else {

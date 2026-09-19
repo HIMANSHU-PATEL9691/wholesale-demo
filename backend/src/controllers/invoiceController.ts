@@ -9,13 +9,14 @@ import InventoryAuditLog from "../models/InventoryAuditLog";
 import { InventoryService } from "../services/InventoryService";
 import { LedgerService } from "../services/LedgerService";
 import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
+import { recalculateCustomerTotals } from "./customerController";
+import { ensureDBConnected } from "../config/db";
 
 
 export const getInvoices = async (req: Request, res: Response): Promise<void> => {
   try {
     if (mongoose.connection.readyState !== 1) {
-      res.json([]);
-      return;
+      await ensureDBConnected();
     }
     const invoices = await Invoice.find().sort({ _id: -1 }).lean();
     res.json(invoices || []);
@@ -78,6 +79,7 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
     // Auto-deduct inventory & record SALE Stock Movement
     if (saved && saved.items && Array.isArray(saved.items)) {
       for (const item of saved.items) {
+        if ((item.type || "S") !== "S") continue;
         const itemPcs = Number(item.pieces ?? 1);
         const itemGross = Number(item.grossWeight ?? item.netWt ?? 0);
         const itemNet = Number(item.netWt ?? 0);
@@ -86,7 +88,12 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
 
         let lot = null;
         if (queryId) {
-          lot = await InventoryLot.findOne({ $or: [{ _id: queryId }, { lot: queryId }, { sku: queryId }] });
+          if (queryId.match(/^[0-9a-fA-F]{24}$/)) {
+            lot = await InventoryLot.findById(queryId);
+          }
+          if (!lot) {
+            lot = await InventoryLot.findOne({ $or: [{ lot: queryId }, { sku: queryId }] });
+          }
         }
         if (!lot && queryName) {
           lot = await InventoryLot.findOne({
@@ -160,6 +167,14 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
 export const updateInvoice = async (req: Request, res: Response): Promise<void> => {
   try {
     const id = String(req.params.id);
+    let oldInvoice = null;
+    if (id.match(/^[0-9a-fA-F]{24}$/)) {
+      oldInvoice = await Invoice.findById(id);
+    }
+    if (!oldInvoice) {
+      oldInvoice = await Invoice.findOne({ $or: [{ no: id }, { billNo: id }] });
+    }
+
     let updated = null;
     if (id.match(/^[0-9a-fA-F]{24}$/)) {
       updated = await Invoice.findByIdAndUpdate(id, req.body, { new: true });
@@ -171,6 +186,95 @@ export const updateInvoice = async (req: Request, res: Response): Promise<void> 
         { new: true }
       );
     }
+
+    // If items were updated, restore old items and deduct new items
+    if (oldInvoice && updated && req.body.items) {
+      const invNo = updated.no || updated.billNo || id;
+
+      // Restore old items
+      if (oldInvoice.items && Array.isArray(oldInvoice.items)) {
+        for (const prevItem of oldInvoice.items) {
+          if ((prevItem.type || "S") !== "S") continue;
+          const pPcs = Number(prevItem.pieces ?? 1);
+          const pGross = Number(prevItem.grossWeight ?? prevItem.netWt ?? 0);
+          const pNet = Number(prevItem.netWt ?? 0);
+          const qId = prevItem.lotId || prevItem.lot || "";
+          const qName = (prevItem.itemName || prevItem.description || "").trim().toLowerCase();
+
+          let lot = null;
+          if (qId && qId.match(/^[0-9a-fA-F]{24}$/)) lot = await InventoryLot.findById(qId);
+          if (!lot && qId) lot = await InventoryLot.findOne({ $or: [{ lot: qId }, { sku: qId }] });
+          if (!lot && qName) {
+            lot = await InventoryLot.findOne({
+              $or: [
+                { itemName: { $regex: new RegExp(`^${qName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") } },
+                { metal: { $regex: new RegExp(`^${qName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") } },
+              ],
+            });
+          }
+          if (lot) {
+            await InventoryService.recordMovement({
+              productId: String(lot._id),
+              movementType: "SALE_RETURN",
+              referenceType: "INVOICE_EDIT",
+              referenceId: invNo,
+              quantity: pPcs,
+              grossWeight: pGross,
+              netWeight: pNet,
+              rate: prevItem.rate || lot.ratePerGram || 0,
+              totalValue: prevItem.amount || (prevItem.rate && pNet ? prevItem.rate * pNet : 0),
+              remarks: `Invoice #${invNo} edit reversal - Re-stocked items`,
+              allowNegativeStock: true,
+            });
+          }
+        }
+      }
+
+      // Deduct new items
+      if (updated.items && Array.isArray(updated.items)) {
+        for (const newItem of updated.items) {
+          if ((newItem.type || "S") !== "S") continue;
+          const nPcs = Number(newItem.pieces ?? 1);
+          const nGross = Number(newItem.grossWeight ?? newItem.netWt ?? 0);
+          const nNet = Number(newItem.netWt ?? 0);
+          const qId = newItem.lotId || newItem.lot || "";
+          const qName = (newItem.itemName || newItem.description || "").trim().toLowerCase();
+
+          let lot = null;
+          if (qId && qId.match(/^[0-9a-fA-F]{24}$/)) lot = await InventoryLot.findById(qId);
+          if (!lot && qId) lot = await InventoryLot.findOne({ $or: [{ lot: qId }, { sku: qId }] });
+          if (!lot && qName) {
+            lot = await InventoryLot.findOne({
+              $or: [
+                { itemName: { $regex: new RegExp(`^${qName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") } },
+                { metal: { $regex: new RegExp(`^${qName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") } },
+              ],
+            });
+          }
+          if (lot) {
+            await InventoryService.recordMovement({
+              productId: String(lot._id),
+              movementType: "SALE",
+              referenceType: "INVOICE",
+              referenceId: invNo,
+              quantity: nPcs,
+              grossWeight: nGross,
+              netWeight: nNet,
+              rate: newItem.rate || lot.ratePerGram || 0,
+              totalValue: newItem.amount || (newItem.rate && nNet ? newItem.rate * nNet : 0),
+              remarks: `Sales Invoice #${invNo} updated for ${updated.party || updated.partyName || "Customer"}`,
+              allowNegativeStock: true,
+            });
+          }
+        }
+      }
+    }
+
+    const finalParty = updated?.party || updated?.partyName;
+    if (finalParty) {
+      await recalculateCustomerTotals(finalParty);
+    }
+
     res.json(updated);
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
@@ -192,14 +296,102 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
       const invNo = deleted.no || deleted.billNo || id;
       const partyName = deleted.party || deleted.partyName;
 
-      // 1. Delete all associated StockMovements & Audit Logs completely from history
+      // 1. Restore inventory lots for all items on this deleted invoice
+      if (deleted.items && Array.isArray(deleted.items)) {
+        for (const item of deleted.items) {
+          if ((item.type || "S") !== "S") continue;
+          const itemPcs = Number(item.pieces ?? (item as any).pc ?? 1);
+          const itemGross = Number(item.grossWeight ?? item.grossWt ?? item.netWt ?? 0);
+          const itemLess = Number(item.lessWeight ?? item.lessWt ?? 0);
+          const itemNet = Number(item.netWt ?? item.netWeight ?? Math.max(0, itemGross - itemLess) ?? 0);
+          const queryId = item.lotId || item.lot || "";
+          const queryName = (item.itemName || item.description || "").trim().toLowerCase();
+
+          let lot = null;
+          if (queryId) {
+            if (queryId.match(/^[0-9a-fA-F]{24}$/)) {
+              lot = await InventoryLot.findById(queryId);
+            }
+            if (!lot) {
+              lot = await InventoryLot.findOne({ $or: [{ lot: queryId }, { sku: queryId }] });
+            }
+          }
+          if (!lot && queryName) {
+            lot = await InventoryLot.findOne({
+              $or: [
+                { itemName: { $regex: new RegExp(`^${queryName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") } },
+                { metal: { $regex: new RegExp(`^${queryName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") } },
+              ],
+            });
+          }
+
+          if (lot) {
+            const curPcs = Number(lot.pieces) || 0;
+            const curGross = Number(lot.currentGrossWeight !== undefined && lot.currentGrossWeight !== null ? lot.currentGrossWeight : (lot.grossWeight || lot.weight || 0));
+            const curLess = Number(lot.lessWeight) || 0;
+            const curNet = Number(lot.currentNetWeight !== undefined && lot.currentNetWeight !== null ? lot.currentNetWeight : (lot.weight || 0));
+
+            const newPcs = curPcs + itemPcs;
+            const newGross = Number((curGross + itemGross).toFixed(3));
+            const newLess = Number((curLess + itemLess).toFixed(3));
+            const newNet = Number((curNet + itemNet).toFixed(3));
+
+            const effTouch = (Number(lot.tunch || (lot as any).touch) || Number(item.touch) || 91.6) + (Number(lot.wstg) || 0);
+            const newFineGold = Number(((newNet * effTouch) / 100).toFixed(3));
+            const rate = Number(lot.ratePerGram || item.rate || 0);
+            const newStockVal = Math.round(newNet * rate);
+            const newStatus = newPcs <= 0 || newNet <= 0 ? "Out of Stock" : newPcs <= (lot.reorderLevel || 2) || newNet <= 50 ? "Low Stock" : "In Stock";
+
+            lot.pieces = newPcs;
+            lot.availableQuantity = newPcs;
+            lot.grossWeight = newGross;
+            lot.currentGrossWeight = newGross;
+            lot.lessWeight = newLess;
+            lot.weight = newNet;
+            lot.currentNetWeight = newNet;
+            lot.goldFineWeight = newFineGold;
+            lot.currentStockValue = newStockVal;
+            lot.status = newStatus;
+            await lot.save();
+
+            // Record stock return movement
+            try {
+              await StockMovement.create({
+                movementId: `RESTOCK-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                tenantId: lot.tenantId || "default-tenant",
+                productId: String(lot._id),
+                productName: lot.itemName || lot.lot,
+                sku: lot.sku || lot.lot,
+                movementType: "SALE_RETURN",
+                referenceType: "INVOICE_DELETE",
+                referenceId: invNo,
+                date: new Date().toISOString().split("T")[0],
+                quantityIn: itemPcs,
+                quantityOut: 0,
+                grossWeightIn: itemGross,
+                grossWeightOut: 0,
+                netWeightIn: itemNet,
+                netWeightOut: 0,
+                tunch: effTouch,
+                goldFineWeight: newFineGold,
+                rate: rate,
+                totalValue: itemNet * rate,
+                remarks: `Invoice #${invNo} deleted - Restocked ${itemPcs} pcs, ${itemNet}g net (${itemGross}g gross) to inventory`,
+              });
+            } catch (mErr) {
+              console.warn("[deleteInvoice Movement Log Warning]", mErr);
+            }
+          }
+        }
+      }
+
+      // 2. Delete SALE stock movements and audit logs for this deleted invoice
       if (invNo) {
         const regex = new RegExp(invNo.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'), "i");
         await StockMovement.deleteMany({
           $or: [
-            { referenceId: invNo },
-            { referenceId: regex },
-            { remarks: regex },
+            { referenceId: invNo, movementType: "SALE" },
+            { referenceId: regex, movementType: "SALE" },
           ],
         });
 
@@ -210,7 +402,7 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
           ],
         });
 
-        // 2. Delete all associated financial & universal ledger entries for this invoice
+        // 3. Delete all associated financial & universal ledger entries for this invoice
         await LedgerEntry.deleteMany({
           $or: [
             { voucher: regex },
@@ -230,23 +422,13 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
         });
       }
 
-      // 3. Re-sync customer outstanding balance
+      // 4. Re-sync customer outstanding, gold balance, and invoices
       if (partyName) {
-        const activeInvoices = await Invoice.find({
-          $or: [
-            { party: partyName },
-            { partyName: partyName },
-          ],
-        });
-        const newOutstanding = activeInvoices.reduce((sum, inv) => sum + (inv.balanceDue || 0), 0);
-        await Customer.findOneAndUpdate(
-          { $or: [{ name: partyName }, { code: partyName }] },
-          { outstanding: newOutstanding }
-        );
+        await recalculateCustomerTotals(partyName);
       }
     }
 
-    res.json({ message: "Invoice deleted and stock restored", deleted });
+    res.json({ message: "Invoice deleted, inventory restocked, and customer profile updated", deleted });
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
   }
