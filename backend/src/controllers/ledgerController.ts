@@ -5,6 +5,7 @@ import Customer from "../models/Customer";
 import Invoice from "../models/Invoice";
 import InventoryLot from "../models/InventoryLot";
 import { recalculateCustomerTotals } from "./customerController";
+import CustomerLedgerPostingService from "../services/CustomerLedgerPostingService";
 
 // Generate Unique Voucher Number
 const generateVoucherNumber = async (prefix: string): Promise<string> => {
@@ -107,9 +108,10 @@ export const getCustomerKhata = async (req: Request, res: Response): Promise<voi
     // Sort forward strictly by chronological epoch timestamp
     entries.sort((a: any, b: any) => getEntryEpoch(a) - getEntryEpoch(b));
 
-    // Compute Running Balances (Cash ₹ & Fine Gold Grams)
+    // Compute Running Balances (Cash ₹, Fine Gold Grams, Fine Silver Grams)
     let runningVal = 0;
     let runningGoldVal = 0;
+    let runningSilverVal = 0;
     const khataEntries = entries.map((e) => {
       if (!e.isCancelled) {
         const dr = Number(e.debit) || 0;
@@ -119,15 +121,22 @@ export const getCustomerKhata = async (req: Request, res: Response): Promise<voi
         const gDr = Number(e.goldDebit) || 0;
         const gCr = Number(e.goldCredit) || 0;
         runningGoldVal = Math.round((runningGoldVal + gDr - gCr) * 1000) / 1000;
+
+        const sDr = Number(e.silverDebit) || 0;
+        const sCr = Number(e.silverCredit) || 0;
+        runningSilverVal = Math.round((runningSilverVal + sDr - sCr) * 1000) / 1000;
       }
       const balType = runningVal > 0 ? "Lena Hai" : runningVal < 0 ? "Dena Hai" : "Settled";
       const goldBalType = runningGoldVal > 0 ? "Gold Lena" : runningGoldVal < 0 ? "Gold Dena" : "Gold Settled";
+      const silverBalType = runningSilverVal > 0 ? "Silver Lena" : runningSilverVal < 0 ? "Silver Dena" : "Silver Settled";
       return {
         ...e,
         runningBalance: Math.abs(runningVal),
         balanceType: balType,
         runningGoldBalance: Math.abs(runningGoldVal),
         goldBalanceType: goldBalType,
+        runningSilverBalance: Math.abs(runningSilverVal),
+        silverBalanceType: silverBalType,
       };
     });
 
@@ -137,6 +146,8 @@ export const getCustomerKhata = async (req: Request, res: Response): Promise<voi
       balanceType: runningVal > 0 ? "Lena Hai" : runningVal < 0 ? "Dena Hai" : "Settled",
       netGoldBalance: runningGoldVal,
       goldBalanceType: runningGoldVal > 0 ? "Gold Lena" : runningGoldVal < 0 ? "Gold Dena" : "Gold Settled",
+      netSilverBalance: runningSilverVal,
+      silverBalanceType: runningSilverVal > 0 ? "Silver Lena" : runningSilverVal < 0 ? "Silver Dena" : "Silver Settled",
       totalEntries: khataEntries.length,
       entries: khataEntries.reverse(), // latest first for display
     });
@@ -449,68 +460,204 @@ export const createGoldDiyaVoucher = async (req: Request, res: Response): Promis
 // Bhaav Kaat / Gold Rate Fixing Voucher (Convert Gold grams <-> Cash ₹)
 export const createBhaavKaatVoucher = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { partyName, partyId, fineWeight, ratePerGram, conversionType, date, notes, createdBy } = req.body;
+    const { partyName, partyId, metalType, fineWeight, grossWeight, touch, ratePerGram, conversionType, date, notes, createdBy } = req.body;
 
     if (!partyName || !fineWeight || !ratePerGram) {
-      res.status(400).json({ error: "Party name, fine gold weight and rate per gram are required" });
+      res.status(400).json({ error: "Party name, fine weight and rate per gram are required" });
       return;
     }
 
-    const fine = Number(fineWeight);
-    const rate = Number(ratePerGram);
-    const totalAmt = Math.round(fine * rate * 100) / 100;
-    const isGoldToCash = conversionType !== "CashToGold"; // Default GoldToCash
-    const vNo = await generateVoucherNumber("B-KAT");
-    const vDate = date || new Date().toISOString().split("T")[0];
-
-    let customerDoc = null;
-    if (partyId && mongoose.Types.ObjectId.isValid(partyId)) {
-      customerDoc = await Customer.findById(partyId);
-    }
-    if (!customerDoc) {
-      customerDoc = await Customer.findOne({ name: partyName });
-    }
-
-    const newEntry = new LedgerEntry({
-      voucher: vNo,
-      vno: vNo,
-      date: vDate,
-      party: partyName,
-      partyId: customerDoc ? String(customerDoc._id) : partyId || "",
-      account: partyName,
-      particulars: isGoldToCash
-        ? `Bhaav Kaat (Gold Rate Cut) - Converted ${fine}g Fine Gold @ ₹${rate}/g to ₹${totalAmt} Cash`
-        : `Bhaav Kaat (Gold Rate Cut) - Converted ₹${totalAmt} Cash @ ₹${rate}/g to ${fine}g Fine Gold`,
-      debit: isGoldToCash ? totalAmt : 0,
-      credit: isGoldToCash ? 0 : totalAmt,
-      metalType: "Gold",
-      fineWeight: fine,
-      ratePerGram: rate,
-      goldDebit: isGoldToCash ? 0 : fine,
-      goldCredit: isGoldToCash ? fine : 0,
-      voucherType: "Bhaav Kaat",
-      notes: notes || "",
-      createdBy: createdBy || "System Admin",
-      auditTrail: [
-        {
-          action: "Bhaav Kaat Rate Cut Voucher Created",
-          performedBy: createdBy || "System Admin",
-          timestamp: new Date().toISOString(),
-          details: `Fixed rate for ${fine}g Gold @ ₹${rate}/g = ₹${totalAmt}`,
-        },
-      ],
+    const result = await CustomerLedgerPostingService.postBhavKaat({
+      partyName,
+      partyId,
+      metalType: metalType === "Silver" ? "Silver" : "Gold",
+      fineWeight: Number(fineWeight) || 0,
+      grossWeight: grossWeight ? Number(grossWeight) : undefined,
+      touch: touch ? Number(touch) : undefined,
+      ratePerGram: Number(ratePerGram) || 0,
+      conversionType: conversionType || "MetalToCash",
+      date,
+      notes,
+      createdBy,
     });
-
-    const savedEntry = await newEntry.save();
-
-    if (customerDoc) {
-      await recalculateCustomerTotals(customerDoc.name, String(customerDoc._id));
-    }
 
     res.status(201).json({
-      message: `Bhaav Kaat voucher recorded for ${fine}g @ ₹${rate}/g (Total ₹${totalAmt})`,
-      voucher: savedEntry,
+      message: `Bhav Kaat voucher recorded for ${result.fineWeight}g @ ₹${result.ratePerGram}/g (Total ₹${result.credit || result.debit})`,
+      voucher: result,
     });
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+  }
+};
+
+// Receive Fine Silver / Silver Jama Voucher (grams)
+export const createSilverJamaVoucher = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { partyName, partyId, grossWeight, purity, touch, netWeight, date, notes, createdBy } = req.body;
+
+    if (!partyName || !grossWeight || Number(grossWeight) <= 0) {
+      res.status(400).json({ error: "Party name and valid gross weight in grams are required" });
+      return;
+    }
+
+    const result = await CustomerLedgerPostingService.postSilverReceipt({
+      partyName,
+      partyId,
+      metalType: "Silver",
+      grossWeight: Number(grossWeight),
+      purity: purity !== undefined ? Number(purity) : undefined,
+      touch: touch !== undefined ? Number(touch) : undefined,
+      netWeight: netWeight !== undefined ? Number(netWeight) : undefined,
+      date,
+      notes,
+      createdBy,
+    });
+
+    res.status(201).json({
+      message: `Fine Silver Jama of ${result.silverCredit}g recorded successfully`,
+      voucher: result,
+    });
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+  }
+};
+
+// Issue Fine Silver / Silver Diya Voucher (grams)
+export const createSilverDiyaVoucher = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { partyName, partyId, grossWeight, purity, touch, netWeight, date, notes, createdBy } = req.body;
+
+    if (!partyName || !grossWeight || Number(grossWeight) <= 0) {
+      res.status(400).json({ error: "Party name and valid gross weight in grams are required" });
+      return;
+    }
+
+    const result = await CustomerLedgerPostingService.postSilverIssue({
+      partyName,
+      partyId,
+      metalType: "Silver",
+      grossWeight: Number(grossWeight),
+      purity: purity !== undefined ? Number(purity) : undefined,
+      touch: touch !== undefined ? Number(touch) : undefined,
+      netWeight: netWeight !== undefined ? Number(netWeight) : undefined,
+      date,
+      notes,
+      createdBy,
+    });
+
+    res.status(201).json({
+      message: `Fine Silver Diya of ${result.silverDebit}g recorded successfully`,
+      voucher: result,
+    });
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+  }
+};
+
+// Mixed Settlement Voucher (Atomic Cash + Gold + Silver recording)
+export const createMixedSettlementVoucher = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const {
+      partyName,
+      partyId,
+      date,
+      notes,
+      cashAmount,
+      paymentMode,
+      referenceNo,
+      goldGrossWeight,
+      goldPurity,
+      goldFineWeight,
+      goldRate,
+      silverGrossWeight,
+      silverPurity,
+      silverFineWeight,
+      silverRate,
+      allocatedInvoiceIds,
+      createdBy,
+    } = req.body;
+
+    if (!partyName) {
+      res.status(400).json({ error: "Party name is required" });
+      return;
+    }
+
+    const result = await CustomerLedgerPostingService.postMixedSettlement({
+      partyName,
+      partyId,
+      date,
+      notes,
+      cash: Number(cashAmount) > 0 ? {
+        amount: Number(cashAmount),
+        paymentMode: paymentMode || "Cash",
+        referenceNo: referenceNo || "",
+      } : undefined,
+      gold: (Number(goldFineWeight) > 0 || Number(goldGrossWeight) > 0) ? {
+        grossWeight: Number(goldGrossWeight) || 0,
+        purity: Number(goldPurity) || 100,
+        fineGold: Number(goldFineWeight) > 0 ? Number(goldFineWeight) : Math.round(((Number(goldGrossWeight) || 0) * (Number(goldPurity) || 100) / 100) * 1000) / 1000,
+        valuationRate: Number(goldRate) || 0,
+      } : undefined,
+      silver: (Number(silverFineWeight) > 0 || Number(silverGrossWeight) > 0) ? {
+        grossWeight: Number(silverGrossWeight) || 0,
+        purity: Number(silverPurity) || 100,
+        fineSilver: Number(silverFineWeight) > 0 ? Number(silverFineWeight) : Math.round(((Number(silverGrossWeight) || 0) * (Number(silverPurity) || 100) / 100) * 1000) / 1000,
+        valuationRate: Number(silverRate) || 0,
+      } : undefined,
+      allocatedInvoiceIds,
+      createdBy,
+    });
+
+    res.status(201).json({
+      message: "Mixed Settlement recorded successfully",
+      settlementId: result.settlementId,
+      voucher: result,
+    });
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+  }
+};
+
+// Reversal Controller (Non-Destructive Accounting Reversal)
+export const reverseLedgerEntry = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
+    const { reason, reversedBy } = req.body;
+
+    if (!id) {
+      res.status(400).json({ error: "Transaction ID is required" });
+      return;
+    }
+
+    const result = await CustomerLedgerPostingService.reverseTransaction(
+      String(id),
+      reason || "Cancelled and reversed by user",
+      reversedBy || "System Admin"
+    );
+
+    res.json({
+      message: "Transaction reversed successfully with auditable opposite entry",
+      originalEntry: result.originalEntry,
+      reversalEntry: result.reversalEntry,
+      balances: result.balances,
+    });
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+  }
+};
+
+// Customer Ledger Reconciliation Controller
+export const reconcileCustomerController = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const rawId = req.params.customerId;
+    const customerId = Array.isArray(rawId) ? rawId[0] : rawId;
+    if (!customerId) {
+      res.status(400).json({ error: "Customer ID is required" });
+      return;
+    }
+    const result = await CustomerLedgerPostingService.reconcileCustomer(String(customerId));
+    res.json(result);
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
   }
@@ -1035,38 +1182,76 @@ export const getCustomerStatement = async (req: Request, res: Response): Promise
     const sDate = startDate ? String(startDate) : "1970-01-01";
     const eDate = endDate ? String(endDate) : "2099-12-31";
 
-    let openingBal = 0;
+    let openingCashBal = 0;
+    let openingGoldBal = 0;
+    let openingSilverBal = 0;
     const statementEntries: any[] = [];
 
     for (const e of allEntries) {
       const dr = Number(e.debit) || 0;
       const cr = Number(e.credit) || 0;
+      const gDr = Number(e.goldDebit) || 0;
+      const gCr = Number(e.goldCredit) || 0;
+      const sDr = Number(e.silverDebit) || 0;
+      const sCr = Number(e.silverCredit) || 0;
 
       if (e.date < sDate) {
-        openingBal += dr - cr;
+        openingCashBal += dr - cr;
+        openingGoldBal += gDr - gCr;
+        openingSilverBal += sDr - sCr;
       } else if (e.date >= sDate && e.date <= eDate) {
         statementEntries.push(e);
       }
     }
 
-    let running = openingBal;
-    let periodDebit = 0;
-    let periodCredit = 0;
+    openingCashBal = Math.round(openingCashBal * 100) / 100;
+    openingGoldBal = Math.round(openingGoldBal * 1000) / 1000;
+    openingSilverBal = Math.round(openingSilverBal * 1000) / 1000;
+
+    let runningCash = openingCashBal;
+    let runningGold = openingGoldBal;
+    let runningSilver = openingSilverBal;
+
+    let periodCashDebit = 0;
+    let periodCashCredit = 0;
+    let periodGoldDebit = 0;
+    let periodGoldCredit = 0;
+    let periodSilverDebit = 0;
+    let periodSilverCredit = 0;
 
     const formattedEntries = statementEntries.map((e) => {
       const dr = Number(e.debit) || 0;
       const cr = Number(e.credit) || 0;
-      periodDebit += dr;
-      periodCredit += cr;
-      running = Math.round((running + dr - cr) * 100) / 100;
+      const gDr = Number(e.goldDebit) || 0;
+      const gCr = Number(e.goldCredit) || 0;
+      const sDr = Number(e.silverDebit) || 0;
+      const sCr = Number(e.silverCredit) || 0;
+
+      periodCashDebit += dr;
+      periodCashCredit += cr;
+      periodGoldDebit += gDr;
+      periodGoldCredit += gCr;
+      periodSilverDebit += sDr;
+      periodSilverCredit += sCr;
+
+      runningCash = Math.round((runningCash + dr - cr) * 100) / 100;
+      runningGold = Math.round((runningGold + gDr - gCr) * 1000) / 1000;
+      runningSilver = Math.round((runningSilver + sDr - sCr) * 1000) / 1000;
+
       return {
         ...e,
-        runningBalance: Math.abs(running),
-        balanceType: running > 0 ? "Lena Hai" : running < 0 ? "Dena Hai" : "Settled",
+        runningBalance: Math.abs(runningCash),
+        balanceType: runningCash > 0 ? "Lena Hai" : runningCash < 0 ? "Dena Hai" : "Settled",
+        runningGoldBalance: Math.abs(runningGold),
+        goldBalanceType: runningGold > 0 ? "Gold Lena" : runningGold < 0 ? "Gold Dena" : "Gold Settled",
+        runningSilverBalance: Math.abs(runningSilver),
+        silverBalanceType: runningSilver > 0 ? "Silver Lena" : runningSilver < 0 ? "Silver Dena" : "Silver Settled",
       };
     });
 
-    const closingBal = Math.round((openingBal + periodDebit - periodCredit) * 100) / 100;
+    const closingCashBal = Math.round((openingCashBal + periodCashDebit - periodCashCredit) * 100) / 100;
+    const closingGoldBal = Math.round((openingGoldBal + periodGoldDebit - periodGoldCredit) * 1000) / 1000;
+    const closingSilverBal = Math.round((openingSilverBal + periodSilverDebit - periodSilverCredit) * 1000) / 1000;
 
     // Party Details
     const customer = await Customer.findOne({ name: partyName }).lean();
@@ -1076,12 +1261,27 @@ export const getCustomerStatement = async (req: Request, res: Response): Promise
       partyName,
       startDate: sDate,
       endDate: eDate,
-      openingBalance: Math.abs(openingBal),
-      openingBalanceType: openingBal > 0 ? "Lena Hai" : openingBal < 0 ? "Dena Hai" : "Settled",
-      periodTotalDebit: Math.round(periodDebit * 100) / 100,
-      periodTotalCredit: Math.round(periodCredit * 100) / 100,
-      closingBalance: Math.abs(closingBal),
-      closingBalanceType: closingBal > 0 ? "Lena Hai" : closingBal < 0 ? "Dena Hai" : "Settled",
+      // Cash
+      openingBalance: Math.abs(openingCashBal),
+      openingBalanceType: openingCashBal > 0 ? "Lena Hai" : openingCashBal < 0 ? "Dena Hai" : "Settled",
+      periodTotalDebit: Math.round(periodCashDebit * 100) / 100,
+      periodTotalCredit: Math.round(periodCashCredit * 100) / 100,
+      closingBalance: Math.abs(closingCashBal),
+      closingBalanceType: closingCashBal > 0 ? "Lena Hai" : closingCashBal < 0 ? "Dena Hai" : "Settled",
+      // Gold
+      openingGoldBalance: Math.abs(openingGoldBal),
+      openingGoldBalanceType: openingGoldBal > 0 ? "Gold Lena" : openingGoldBal < 0 ? "Gold Dena" : "Gold Settled",
+      periodGoldDebit: Math.round(periodGoldDebit * 1000) / 1000,
+      periodGoldCredit: Math.round(periodGoldCredit * 1000) / 1000,
+      closingGoldBalance: Math.abs(closingGoldBal),
+      closingGoldBalanceType: closingGoldBal > 0 ? "Gold Lena" : closingGoldBal < 0 ? "Gold Dena" : "Gold Settled",
+      // Silver
+      openingSilverBalance: Math.abs(openingSilverBal),
+      openingSilverBalanceType: openingSilverBal > 0 ? "Silver Lena" : openingSilverBal < 0 ? "Silver Dena" : "Silver Settled",
+      periodSilverDebit: Math.round(periodSilverDebit * 1000) / 1000,
+      periodSilverCredit: Math.round(periodSilverCredit * 1000) / 1000,
+      closingSilverBalance: Math.abs(closingSilverBal),
+      closingSilverBalanceType: closingSilverBal > 0 ? "Silver Lena" : closingSilverBal < 0 ? "Silver Dena" : "Silver Settled",
       entries: formattedEntries,
     });
   } catch (error) {
@@ -1180,26 +1380,42 @@ export const createLedgerEntry = async (req: Request, res: Response): Promise<vo
 
 export const deleteLedgerEntry = async (req: Request, res: Response): Promise<void> => {
   try {
-    const deleted = await LedgerEntry.findByIdAndDelete(req.params.id);
-    if (!deleted) {
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
+    if (!id) {
+      res.status(400).json({ error: "Transaction ID is required" });
+      return;
+    }
+
+    const entry = await LedgerEntry.findById(id);
+    if (!entry) {
       res.status(404).json({ error: "Ledger entry not found" });
       return;
     }
-    
+
+    // 1. Restock item to inventory lot or invoice if applicable
+    await CustomerLedgerPostingService.restockFromEntry(entry, "System User");
+
+    // 2. Delete original entry
+    await LedgerEntry.findByIdAndDelete(id);
+
+    // 3. Clean up Universal Ledger entries
     const UniversalLedgerEntry = (await import("../models/UniversalLedgerEntry")).default;
     await UniversalLedgerEntry.deleteMany({
       $or: [
-        { referenceId: String(deleted._id) },
-        { referenceId: deleted.voucher },
-        { referenceNumber: deleted.voucher },
-        { referenceNumber: deleted.vno },
+        { referenceId: String(id) },
+        { referenceId: entry.voucher },
+        { referenceNumber: entry.voucher },
+        { referenceNumber: entry.vno },
       ],
     });
 
-    if (deleted.party) {
-      await recalculateCustomerTotals(deleted.party, deleted.partyId);
+    // 4. Recalculate customer totals & khata across software
+    if (entry.party) {
+      await recalculateCustomerTotals(entry.party, entry.partyId ? String(entry.partyId) : undefined);
     }
-    res.json({ message: "Ledger entry deleted", id: req.params.id });
+
+    res.json({ message: "Voucher deleted, inventory restocked & balances recalculated successfully", id });
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
   }

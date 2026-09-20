@@ -5,6 +5,7 @@ import LedgerEntry from "../models/LedgerEntry";
 import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
 import Invoice from "../models/Invoice";
 import { ensureDBConnected } from "../config/db";
+import { CustomerLedgerPostingService } from "../services/CustomerLedgerPostingService";
 
 // Helper: Synchronize Customer Invoices against received payments (FIFO Allocation)
 export const syncCustomerInvoices = async (partyName: string, partyId?: string) => {
@@ -106,71 +107,22 @@ export const syncCustomerInvoices = async (partyName: string, partyId?: string) 
 // Helper: Recalculate party outstanding & totals from Ledger
 export const recalculateCustomerTotals = async (partyName: string, partyId?: string) => {
   try {
-    const nameRegex = partyName ? new RegExp(`^${String(partyName).replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i") : null;
-    const orConditions: any[] = [];
-    if (partyId && mongoose.Types.ObjectId.isValid(partyId)) {
-      orConditions.push({ partyId: String(partyId) });
-    }
-    if (nameRegex) {
-      orConditions.push({ party: nameRegex });
-      orConditions.push({ account: nameRegex });
-    }
-    const query: any = { isCancelled: { $ne: true }, $or: orConditions };
-
-    const entries = await LedgerEntry.find(query).sort({ date: 1, createdAt: 1 }).lean();
-
-    let totalDebit = 0;
-    let totalCredit = 0;
-    let totalSales = 0;
-    let totalPurchases = 0;
-    let totalJama = 0;
-    let totalDiya = 0;
-    let totalGoldDebit = 0; // Fine gold issued / Dr (grams)
-    let totalGoldCredit = 0; // Fine gold received / Cr (grams)
-
-    for (const entry of entries) {
-      const dr = Number(entry.debit) || 0;
-      const cr = Number(entry.credit) || 0;
-      totalDebit += dr;
-      totalCredit += cr;
-
-      const gDr = Number(entry.goldDebit) || 0;
-      const gCr = Number(entry.goldCredit) || 0;
-      totalGoldDebit += gDr;
-      totalGoldCredit += gCr;
-
-      const vType = (entry.voucherType || "").toLowerCase();
-      if (vType.includes("sale")) totalSales += dr;
-      else if (vType.includes("purchase")) totalPurchases += cr;
-      else if (vType.includes("jama") || vType.includes("receipt")) totalJama += cr;
-      else if (vType.includes("diya") || vType.includes("payment")) totalDiya += dr;
-    }
-
-    // Net Outstanding Cash = Total Debit - Total Credit (Positive = Lena, Negative = Dena)
-    const netOutstanding = Math.round((totalDebit - totalCredit) * 100) / 100;
-
-    // Net Gold Balance (grams) = Total Gold Debit - Total Gold Credit (Positive = Gold Lena, Negative = Gold Dena)
-    const netGoldBalance = Math.round((totalGoldDebit - totalGoldCredit) * 1000) / 1000;
-
-    const updatePayload: any = {
-      outstanding: netOutstanding,
-      goldBalance: netGoldBalance,
-      totalSales: Math.round(totalSales * 100) / 100,
-      totalPurchases: Math.round(totalPurchases * 100) / 100,
-      totalJama: Math.round(totalJama * 100) / 100,
-      totalDiya: Math.round(totalDiya * 100) / 100,
-    };
-
-    if (partyId && mongoose.Types.ObjectId.isValid(partyId)) {
-      await Customer.findByIdAndUpdate(partyId, updatePayload);
-    } else {
-      await Customer.findOneAndUpdate({ name: partyName }, updatePayload);
-    }
-
+    const totals = await CustomerLedgerPostingService.recalculateTotals(partyName, partyId);
     // Keep customer invoices in sync with the payment balance
     await syncCustomerInvoices(partyName, partyId);
-
-    return updatePayload;
+    return {
+      outstanding: totals.cashBalance,
+      goldBalance: totals.goldBalance,
+      silverBalance: totals.silverBalance,
+      totalSales: totals.totalSales,
+      totalPurchases: totals.totalPurchases,
+      totalJama: totals.totalJama,
+      totalDiya: totals.totalDiya,
+      totalGoldReceived: totals.totalGoldReceived,
+      totalGoldIssued: totals.totalGoldIssued,
+      totalSilverReceived: totals.totalSilverReceived,
+      totalSilverIssued: totals.totalSilverIssued,
+    };
   } catch (err) {
     console.error("[recalculateCustomerTotals Error]", err);
     return null;
@@ -198,20 +150,18 @@ export const getCustomers = async (req: Request, res: Response): Promise<void> =
       const searchRegex = new RegExp(String(q).replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&"), "i");
       filter.$or = [
         { name: searchRegex },
-        { shopName: searchRegex },
         { phone: searchRegex },
         { mobile: searchRegex },
         { city: searchRegex },
-        { gstin: searchRegex },
         { code: searchRegex },
+        { shopName: searchRegex },
       ];
     }
 
-    const customers = await Customer.find(filter).sort({ createdAt: -1 }).lean();
-    res.json(customers || []);
+    const customers = await Customer.find(filter).sort({ name: 1 }).lean();
+    res.json(customers);
   } catch (error) {
-    console.error("[getCustomers Error]", error);
-    res.json([]);
+    res.status(500).json({ error: (error as Error).message });
   }
 };
 
@@ -226,14 +176,12 @@ export const getCustomerById = async (req: Request, res: Response): Promise<void
       customer = await Customer.findOne({ code: id }).lean();
     }
     if (!customer) {
-      res.status(404).json({ error: "Customer not found" });
-      return;
+      customer = await Customer.findOne({ name: id }).lean();
     }
 
-    // Recalculate up to date totals
-    const totals = await recalculateCustomerTotals((customer as any).name, String((customer as any)._id));
-    if (totals) {
-      customer = { ...customer, ...totals };
+    if (!customer) {
+      res.status(404).json({ error: "Customer not found" });
+      return;
     }
 
     res.json(customer);
@@ -289,30 +237,19 @@ export const createCustomer = async (req: Request, res: Response): Promise<void>
     const initialOutstanding = opType === "Receivable" || opType === "Dr" ? Math.abs(opAmt) : -Math.abs(opAmt);
     req.body.outstanding = initialOutstanding;
 
+    const opGold = Number(req.body.openingBalance?.goldFine || 0);
+    const opGoldType = req.body.openingBalance?.goldFineType || "Dr";
+    req.body.goldBalance = opGoldType === "Dr" ? Math.abs(opGold) : -Math.abs(opGold);
+
+    const opSilver = Number(req.body.openingBalance?.silverFine || 0);
+    const opSilverType = req.body.openingBalance?.silverFineType || "Dr";
+    req.body.silverBalance = opSilverType === "Dr" ? Math.abs(opSilver) : -Math.abs(opSilver);
+
     const newCustomer = new Customer(req.body);
     const saved = await newCustomer.save();
 
-    // Create Initial Opening Balance Ledger Entry if non-zero
-    if (Math.abs(opAmt) > 0) {
-      const vNum = `OPB-${saved.code || saved._id}`;
-      const isDr = initialOutstanding > 0;
-      await LedgerEntry.create({
-        voucher: vNum,
-        vno: vNum,
-        date: req.body.openingBalance?.balDate || new Date().toISOString().split("T")[0],
-        party: saved.name,
-        partyId: String(saved._id),
-        account: saved.name,
-        particulars: `Opening Balance (${isDr ? "Lena Hai / Receivable" : "Dena Hai / Payable"})`,
-        debit: isDr ? Math.abs(opAmt) : 0,
-        credit: isDr ? 0 : Math.abs(opAmt),
-        balance: initialOutstanding,
-        balanceType: isDr ? "Lena Hai" : initialOutstanding < 0 ? "Dena Hai" : "Settled",
-        voucherType: "Opening Balance",
-        notes: req.body.notes || "Account Master Created",
-        createdBy: req.body.createdBy || "System Admin",
-      });
-    }
+    // Create Initial Opening Balance Ledger Entries (Cash, Gold, Silver)
+    await CustomerLedgerPostingService.postOpeningBalance(saved);
 
     res.status(201).json(saved);
   } catch (error) {

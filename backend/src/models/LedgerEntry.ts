@@ -50,7 +50,7 @@ export interface ILedgerEntry extends Document {
   linkedInvoiceNo?: string;
   allocatedInvoiceIds?: string[];
   // Fine Gold / Metal Khata Fields
-  metalType?: "Gold" | "Silver" | "Cash";
+  metalType?: "Gold" | "Silver" | "Cash" | "Both" | "Multi";
   grossWeight?: number;
   purity?: number;
   fineWeight?: number;
@@ -59,6 +59,41 @@ export interface ILedgerEntry extends Document {
   goldCredit?: number; // Fine Gold received / Cr in grams
   goldBalance?: number; // Running fine gold balance in grams
   goldBalanceType?: "Gold Lena" | "Gold Dena" | "Gold Settled";
+
+  // Fine Silver Khata Fields
+  silverDebit?: number; // Fine Silver issued / Dr in grams
+  silverCredit?: number; // Fine Silver received / Cr in grams
+  silverBalance?: number; // Running fine silver balance in grams
+  silverBalanceType?: "Silver Lena" | "Silver Dena" | "Silver Settled";
+  silverGrossWeight?: number;
+  silverNetWeight?: number;
+  silverFineWeight?: number;
+  silverTouch?: number;
+  silverRate?: number;
+
+  // Audit and Reversal Tracking
+  sourceType?: string; // "COUNTER_SALE" | "PURCHASE" | "PAYMENT_SETTLEMENT" | "BHAV_KAAT" | "GIVE_GOLD_ITEM" | "MANUAL_VOUCHER" | "MIXED_SETTLEMENT" | "REVERSAL"
+  sourceId?: string; // InvoiceId, ReturnId, OrderId, etc.
+  settlementId?: string; // Links mixed payment entries (Cash + Gold + Silver) together
+  settlementDetails?: {
+    cashAmount?: number;
+    paymentMode?: string;
+    goldGrossWeight?: number;
+    goldPurity?: number;
+    goldFineWeight?: number;
+    goldRate?: number;
+    silverGrossWeight?: number;
+    silverPurity?: number;
+    silverFineWeight?: number;
+    silverRate?: number;
+  };
+  reversalOfTransactionId?: string; // Pointer to the transaction ID that this entry reverses
+  reversalReason?: string;
+  isReversed?: boolean; // True if this transaction has been cancelled/reversed by a reversal entry
+  reversedAt?: string;
+  reversedBy?: string;
+  isOpeningBalance?: boolean;
+
   itemDetails?: IGoldItemDetails;
   notes?: string;
   isCancelled?: boolean;
@@ -94,7 +129,7 @@ const LedgerEntrySchema = new Schema<ILedgerEntry>(
     linkedInvoiceNo: { type: String, default: "" },
     allocatedInvoiceIds: { type: [String], default: [] },
     // Fine Gold / Metal Khata Schema Fields
-    metalType: { type: String, enum: ["Gold", "Silver", "Cash"], default: "Cash" },
+    metalType: { type: String, enum: ["Gold", "Silver", "Cash", "Both", "Multi"], default: "Cash" },
     grossWeight: { type: Number, default: 0 },
     purity: { type: Number, default: 100 },
     fineWeight: { type: Number, default: 0 },
@@ -103,6 +138,26 @@ const LedgerEntrySchema = new Schema<ILedgerEntry>(
     goldCredit: { type: Number, default: 0 },
     goldBalance: { type: Number, default: 0 },
     goldBalanceType: { type: String, enum: ["Gold Lena", "Gold Dena", "Gold Settled"], default: "Gold Settled" },
+
+    // Fine Silver Khata Schema Fields
+    silverDebit: { type: Number, default: 0 },
+    silverCredit: { type: Number, default: 0 },
+    silverBalance: { type: Number, default: 0 },
+    silverBalanceType: { type: String, enum: ["Silver Lena", "Silver Dena", "Silver Settled"], default: "Silver Settled" },
+    silverGrossWeight: { type: Number, default: 0 },
+    silverNetWeight: { type: Number, default: 0 },
+    silverFineWeight: { type: Number, default: 0 },
+    silverTouch: { type: Number, default: 100 },
+    silverRate: { type: Number, default: 0 },
+
+    // Source Document & Reversal Audit Traceability
+    sourceType: { type: String, default: "" },
+    sourceId: { type: String, default: "" },
+    settlementId: { type: String, default: "" },
+    settlementDetails: { type: Schema.Types.Mixed },
+    reversalOfTransactionId: { type: String, default: "" },
+    isReversed: { type: Boolean, default: false },
+
     notes: { type: String, default: "" },
     isCancelled: { type: Boolean, default: false },
     cancelledAt: { type: String, default: "" },
@@ -119,5 +174,7 @@ LedgerEntrySchema.index({ party: 1 });
 LedgerEntrySchema.index({ partyId: 1 });
 LedgerEntrySchema.index({ voucher: 1 });
 LedgerEntrySchema.index({ date: 1 });
+LedgerEntrySchema.index({ sourceType: 1, sourceId: 1 });
+LedgerEntrySchema.index({ settlementId: 1 });
 
 export default mongoose.model<ILedgerEntry>("LedgerEntry", LedgerEntrySchema);

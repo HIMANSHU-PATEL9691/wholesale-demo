@@ -18,12 +18,18 @@ import {
   getUniversalLedgerController,
   reconcileUniversalLedgerController,
   getAuditTrailController,
+  createSilverJamaVoucher,
+  createSilverDiyaVoucher,
+  createMixedSettlementVoucher,
+  reverseLedgerEntry,
+  reconcileCustomerController,
 } from "../controllers/ledgerController";
 
 const router = Router();
 
 router.get("/universal", getUniversalLedgerController);
 router.get("/reconcile", reconcileUniversalLedgerController);
+router.get("/reconcile-customer/:customerId", reconcileCustomerController);
 router.get("/audit-trail", getAuditTrailController);
 
 router.get("/", getLedgerEntries);
@@ -35,10 +41,14 @@ router.post("/jama", createJamaVoucher);
 router.post("/diya", createDiyaVoucher);
 router.post("/gold-jama", createGoldJamaVoucher);
 router.post("/gold-diya", createGoldDiyaVoucher);
+router.post("/silver-jama", createSilverJamaVoucher);
+router.post("/silver-diya", createSilverDiyaVoucher);
+router.post("/mixed-settlement", createMixedSettlementVoucher);
 router.post("/bhaav-kaat", createBhaavKaatVoucher);
 router.post("/payment-settlement", createPaymentSettlementVoucher);
 router.post("/give-gold-item", createGiveGoldItemVoucher);
 router.post("/transaction", createTransactionVoucher);
+router.post("/:id/reverse", reverseLedgerEntry);
 router.post("/", createLedgerEntry);
 
 router.put("/:id/cancel", cancelLedgerEntry);

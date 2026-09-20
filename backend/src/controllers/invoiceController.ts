@@ -10,6 +10,7 @@ import { InventoryService } from "../services/InventoryService";
 import { LedgerService } from "../services/LedgerService";
 import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
 import { recalculateCustomerTotals } from "./customerController";
+import CustomerLedgerPostingService from "../services/CustomerLedgerPostingService";
 import { ensureDBConnected } from "../config/db";
 
 
@@ -54,25 +55,12 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
     const netCashChange = (saved.total || 0) - (saved.cashAmount || 0) - (saved.onlineAmount || 0);
     const partyName = (saved.party || saved.partyName || "").trim();
 
-    // Update Customer Khata Running Balance in Database
+    // Post Sale Invoice into Customer Ledger
     if (partyName) {
-      const customerDoc = await Customer.findOne({
-        $or: [
-          { name: { $regex: new RegExp(`^${partyName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") } },
-          { code: partyName }
-        ],
-      });
-
-      if (customerDoc) {
-        if (!customerDoc.runningBalance) {
-          customerDoc.runningBalance = { goldFine: 0, silverFine: 0, amount: 0 };
-        }
-        customerDoc.runningBalance.goldFine = (customerDoc.runningBalance.goldFine || 0) + netGoldFineChange;
-        customerDoc.runningBalance.silverFine = (customerDoc.runningBalance.silverFine || 0) + netSilverFineChange;
-        customerDoc.runningBalance.amount = (customerDoc.runningBalance.amount || 0) + netCashChange;
-        customerDoc.outstanding = customerDoc.runningBalance.amount;
-        customerDoc.goldBalance = customerDoc.runningBalance.goldFine;
-        await customerDoc.save();
+      try {
+        await CustomerLedgerPostingService.postSaleInvoice(saved);
+      } catch (lErr) {
+        console.warn("[CustomerLedgerPostingService Warning]", lErr);
       }
     }
 

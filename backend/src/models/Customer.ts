@@ -42,12 +42,17 @@ export interface ICustomer extends Document {
   outstanding: number; // Positive = Lena Hai (Dr / Receivable), Negative = Dena Hai (Cr / Payable)
   openingBalanceType?: "Receivable" | "Payable";
   goldBalance?: number;
+  silverBalance?: number;
   openingBalance?: IOpeningBalance;
   runningBalance?: IRunningBalance;
   totalSales?: number;
   totalPurchases?: number;
   totalJama?: number;
   totalDiya?: number;
+  totalGoldReceived?: number;
+  totalGoldIssued?: number;
+  totalSilverReceived?: number;
+  totalSilverIssued?: number;
   advanceBalance?: number;
   avatarUrl?: string;
   notes?: string;
@@ -98,12 +103,17 @@ const CustomerSchema: Schema = new Schema(
     outstanding: { type: Number, default: 0 },
     openingBalanceType: { type: String, enum: ["Receivable", "Payable"], default: "Receivable" },
     goldBalance: { type: Number, default: 0 },
+    silverBalance: { type: Number, default: 0 },
     openingBalance: { type: OpeningBalanceSchema, default: () => ({}) },
     runningBalance: { type: RunningBalanceSchema, default: () => ({}) },
     totalSales: { type: Number, default: 0 },
     totalPurchases: { type: Number, default: 0 },
     totalJama: { type: Number, default: 0 },
     totalDiya: { type: Number, default: 0 },
+    totalGoldReceived: { type: Number, default: 0 },
+    totalGoldIssued: { type: Number, default: 0 },
+    totalSilverReceived: { type: Number, default: 0 },
+    totalSilverIssued: { type: Number, default: 0 },
     advanceBalance: { type: Number, default: 0 },
     avatarUrl: { type: String, default: "" },
     notes: { type: String, default: "" },
