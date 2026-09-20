@@ -1308,23 +1308,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       return sum + (Number(it.fineGold) || Number(((net * tch) / 100).toFixed(3)));
     }, 0);
 
-    // Log Wholesale Bill into Ledger with both Cash Debit & Fine Gold Debit
-    await createLedgerEntryApi({
-      vno: formattedBillNo,
-      voucher: formattedBillNo,
-      date: toIsoDate(formDate),
-      party: formParty,
-      particulars: `Wholesale Sales Bill ${formattedBillNo} generated for ${formParty} (${totalGrossWt.toFixed(3)}g Gross, ${totalGoldFine.toFixed(3)}g Fine Gold)`,
-      debit: grandTotal,
-      credit: cashAmount + onlineAmount,
-      balance: balanceDue,
-      metalType: "Gold",
-      grossWeight: Math.round(totalGrossWt * 1000) / 1000,
-      fineWeight: Math.round(totalGoldFine * 1000) / 1000,
-      goldDebit: Math.round(totalGoldFine * 1000) / 1000,
-      goldCredit: 0,
-      voucherType: "Sales Invoice",
-    });
+    // Note: Backend createInvoiceApi automatically posts the invoice to the customer ledger via CustomerLedgerPostingService.postSaleInvoice
 
     // SYNC AND UPDATE MATCHING CUSTOMER OR AUTO-CREATE CUSTOMER PROFILE IN MONGODB ATLAS
     const cleanPartyName = formParty.trim();
@@ -1345,19 +1329,17 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       ),
     ];
     const newCustomerOutstanding = allPartyInvoices.reduce((sum, inv) => sum + (inv.balanceDue || 0), 0);
-    const newCustomerGoldBalance = (Number(matchingCustomer?.goldBalance) || 0) + (editingInvoiceId ? 0 : Math.round(totalGoldFine * 1000) / 1000);
 
     if (matchingCustomer) {
-      // Update existing customer profile with new outstanding due balance and gold balance
+      // Update existing customer contact details (balances are maintained by the authoritative ledger service)
       const updatedCust = await updateCustomerApi(matchingCustomer._id || matchingCustomer.code, {
         ...matchingCustomer,
         outstanding: newCustomerOutstanding,
-        goldBalance: newCustomerGoldBalance,
         phone: formPhone.trim() || matchingCustomer.phone,
         address: formAddress.trim() || matchingCustomer.address,
         contactPerson: formContactPerson.trim() || matchingCustomer.contactPerson,
       });
-      const finalCust = updatedCust && updatedCust._id ? updatedCust : { ...matchingCustomer, outstanding: newCustomerOutstanding, goldBalance: newCustomerGoldBalance };
+      const finalCust = updatedCust && updatedCust._id ? updatedCust : { ...matchingCustomer, outstanding: newCustomerOutstanding };
       setCustomerList((prev) =>
         prev.map((c) => ((c._id && c._id === finalCust._id) || c.code === finalCust.code ? finalCust : c))
       );
@@ -1370,7 +1352,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         city: formAddress ? (formAddress.split(",")[0] ?? "").trim() : "",
         credit: 5000000,
         outstanding: newCustomerOutstanding,
-        goldBalance: Math.round(totalGoldFine * 1000) / 1000,
+        goldBalance: 0,
         group: "Gold A",
         phone: formPhone.trim() || "—",
         contactPerson: formContactPerson.trim() || cleanPartyName,

@@ -21,6 +21,8 @@ import {
   CheckCircle2,
   Printer,
   RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
@@ -89,6 +91,20 @@ export function AccountsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedPartyFilter, setSelectedPartyFilter] = useState<string>("ALL");
   const [selectedHead, setSelectedHead] = useState<string>("all");
+
+  // Pagination State (Strictly 15 lines per page)
+  const PAGE_SIZE = 15;
+  const [dayBookPage, setDayBookPage] = useState(1);
+  const [partyLedgerPage, setPartyLedgerPage] = useState(1);
+  const [goldLedgerPage, setGoldLedgerPage] = useState(1);
+
+  useEffect(() => {
+    setDayBookPage(1);
+  }, [searchQuery, selectedHead]);
+
+  useEffect(() => {
+    setPartyLedgerPage(1);
+  }, [selectedPartyFilter]);
 
   const location = useLocation();
 
@@ -294,6 +310,47 @@ export function AccountsPage() {
     return matchesSearch && matchesParty && matchesHead;
   });
 
+  // Day Book Pagination (Strictly 15 lines per page)
+  const totalDayBookPages = Math.ceil(filteredList.length / PAGE_SIZE) || 1;
+  const safeDayBookPage = Math.min(dayBookPage, totalDayBookPages);
+  const pagedDayBook = filteredList.slice((safeDayBookPage - 1) * PAGE_SIZE, safeDayBookPage * PAGE_SIZE);
+
+  // Party Ledger Data & Pagination (Strictly 15 lines per page)
+  const partyEntries = masterLedgerStream.filter(
+    (item) => selectedPartyFilter === "ALL" || item.party?.toLowerCase().trim() === selectedPartyFilter.toLowerCase().trim()
+  );
+  let runningBalSum = 0;
+  const chronPartyWithBal = [...partyEntries].reverse().map((e) => {
+    runningBalSum += Number(e.debit || 0) - Number(e.credit || 0);
+    return { ...e, runningBal: runningBalSum };
+  });
+  const totalPartyPages = Math.ceil(chronPartyWithBal.length / PAGE_SIZE) || 1;
+  const safePartyPage = Math.min(partyLedgerPage, totalPartyPages);
+  const pagedPartyLedger = chronPartyWithBal.slice((safePartyPage - 1) * PAGE_SIZE, safePartyPage * PAGE_SIZE);
+
+  // Fine Gold Metal Ledger Data & Pagination (Strictly 15 lines per page)
+  const goldEntriesRaw = masterLedgerStream.filter((e) => (e.goldWeight || 0) > 0 || e.voucherType?.includes("Gold"));
+  let runningGoldSum = 0;
+  const goldEntriesWithBal = goldEntriesRaw.map((e) => {
+    const inward = Number(
+      e.goldCredit ||
+        (e.voucherType === "VAULT_RESTOCK" || e.voucherType === "METAL_ADDED" || e.voucherType === "STAGE_HANDOVER" || e.source === "Purchase"
+          ? e.goldWeight
+          : 0)
+    );
+    const outward = Number(
+      e.goldDebit ||
+        (e.voucherType === "ISSUE_TO_KARIGAR" || e.voucherType === "STAGE_RECEIPT" || e.voucherType === "METAL_DEDUCTED"
+          ? e.goldWeight
+          : 0)
+    );
+    runningGoldSum += (inward - outward);
+    return { ...e, inward, outward, runningGold: runningGoldSum };
+  });
+  const totalGoldPages = Math.ceil(goldEntriesWithBal.length / PAGE_SIZE) || 1;
+  const safeGoldPage = Math.min(goldLedgerPage, totalGoldPages);
+  const pagedGoldLedger = goldEntriesWithBal.slice((safeGoldPage - 1) * PAGE_SIZE, safeGoldPage * PAGE_SIZE);
+
   // Financial Stats Summary (Rupees INR)
   const totalDebit = masterLedgerStream.reduce((s, e) => s + (e.debit || 0), 0);
   const totalCredit = masterLedgerStream.reduce((s, e) => s + (e.credit || 0), 0);
@@ -488,7 +545,7 @@ export function AccountsPage() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredList.map((e, idx) => (
+                      pagedDayBook.map((e, idx) => (
                         <TableRow key={e._id || idx} className="hover:bg-amber-500/5 transition-colors">
                           <TableCell className="num text-muted-foreground font-mono">{e.date}</TableCell>
                           <TableCell className="num font-black text-amber-900 dark:text-amber-300">{e.voucher}</TableCell>
@@ -537,6 +594,40 @@ export function AccountsPage() {
                   </TableBody>
                 </Table>
               )}
+
+              {/* Day Book 15-Item Pagination Controls */}
+              {filteredList.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-amber-200/80 bg-amber-500/5">
+                  <div className="text-xs text-muted-foreground font-semibold">
+                    Showing <span className="font-bold text-foreground">{(safeDayBookPage - 1) * PAGE_SIZE + 1}</span> to{" "}
+                    <span className="font-bold text-foreground">{Math.min(safeDayBookPage * PAGE_SIZE, filteredList.length)}</span> of{" "}
+                    <span className="font-bold text-foreground">{filteredList.length}</span> entries (15 per page)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setDayBookPage((p) => Math.max(1, p - 1))}
+                      disabled={safeDayBookPage <= 1}
+                    >
+                      <ChevronLeft className="size-4" /> Previous
+                    </Button>
+                    <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                      Page {safeDayBookPage} of {totalDayBookPages}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setDayBookPage((p) => Math.min(totalDayBookPages, p + 1))}
+                      disabled={safeDayBookPage >= totalDayBookPages}
+                    >
+                      Next <ChevronRight className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </Panel>
         </TabsContent>
@@ -579,42 +670,64 @@ export function AccountsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(() => {
-                    const partyList = masterLedgerStream.filter(
-                      (item) => selectedPartyFilter === "ALL" || item.party?.toLowerCase().trim() === selectedPartyFilter.toLowerCase().trim()
-                    );
-
-                    if (partyList.length === 0) {
-                      return (
-                        <TableRow>
-                          <TableCell colSpan={8} className="py-12 text-center text-muted-foreground">
-                            No ledger transactions recorded for selected party "{selectedPartyFilter}".
-                          </TableCell>
-                        </TableRow>
-                      );
-                    }
-
-                    let runningBal = 0;
-                    const chronList = [...partyList].reverse();
-
-                    return chronList.map((e, idx) => {
-                      runningBal += Number(e.debit || 0) - Number(e.credit || 0);
-                      return (
-                        <TableRow key={idx} className="hover:bg-amber-500/5 transition-colors">
-                          <TableCell className="num text-muted-foreground font-mono">{e.date}</TableCell>
-                          <TableCell className="num font-black text-amber-900 dark:text-amber-300">{e.voucher}</TableCell>
-                          <TableCell className="font-semibold text-foreground">{e.voucherType}</TableCell>
-                          <TableCell className="font-bold text-foreground">{e.party}</TableCell>
-                          <TableCell className="text-muted-foreground">{e.particulars}</TableCell>
-                          <TableCell className="num text-right font-bold text-rose-700">{e.debit ? inr(e.debit) : "—"}</TableCell>
-                          <TableCell className="num text-right font-bold text-emerald-700">{e.credit ? inr(e.credit) : "—"}</TableCell>
-                          <TableCell className="num text-right font-black text-foreground">{inr(Math.abs(runningBal))} {runningBal >= 0 ? "Dr" : "Cr"}</TableCell>
-                        </TableRow>
-                      );
-                    });
-                  })()}
+                  {pagedPartyLedger.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="py-12 text-center text-muted-foreground">
+                        No ledger transactions recorded for selected party "{selectedPartyFilter}".
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    pagedPartyLedger.map((e, idx) => (
+                      <TableRow key={idx} className="hover:bg-amber-500/5 transition-colors">
+                        <TableCell className="num text-muted-foreground font-mono">{e.date}</TableCell>
+                        <TableCell className="num font-black text-amber-900 dark:text-amber-300">{e.voucher}</TableCell>
+                        <TableCell className="font-semibold text-foreground">{e.voucherType}</TableCell>
+                        <TableCell className="font-bold text-foreground">{e.party}</TableCell>
+                        <TableCell className="text-muted-foreground">{e.particulars}</TableCell>
+                        <TableCell className="num text-right font-bold text-rose-700">{e.debit ? inr(e.debit) : "—"}</TableCell>
+                        <TableCell className="num text-right font-bold text-emerald-700">{e.credit ? inr(e.credit) : "—"}</TableCell>
+                        <TableCell className="num text-right font-black text-foreground">
+                          {inr(Math.abs(e.runningBal))} {e.runningBal >= 0 ? "Dr" : "Cr"}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
                 </TableBody>
               </Table>
+
+              {/* Party Ledger 15-Item Pagination Controls */}
+              {chronPartyWithBal.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-amber-200/80 bg-amber-500/5">
+                  <div className="text-xs text-muted-foreground font-semibold">
+                    Showing <span className="font-bold text-foreground">{(safePartyPage - 1) * PAGE_SIZE + 1}</span> to{" "}
+                    <span className="font-bold text-foreground">{Math.min(safePartyPage * PAGE_SIZE, chronPartyWithBal.length)}</span> of{" "}
+                    <span className="font-bold text-foreground">{chronPartyWithBal.length}</span> entries (15 per page)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setPartyLedgerPage((p) => Math.max(1, p - 1))}
+                      disabled={safePartyPage <= 1}
+                    >
+                      <ChevronLeft className="size-4" /> Previous
+                    </Button>
+                    <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                      Page {safePartyPage} of {totalPartyPages}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setPartyLedgerPage((p) => Math.min(totalPartyPages, p + 1))}
+                      disabled={safePartyPage >= totalPartyPages}
+                    >
+                      Next <ChevronRight className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </Panel>
         </TabsContent>
@@ -636,54 +749,67 @@ export function AccountsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(() => {
-                    const goldEntries = masterLedgerStream.filter((e) => (e.goldWeight || 0) > 0 || e.voucherType?.includes("Gold"));
-                    if (goldEntries.length === 0) {
-                      return (
-                        <TableRow>
-                          <TableCell colSpan={7} className="py-12 text-center text-muted-foreground">
-                            No fine gold metal weight transactions recorded yet.
-                          </TableCell>
-                        </TableRow>
-                      );
-                    }
-
-                    let runningGold = 0;
-                    return goldEntries.map((e, idx) => {
-                      const inward = Number(
-                        e.goldCredit ||
-                          (e.voucherType === "VAULT_RESTOCK" || e.voucherType === "METAL_ADDED" || e.voucherType === "STAGE_HANDOVER" || e.source === "Purchase"
-                            ? e.goldWeight
-                            : 0)
-                      );
-                      const outward = Number(
-                        e.goldDebit ||
-                          (e.voucherType === "ISSUE_TO_KARIGAR" || e.voucherType === "STAGE_RECEIPT" || e.voucherType === "METAL_DEDUCTED"
-                            ? e.goldWeight
-                            : 0)
-                      );
-                      runningGold += (inward - outward);
-                      return (
-                        <TableRow key={idx} className="hover:bg-amber-500/5 transition-colors">
-                          <TableCell className="num text-muted-foreground font-mono">{e.date}</TableCell>
-                          <TableCell className="num font-black text-amber-900 dark:text-amber-300">{e.voucher}</TableCell>
-                          <TableCell className="font-bold text-foreground">{e.party}</TableCell>
-                          <TableCell className="text-muted-foreground">{e.particulars}</TableCell>
-                          <TableCell className="num text-right font-bold text-emerald-600">
-                            {inward > 0 ? `${inward.toFixed(3)} g` : "—"}
-                          </TableCell>
-                          <TableCell className="num text-right font-bold text-rose-600">
-                            {outward > 0 ? `${outward.toFixed(3)} g` : "—"}
-                          </TableCell>
-                          <TableCell className="num text-right font-black text-amber-900 dark:text-amber-200">
-                            {runningGold.toFixed(3)} g
-                          </TableCell>
-                        </TableRow>
-                      );
-                    });
-                  })()}
+                  {pagedGoldLedger.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="py-12 text-center text-muted-foreground">
+                        No fine gold metal weight transactions recorded yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    pagedGoldLedger.map((e, idx) => (
+                      <TableRow key={idx} className="hover:bg-amber-500/5 transition-colors">
+                        <TableCell className="num text-muted-foreground font-mono">{e.date}</TableCell>
+                        <TableCell className="num font-black text-amber-900 dark:text-amber-300">{e.voucher}</TableCell>
+                        <TableCell className="font-bold text-foreground">{e.party}</TableCell>
+                        <TableCell className="text-muted-foreground">{e.particulars}</TableCell>
+                        <TableCell className="num text-right font-bold text-emerald-600">
+                          {e.inward > 0 ? `${e.inward.toFixed(3)} g` : "—"}
+                        </TableCell>
+                        <TableCell className="num text-right font-bold text-rose-600">
+                          {e.outward > 0 ? `${e.outward.toFixed(3)} g` : "—"}
+                        </TableCell>
+                        <TableCell className="num text-right font-black text-amber-900 dark:text-amber-200">
+                          {e.runningGold.toFixed(3)} g
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
                 </TableBody>
               </Table>
+
+              {/* Fine Gold Ledger 15-Item Pagination Controls */}
+              {goldEntriesWithBal.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-amber-200/80 bg-amber-500/5">
+                  <div className="text-xs text-muted-foreground font-semibold">
+                    Showing <span className="font-bold text-foreground">{(safeGoldPage - 1) * PAGE_SIZE + 1}</span> to{" "}
+                    <span className="font-bold text-foreground">{Math.min(safeGoldPage * PAGE_SIZE, goldEntriesWithBal.length)}</span> of{" "}
+                    <span className="font-bold text-foreground">{goldEntriesWithBal.length}</span> entries (15 per page)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setGoldLedgerPage((p) => Math.max(1, p - 1))}
+                      disabled={safeGoldPage <= 1}
+                    >
+                      <ChevronLeft className="size-4" /> Previous
+                    </Button>
+                    <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                      Page {safeGoldPage} of {totalGoldPages}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setGoldLedgerPage((p) => Math.min(totalGoldPages, p + 1))}
+                      disabled={safeGoldPage >= totalGoldPages}
+                    >
+                      Next <ChevronRight className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </Panel>
         </TabsContent>

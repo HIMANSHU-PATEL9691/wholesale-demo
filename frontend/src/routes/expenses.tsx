@@ -16,6 +16,8 @@ import {
   TrendingDown,
   Coins,
   FileSpreadsheet,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
@@ -86,6 +88,14 @@ export function ExpensesPage() {
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("all");
+
+  // Pagination State (Strictly 15 lines per page)
+  const PAGE_SIZE = 15;
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, activeTab]);
 
   // Modals
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
@@ -306,6 +316,12 @@ export function ExpensesPage() {
   const totalGoldFineExpenses = expenseVouchers.reduce((sum, v) => sum + (Number(v.goldWeight) || 0), 0);
   const totalCashExpenses = totalDirectCash + totalIndirectCash;
 
+  // 15-Item Pagination Calculations (Strictly 15 per page)
+  const totalPages = Math.ceil(filteredVouchers.length / PAGE_SIZE) || 1;
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * PAGE_SIZE;
+  const paginatedVouchers = filteredVouchers.slice(startIndex, startIndex + PAGE_SIZE);
+
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       {/* Page Header */}
@@ -421,12 +437,12 @@ export function ExpensesPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredVouchers.map((v, idx) => {
+                paginatedVouchers.map((v, idx) => {
                   const isDirect = v.group === "EXPENSES (DIRECT)" || v.particulars?.includes("Refining") || v.particulars?.includes("Hallmark");
 
                   return (
                     <TableRow key={v._id || idx} className="hover:bg-muted/40 transition-colors border-b border-border/40">
-                      <TableCell className="text-center font-bold text-xs text-muted-foreground">{idx + 1}</TableCell>
+                      <TableCell className="text-center font-bold text-xs text-muted-foreground">{startIndex + idx + 1}</TableCell>
                       <TableCell>
                         <div className="flex flex-col">
                           <span className="font-extrabold text-foreground">{v.voucherNo || `EXP-${idx + 101}`}</span>
@@ -475,6 +491,40 @@ export function ExpensesPage() {
               )}
             </TableBody>
           </Table>
+
+          {/* Expense Vouchers 15-Item Pagination Controls */}
+          {filteredVouchers.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20">
+              <div className="text-xs text-muted-foreground font-semibold">
+                Showing <span className="font-bold text-foreground">{startIndex + 1}</span> to{" "}
+                <span className="font-bold text-foreground">{Math.min(startIndex + PAGE_SIZE, filteredVouchers.length)}</span> of{" "}
+                <span className="font-bold text-foreground">{filteredVouchers.length}</span> vouchers (15 per page)
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-3 text-xs font-bold gap-1"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                >
+                  <ChevronLeft className="size-4" /> Previous
+                </Button>
+                <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                  Page {safePage} of {totalPages}
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-3 text-xs font-bold gap-1"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages}
+                >
+                  Next <ChevronRight className="size-4" />
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </Panel>
 

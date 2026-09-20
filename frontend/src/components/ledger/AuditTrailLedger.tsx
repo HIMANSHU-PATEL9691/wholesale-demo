@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from "react";
-import { ShieldAlert, RefreshCw, Eye } from "lucide-react";
+import { ShieldAlert, RefreshCw, Eye, ChevronLeft, ChevronRight } from "lucide-react";
 import { getAuditTrailApi } from "../../lib/api";
 
 export const AuditTrailLedger: React.FC = () => {
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedLog, setSelectedLog] = useState<any | null>(null);
+
+  // Pagination State (Strictly 15 lines per page)
+  const PAGE_SIZE = 15;
+  const [currentPage, setCurrentPage] = useState(1);
 
   const fetchAuditLogs = async () => {
     setLoading(true);
@@ -67,27 +71,70 @@ export const AuditTrailLedger: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/80 font-mono text-xs">
-                {logs.map((log, idx) => (
-                  <tr key={log._id || idx} className="hover:bg-amber-50/30 transition-colors">
-                    <td className="py-3.5 px-4 text-slate-600 font-sans font-medium whitespace-nowrap">
-                      {new Date(log.timestamp || log.createdAt).toLocaleString("en-IN")}
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-slate-900 font-sans">{log.user}</td>
-                    <td className="py-3.5 px-4 font-sans font-semibold text-blue-700">{log.action}</td>
-                    <td className="py-3.5 px-4 text-slate-700 font-sans">{log.module}</td>
-                    <td className="py-3.5 px-4 text-amber-700 font-bold">{log.recordTitle || log.recordId || "—"}</td>
-                    <td className="py-3.5 px-4 text-center">
-                      <button
-                        onClick={() => setSelectedLog(log)}
-                        className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg border border-slate-200 shadow-2xs transition-all"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {(() => {
+                  const totalPages = Math.ceil(logs.length / PAGE_SIZE) || 1;
+                  const safePage = Math.min(currentPage, totalPages);
+                  const startIndex = (safePage - 1) * PAGE_SIZE;
+                  const paginatedLogs = logs.slice(startIndex, startIndex + PAGE_SIZE);
+
+                  return paginatedLogs.map((log, idx) => (
+                    <tr key={log._id || idx} className="hover:bg-amber-50/30 transition-colors">
+                      <td className="py-3.5 px-4 text-slate-600 font-sans font-medium whitespace-nowrap">
+                        {new Date(log.timestamp || log.createdAt).toLocaleString("en-IN")}
+                      </td>
+                      <td className="py-3.5 px-4 font-bold text-slate-900 font-sans">{log.user}</td>
+                      <td className="py-3.5 px-4 font-sans font-semibold text-blue-700">{log.action}</td>
+                      <td className="py-3.5 px-4 text-slate-700 font-sans">{log.module}</td>
+                      <td className="py-3.5 px-4 text-amber-700 font-bold">{log.recordTitle || log.recordId || "—"}</td>
+                      <td className="py-3.5 px-4 text-center">
+                        <button
+                          onClick={() => setSelectedLog(log)}
+                          className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg border border-slate-200 shadow-2xs transition-all"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ));
+                })()}
               </tbody>
             </table>
+
+            {/* Audit Trail 15-Item Pagination Controls */}
+            {logs.length > 0 && (() => {
+              const totalPages = Math.ceil(logs.length / PAGE_SIZE) || 1;
+              const safePage = Math.min(currentPage, totalPages);
+              const startIndex = (safePage - 1) * PAGE_SIZE;
+
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 bg-slate-50/50">
+                  <div className="text-xs text-slate-500 font-semibold font-sans">
+                    Showing <span className="font-bold text-slate-900">{startIndex + 1}</span> to{" "}
+                    <span className="font-bold text-slate-900">{Math.min(startIndex + PAGE_SIZE, logs.length)}</span> of{" "}
+                    <span className="font-bold text-slate-900">{logs.length}</span> audit records (15 per page)
+                  </div>
+                  <div className="flex items-center gap-2 font-sans">
+                    <button
+                      className="flex items-center gap-1 px-3 py-1 text-xs font-bold rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none text-slate-700 shadow-2xs"
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      disabled={safePage <= 1}
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" /> Previous
+                    </button>
+                    <div className="text-xs font-bold px-2.5 py-1 rounded bg-slate-100 text-slate-800 border border-slate-200">
+                      Page {safePage} of {totalPages}
+                    </div>
+                    <button
+                      className="flex items-center gap-1 px-3 py-1 text-xs font-bold rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none text-slate-700 shadow-2xs"
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      disabled={safePage >= totalPages}
+                    >
+                      Next <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>

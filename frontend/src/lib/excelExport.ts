@@ -95,13 +95,21 @@ export function exportStockStampwise(stampPurityList: any[]) {
 
 // ─── 7. Party Outstandings ───────────────────────────────────────────────────
 export function exportPartyOutstandings(customers: any[]) {
-  const headers = ["Party Name", "Shop Name", "City", "Phone", "Outstanding", "Balance Type", "Gold Balance (g)", "Gold Type", "Total Sales", "Total Purchases", "Total Jama", "Total Diya"];
+  const headers = [
+    "Party Name", "Shop Name", "City", "Phone",
+    "Cash Outstanding", "Balance Type",
+    "Gold Balance (g)", "Gold Type",
+    "Silver Balance (g)", "Silver Type",
+    "Total Sales", "Total Purchases", "Total Jama", "Total Diya"
+  ];
   const rows = customers.map((c) => [
     c.name, c.shopName || "", c.city || "", c.phone || c.mobile || "",
     Number(c.outstanding || 0).toFixed(2),
     c.outstanding > 0 ? "Lena Hai" : c.outstanding < 0 ? "Dena Hai" : "Settled",
     Number(c.goldBalance || 0).toFixed(3),
     (c.goldBalance || 0) > 0 ? "Gold Lena" : (c.goldBalance || 0) < 0 ? "Gold Dena" : "Gold Settled",
+    Number(c.silverBalance || 0).toFixed(3),
+    (c.silverBalance || 0) > 0 ? "Silver Lena" : (c.silverBalance || 0) < 0 ? "Silver Dena" : "Silver Settled",
     Number(c.totalSales || 0).toFixed(2),
     Number(c.totalPurchases || 0).toFixed(2),
     Number(c.totalJama || 0).toFixed(2),
@@ -114,18 +122,27 @@ export function exportPartyOutstandings(customers: any[]) {
 
 // ─── 8. Customer Khata Ledger ────────────────────────────────────────────────
 export function exportCustomerKhata(partyName: string, entries: any[]) {
-  const headers = ["S.No", "Date", "Voucher", "Type", "Particulars", "Debit (Udhar)", "Credit (Jama)", "Gold Debit (g)", "Gold Credit (g)", "Running Balance", "Balance Type", "Gold Balance (g)", "Gold Balance Type"];
+  const headers = [
+    "S.No", "Date", "Voucher", "Type", "Particulars",
+    "Cash Debit (₹)", "Cash Credit (₹)", "Running Cash Bal (₹)", "Cash Type",
+    "Gold Debit (g)", "Gold Credit (g)", "Running Gold Bal (g)", "Gold Type",
+    "Silver Debit (g)", "Silver Credit (g)", "Running Silver Bal (g)", "Silver Type"
+  ];
   const rows = entries.map((e: any, i: number) => [
     i + 1, e.date, e.voucher || e.vno, e.voucherType || "",
     e.particulars || "",
     Number(e.debit || 0).toFixed(2),
     Number(e.credit || 0).toFixed(2),
-    Number(e.goldDebit || 0).toFixed(3),
-    Number(e.goldCredit || 0).toFixed(3),
     Number(e.runningBalance || 0).toFixed(2),
     e.balanceType || "",
+    Number(e.goldDebit || 0).toFixed(3),
+    Number(e.goldCredit || 0).toFixed(3),
     Number(e.runningGoldBalance || 0).toFixed(3),
     e.goldBalanceType || "",
+    Number(e.silverDebit || 0).toFixed(3),
+    Number(e.silverCredit || 0).toFixed(3),
+    Number(e.runningSilverBalance || 0).toFixed(3),
+    e.silverBalanceType || "",
   ]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, makeSheet(headers, rows), "Khata Ledger");

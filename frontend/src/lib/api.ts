@@ -284,6 +284,33 @@ export async function createGoldDiyaVoucherApi(payload: any) {
     body: JSON.stringify(payload),
   });
 }
+export async function createSilverJamaVoucherApi(payload: any) {
+  return fetchApi<any>("/ledger/silver-jama", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function createSilverDiyaVoucherApi(payload: any) {
+  return fetchApi<any>("/ledger/silver-diya", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function createMixedSettlementVoucherApi(payload: any) {
+  return fetchApi<any>("/ledger/mixed-settlement", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+export async function reverseLedgerEntryApi(id: string, reason: string, reversedBy = "System Admin") {
+  return fetchApi<any>(`/ledger/${id}/reverse`, {
+    method: "POST",
+    body: JSON.stringify({ reason, reversedBy }),
+  });
+}
+export async function reconcileCustomerApi(customerId: string) {
+  return fetchApi<any>(`/ledger/reconcile-customer/${customerId}`);
+}
 export async function createBhaavKaatVoucherApi(payload: any) {
   return fetchApi<any>("/ledger/bhaav-kaat", {
     method: "POST",

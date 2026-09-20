@@ -30,6 +30,10 @@ import {
   FileText,
   Building,
   Pencil,
+  Maximize2,
+  Minimize2,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -130,6 +134,12 @@ export function KarigarsPage() {
 
   // Dedicated Karigar Profile Modal State (Isolated Data View)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isProfileFullScreen, setIsProfileFullScreen] = useState(true);
+  const [profileRegPage, setProfileRegPage] = useState(1);
+  const [profileLedgerPage, setProfileLedgerPage] = useState(1);
+  const [profileJobPage, setProfileJobPage] = useState(1);
+  const [karigarListPage, setKarigarListPage] = useState(1);
+  const [jobworkListPage, setJobworkListPage] = useState(1);
   const [selectedProfileKarigar, setSelectedProfileKarigar] = useState<any>(null);
   const [profileData, setProfileData] = useState<any>({
     karigar: null,
@@ -338,6 +348,9 @@ export function KarigarsPage() {
   // HANDLER: Open Dedicated Isolated Karigar Profile & History Drawer
   const handleOpenKarigarProfile = async (karigar: any) => {
     setSelectedProfileKarigar(karigar);
+    setProfileRegPage(1);
+    setProfileLedgerPage(1);
+    setProfileJobPage(1);
     setIsProfileModalOpen(true);
     setLoadingProfile(true);
 
@@ -1159,7 +1172,11 @@ export function KarigarsPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredKarigars.map((k) => (
+                    (() => {
+                      const totalPages = Math.ceil(filteredKarigars.length / 15) || 1;
+                      const currentPage = Math.min(karigarListPage, totalPages);
+                      const pagedKarigars = filteredKarigars.slice((currentPage - 1) * 15, currentPage * 15);
+                      return pagedKarigars.map((k) => (
                       <TableRow key={k._id || k.code} className="hover:bg-amber-500/5 transition-colors text-xs cursor-pointer" onClick={() => handleOpenKarigarProfile(k)}>
                         <TableCell className="num font-black text-amber-700 dark:text-amber-400">{k.code}</TableCell>
                         <TableCell className="font-extrabold text-foreground">
@@ -1262,11 +1279,42 @@ export function KarigarsPage() {
                           </div>
                         </TableCell>
                       </TableRow>
-                    ))
+                    ));
+                    })()
                   )}
                 </TableBody>
               </Table>
             </div>
+            {filteredKarigars.length > 0 && (
+              <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2">
+                <span className="text-muted-foreground font-medium">
+                  Showing {(Math.min(karigarListPage, Math.ceil(filteredKarigars.length / 15) || 1) - 1) * 15 + 1} to {Math.min(Math.min(karigarListPage, Math.ceil(filteredKarigars.length / 15) || 1) * 15, filteredKarigars.length)} of {filteredKarigars.length} entries (15 per page)
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs px-2 gap-1"
+                    disabled={karigarListPage <= 1}
+                    onClick={() => setKarigarListPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="size-3.5" /> Previous
+                  </Button>
+                  <span className="font-bold text-muted-foreground">
+                    Page {Math.min(karigarListPage, Math.ceil(filteredKarigars.length / 15) || 1)} of {Math.ceil(filteredKarigars.length / 15) || 1}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs px-2 gap-1"
+                    disabled={karigarListPage >= (Math.ceil(filteredKarigars.length / 15) || 1)}
+                    onClick={() => setKarigarListPage((p) => Math.min(Math.ceil(filteredKarigars.length / 15) || 1, p + 1))}
+                  >
+                    Next <ChevronRight className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </Panel>
         </TabsContent>
 
@@ -1300,7 +1348,11 @@ export function KarigarsPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    jobworkList.map((job) => {
+                    (() => {
+                      const totalPages = Math.ceil(jobworkList.length / 15) || 1;
+                      const currentPage = Math.min(jobworkListPage, totalPages);
+                      const pagedJobs = jobworkList.slice((currentPage - 1) * 15, currentPage * 15);
+                      return pagedJobs.map((job) => {
                       const issuedPure = Number(job.pureGoldIssued || job.fineGoldIssued) || 0;
                       const initialIssued = issuedPure;
                       const isFineItem = (job.itemName || "").toLowerCase().includes("fine");
@@ -1449,18 +1501,49 @@ export function KarigarsPage() {
                           </TableCell>
                         </TableRow>
                       );
-                    })
+                    });
+                    })()
                   )}
                 </TableBody>
               </Table>
             </div>
+            {jobworkList.length > 0 && (
+              <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2">
+                <span className="text-muted-foreground font-medium">
+                  Showing {(Math.min(jobworkListPage, Math.ceil(jobworkList.length / 15) || 1) - 1) * 15 + 1} to {Math.min(Math.min(jobworkListPage, Math.ceil(jobworkList.length / 15) || 1) * 15, jobworkList.length)} of {jobworkList.length} entries (15 per page)
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs px-2 gap-1"
+                    disabled={jobworkListPage <= 1}
+                    onClick={() => setJobworkListPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="size-3.5" /> Previous
+                  </Button>
+                  <span className="font-bold text-muted-foreground">
+                    Page {Math.min(jobworkListPage, Math.ceil(jobworkList.length / 15) || 1)} of {Math.ceil(jobworkList.length / 15) || 1}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs px-2 gap-1"
+                    disabled={jobworkListPage >= (Math.ceil(jobworkList.length / 15) || 1)}
+                    onClick={() => setJobworkListPage((p) => Math.min(Math.ceil(jobworkList.length / 15) || 1, p + 1))}
+                  >
+                    Next <ChevronRight className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </Panel>
         </TabsContent>
       </Tabs>
 
       {/* DEDICATED INDIVIDUAL KARIGAR PROFILE & ISOLATED STATEMENT MODAL */}
       <Dialog open={isProfileModalOpen} onOpenChange={setIsProfileModalOpen}>
-        <DialogContent className="sm:max-w-5xl border-amber-400 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <DialogContent className={`${isProfileFullScreen ? "w-[98vw] max-w-[98vw] sm:max-w-[98vw] h-[96vh] max-h-[96vh]" : "sm:max-w-5xl max-h-[92vh]"} border-amber-400 shadow-2xl overflow-y-auto p-4 sm:p-6 bg-background transition-all duration-200`}>
           {selectedProfileKarigar && (
             <div className="space-y-4 text-xs">
               <DialogHeader className="border-b border-border pb-3">
@@ -1482,9 +1565,21 @@ export function KarigarsPage() {
                       </p>
                     </div>
                   </div>
-                  <Button size="sm" variant="outline" className="h-8 text-xs gap-1 font-bold border-amber-300" onClick={() => window.print()}>
-                    <Printer className="size-3.5" /> Print Individual Passbook
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs gap-1 font-bold border-amber-300"
+                      onClick={() => setIsProfileFullScreen(!isProfileFullScreen)}
+                      title={isProfileFullScreen ? "Restore Window" : "Open Full Page"}
+                    >
+                      {isProfileFullScreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                      {isProfileFullScreen ? "Restore Window" : "Full Page"}
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-8 text-xs gap-1 font-bold border-amber-300" onClick={() => window.print()}>
+                      <Printer className="size-3.5" /> Print Individual Passbook
+                    </Button>
+                  </div>
                 </DialogTitle>
               </DialogHeader>
 
@@ -1584,138 +1679,261 @@ export function KarigarsPage() {
 
                 {/* Sub-Tab 1: Isolated Stock Register */}
                 <TabsContent value="stock-register" className="mt-3">
-                  <div className="rounded-xl border border-border/80 overflow-x-auto">
-                    <Table className="text-xs">
-                      <TableHeader className="bg-amber-500/10 text-[11px] uppercase font-bold">
-                        <TableRow>
-                          <TableHead>Date</TableHead>
-                          <TableHead>TYPE</TableHead>
-                          <TableHead>Ref.no</TableHead>
-                          <TableHead>Item Name</TableHead>
-                          <TableHead>Stamp</TableHead>
-                          <TableHead className="text-right">Pc</TableHead>
-                          <TableHead className="text-right">GR.Wt</TableHead>
-                          <TableHead className="text-right">Wt</TableHead>
-                          <TableHead className="text-right">Tunch</TableHead>
-                          <TableHead className="text-right">Wstg</TableHead>
-                          <TableHead className="text-right font-extrabold text-amber-900 dark:text-amber-300">Fine Gold</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {loadingProfile ? (
-                          <TableRow>
-                            <TableCell colSpan={11} className="py-8 text-center text-muted-foreground">
-                              <Loader2 className="size-4 animate-spin inline mr-2" /> Loading {selectedProfileKarigar.name}'s isolated register...
-                            </TableCell>
-                          </TableRow>
-                        ) : profileData.registerRows?.length === 0 ? (
-                          <TableRow>
-                            <TableCell colSpan={11} className="py-8 text-center text-muted-foreground">
-                              No voucher history for {selectedProfileKarigar.name}.
-                            </TableCell>
-                          </TableRow>
-                        ) : (
-                          profileData.registerRows?.map((r: any, idx: number) => (
-                            <TableRow key={idx}>
-                              <TableCell className="text-muted-foreground">{r.date}</TableCell>
-                              <TableCell>
-                                <Badge className={r.type === "I" ? "bg-amber-600 text-white font-bold text-[10px]" : "bg-emerald-600 text-white font-bold text-[10px]"}>
-                                  {r.type}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="font-bold text-amber-700">{r.refNo}</TableCell>
-                              <TableCell className="font-medium">{r.itemName}</TableCell>
-                              <TableCell>{r.stamp || "—"}</TableCell>
-                              <TableCell className="num text-right">{r.pc || "—"}</TableCell>
-                              <TableCell className="num text-right">{r.grWt ? r.grWt.toFixed(3) : "—"}</TableCell>
-                              <TableCell className="num text-right font-bold">{r.wt ? r.wt.toFixed(3) : "—"}</TableCell>
-                              <TableCell className="num text-right text-muted-foreground">{r.tunch ? r.tunch.toFixed(2) : "—"}</TableCell>
-                              <TableCell className="num text-right text-muted-foreground">{r.wstg ? r.wstg.toFixed(2) : "—"}</TableCell>
-                              <TableCell className="num text-right font-black text-amber-800 dark:text-amber-300">{r.fine ? r.fine.toFixed(3) : "0.000"}</TableCell>
-                            </TableRow>
-                          ))
+                  {(() => {
+                    const regRows = profileData.registerRows || [];
+                    const totalPages = Math.ceil(regRows.length / 15) || 1;
+                    const currentPage = Math.min(profileRegPage, totalPages);
+                    const pagedRows = regRows.slice((currentPage - 1) * 15, currentPage * 15);
+
+                    return (
+                      <>
+                        <div className="rounded-xl border border-border/80 overflow-x-auto">
+                          <Table className="text-xs">
+                            <TableHeader className="bg-amber-500/10 text-[11px] uppercase font-bold">
+                              <TableRow>
+                                <TableHead>Date</TableHead>
+                                <TableHead>TYPE</TableHead>
+                                <TableHead>Ref.no</TableHead>
+                                <TableHead>Item Name</TableHead>
+                                <TableHead>Stamp</TableHead>
+                                <TableHead className="text-right">Pc</TableHead>
+                                <TableHead className="text-right">GR.Wt</TableHead>
+                                <TableHead className="text-right">Wt</TableHead>
+                                <TableHead className="text-right">Tunch</TableHead>
+                                <TableHead className="text-right">Wstg</TableHead>
+                                <TableHead className="text-right font-extrabold text-amber-900 dark:text-amber-300">Fine Gold</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {loadingProfile ? (
+                                <TableRow>
+                                  <TableCell colSpan={11} className="py-8 text-center text-muted-foreground">
+                                    <Loader2 className="size-4 animate-spin inline mr-2" /> Loading {selectedProfileKarigar.name}'s isolated register...
+                                  </TableCell>
+                                </TableRow>
+                              ) : regRows.length === 0 ? (
+                                <TableRow>
+                                  <TableCell colSpan={11} className="py-8 text-center text-muted-foreground">
+                                    No voucher history for {selectedProfileKarigar.name}.
+                                  </TableCell>
+                                </TableRow>
+                              ) : (
+                                pagedRows.map((r: any, idx: number) => (
+                                  <TableRow key={idx}>
+                                    <TableCell className="text-muted-foreground">{r.date}</TableCell>
+                                    <TableCell>
+                                      <Badge className={r.type === "I" ? "bg-amber-600 text-white font-bold text-[10px]" : "bg-emerald-600 text-white font-bold text-[10px]"}>
+                                        {r.type}
+                                      </Badge>
+                                    </TableCell>
+                                    <TableCell className="font-bold text-amber-700">{r.refNo}</TableCell>
+                                    <TableCell className="font-medium">{r.itemName}</TableCell>
+                                    <TableCell>{r.stamp || "—"}</TableCell>
+                                    <TableCell className="num text-right">{r.pc || "—"}</TableCell>
+                                    <TableCell className="num text-right">{r.grWt ? r.grWt.toFixed(3) : "—"}</TableCell>
+                                    <TableCell className="num text-right font-bold">{r.wt ? r.wt.toFixed(3) : "—"}</TableCell>
+                                    <TableCell className="num text-right text-muted-foreground">{r.tunch ? r.tunch.toFixed(2) : "—"}</TableCell>
+                                    <TableCell className="num text-right text-muted-foreground">{r.wstg ? r.wstg.toFixed(2) : "—"}</TableCell>
+                                    <TableCell className="num text-right font-black text-amber-800 dark:text-amber-300">{r.fine ? r.fine.toFixed(3) : "0.000"}</TableCell>
+                                  </TableRow>
+                                ))
+                              )}
+                            </TableBody>
+                          </Table>
+                        </div>
+                        {regRows.length > 0 && (
+                          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2">
+                            <span className="text-muted-foreground font-medium">
+                              Showing {(currentPage - 1) * 15 + 1} to {Math.min(currentPage * 15, regRows.length)} of {regRows.length} entries (15 per page)
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs px-2 gap-1"
+                                disabled={currentPage <= 1}
+                                onClick={() => setProfileRegPage((p) => Math.max(1, p - 1))}
+                              >
+                                <ChevronLeft className="size-3.5" /> Previous
+                              </Button>
+                              <span className="font-bold text-muted-foreground">
+                                Page {currentPage} of {totalPages}
+                              </span>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs px-2 gap-1"
+                                disabled={currentPage >= totalPages}
+                                onClick={() => setProfileRegPage((p) => Math.min(totalPages, p + 1))}
+                              >
+                                Next <ChevronRight className="size-3.5" />
+                              </Button>
+                            </div>
+                          </div>
                         )}
-                      </TableBody>
-                    </Table>
-                  </div>
+                      </>
+                    );
+                  })()}
                 </TabsContent>
 
                 {/* Sub-Tab 2: Isolated Ledger Entries */}
                 <TabsContent value="ledger" className="mt-3">
-                  <div className="rounded-xl border border-border overflow-x-auto">
-                    <Table className="text-xs">
-                      <TableHeader className="bg-muted/40 font-bold">
-                        <TableRow>
-                          <TableHead>Date</TableHead>
-                          <TableHead>Voucher</TableHead>
-                          <TableHead>Particulars</TableHead>
-                          <TableHead className="text-right">Debit</TableHead>
-                          <TableHead className="text-right">Credit</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {profileData.ledgerEntries?.length === 0 ? (
-                          <TableRow>
-                            <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                              No ledger transactions recorded for {selectedProfileKarigar.name}.
-                            </TableCell>
-                          </TableRow>
-                        ) : (
-                          profileData.ledgerEntries?.map((e: any, idx: number) => (
-                            <TableRow key={idx}>
-                              <TableCell className="text-muted-foreground">{e.date}</TableCell>
-                              <TableCell className="font-bold text-amber-700">{e.vno || e.voucher}</TableCell>
-                              <TableCell className="font-medium">{e.particulars}</TableCell>
-                              <TableCell className="num text-right font-bold text-rose-600">{e.debit ? (e.debit > 100 ? inr(e.debit) : grams(e.debit)) : "—"}</TableCell>
-                              <TableCell className="num text-right font-bold text-emerald-600">{e.credit ? (e.credit > 100 ? inr(e.credit) : grams(e.credit)) : "—"}</TableCell>
-                            </TableRow>
-                          ))
+                  {(() => {
+                    const ledgerRows = profileData.ledgerEntries || [];
+                    const totalPages = Math.ceil(ledgerRows.length / 15) || 1;
+                    const currentPage = Math.min(profileLedgerPage, totalPages);
+                    const pagedRows = ledgerRows.slice((currentPage - 1) * 15, currentPage * 15);
+
+                    return (
+                      <>
+                        <div className="rounded-xl border border-border overflow-x-auto">
+                          <Table className="text-xs">
+                            <TableHeader className="bg-muted/40 font-bold">
+                              <TableRow>
+                                <TableHead>Date</TableHead>
+                                <TableHead>Voucher</TableHead>
+                                <TableHead>Particulars</TableHead>
+                                <TableHead className="text-right">Debit</TableHead>
+                                <TableHead className="text-right">Credit</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {ledgerRows.length === 0 ? (
+                                <TableRow>
+                                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                                    No ledger transactions recorded for {selectedProfileKarigar.name}.
+                                  </TableCell>
+                                </TableRow>
+                              ) : (
+                                pagedRows.map((e: any, idx: number) => (
+                                  <TableRow key={idx}>
+                                    <TableCell className="text-muted-foreground">{e.date}</TableCell>
+                                    <TableCell className="font-bold text-amber-700">{e.vno || e.voucher}</TableCell>
+                                    <TableCell className="font-medium">{e.particulars}</TableCell>
+                                    <TableCell className="num text-right font-bold text-rose-600">{e.debit ? (e.debit > 100 ? inr(e.debit) : grams(e.debit)) : "—"}</TableCell>
+                                    <TableCell className="num text-right font-bold text-emerald-600">{e.credit ? (e.credit > 100 ? inr(e.credit) : grams(e.credit)) : "—"}</TableCell>
+                                  </TableRow>
+                                ))
+                              )}
+                            </TableBody>
+                          </Table>
+                        </div>
+                        {ledgerRows.length > 0 && (
+                          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2">
+                            <span className="text-muted-foreground font-medium">
+                              Showing {(currentPage - 1) * 15 + 1} to {Math.min(currentPage * 15, ledgerRows.length)} of {ledgerRows.length} entries (15 per page)
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs px-2 gap-1"
+                                disabled={currentPage <= 1}
+                                onClick={() => setProfileLedgerPage((p) => Math.max(1, p - 1))}
+                              >
+                                <ChevronLeft className="size-3.5" /> Previous
+                              </Button>
+                              <span className="font-bold text-muted-foreground">
+                                Page {currentPage} of {totalPages}
+                              </span>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs px-2 gap-1"
+                                disabled={currentPage >= totalPages}
+                                onClick={() => setProfileLedgerPage((p) => Math.min(totalPages, p + 1))}
+                              >
+                                Next <ChevronRight className="size-3.5" />
+                              </Button>
+                            </div>
+                          </div>
                         )}
-                      </TableBody>
-                    </Table>
-                  </div>
+                      </>
+                    );
+                  })()}
                 </TabsContent>
 
                 {/* Sub-Tab 3: Isolated Jobwork Orders */}
                 <TabsContent value="jobworks" className="mt-3">
-                  <div className="rounded-xl border border-border overflow-x-auto">
-                    <Table className="text-xs">
-                      <TableHeader className="bg-amber-500/10 font-bold">
-                        <TableRow>
-                          <TableHead>Job No</TableHead>
-                          <TableHead>Date</TableHead>
-                          <TableHead>Item Name</TableHead>
-                          <TableHead>Target Purity</TableHead>
-                          <TableHead className="text-right">Issued Fine</TableHead>
-                          <TableHead className="text-right">Returned Fine</TableHead>
-                          <TableHead>Status</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {profileData.jobworks?.length === 0 ? (
-                          <TableRow>
-                            <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                              No jobwork orders assigned to {selectedProfileKarigar.name}.
-                            </TableCell>
-                          </TableRow>
-                        ) : (
-                          profileData.jobworks?.map((j: any) => (
-                            <TableRow key={j._id || j.jobNo}>
-                              <TableCell className="font-bold text-amber-700">{j.jobNo}</TableCell>
-                              <TableCell className="text-muted-foreground">{j.issueDate}</TableCell>
-                              <TableCell className="font-medium">{j.itemName}</TableCell>
-                              <TableCell>{j.targetPurity}</TableCell>
-                              <TableCell className="num text-right font-bold text-amber-800">{grams(j.fineGoldIssued || 0)}</TableCell>
-                              <TableCell className="num text-right font-bold text-emerald-700">{j.fineGoldReturned ? grams(j.fineGoldReturned) : "—"}</TableCell>
-                              <TableCell>
-                                <StatusPill status={j.status || "Issued / In Production"} />
-                              </TableCell>
-                            </TableRow>
-                          ))
+                  {(() => {
+                    const jobs = profileData.jobworks || [];
+                    const totalPages = Math.ceil(jobs.length / 15) || 1;
+                    const currentPage = Math.min(profileJobPage, totalPages);
+                    const pagedRows = jobs.slice((currentPage - 1) * 15, currentPage * 15);
+
+                    return (
+                      <>
+                        <div className="rounded-xl border border-border overflow-x-auto">
+                          <Table className="text-xs">
+                            <TableHeader className="bg-amber-500/10 font-bold">
+                              <TableRow>
+                                <TableHead>Job No</TableHead>
+                                <TableHead>Date</TableHead>
+                                <TableHead>Item Name</TableHead>
+                                <TableHead>Target Purity</TableHead>
+                                <TableHead className="text-right">Issued Fine</TableHead>
+                                <TableHead className="text-right">Returned Fine</TableHead>
+                                <TableHead>Status</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {jobs.length === 0 ? (
+                                <TableRow>
+                                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                                    No jobwork orders assigned to {selectedProfileKarigar.name}.
+                                  </TableCell>
+                                </TableRow>
+                              ) : (
+                                pagedRows.map((j: any) => (
+                                  <TableRow key={j._id || j.jobNo}>
+                                    <TableCell className="font-bold text-amber-700">{j.jobNo}</TableCell>
+                                    <TableCell className="text-muted-foreground">{j.issueDate}</TableCell>
+                                    <TableCell className="font-medium">{j.itemName}</TableCell>
+                                    <TableCell>{j.targetPurity}</TableCell>
+                                    <TableCell className="num text-right font-bold text-amber-800">{grams(j.fineGoldIssued || 0)}</TableCell>
+                                    <TableCell className="num text-right font-bold text-emerald-700">{j.fineGoldReturned ? grams(j.fineGoldReturned) : "—"}</TableCell>
+                                    <TableCell>
+                                      <StatusPill status={j.status || "Issued / In Production"} />
+                                    </TableCell>
+                                  </TableRow>
+                                ))
+                              )}
+                            </TableBody>
+                          </Table>
+                        </div>
+                        {jobs.length > 0 && (
+                          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2">
+                            <span className="text-muted-foreground font-medium">
+                              Showing {(currentPage - 1) * 15 + 1} to {Math.min(currentPage * 15, jobs.length)} of {jobs.length} entries (15 per page)
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs px-2 gap-1"
+                                disabled={currentPage <= 1}
+                                onClick={() => setProfileJobPage((p) => Math.max(1, p - 1))}
+                              >
+                                <ChevronLeft className="size-3.5" /> Previous
+                              </Button>
+                              <span className="font-bold text-muted-foreground">
+                                Page {currentPage} of {totalPages}
+                              </span>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs px-2 gap-1"
+                                disabled={currentPage >= totalPages}
+                                onClick={() => setProfileJobPage((p) => Math.min(totalPages, p + 1))}
+                              >
+                                Next <ChevronRight className="size-3.5" />
+                              </Button>
+                            </div>
+                          </div>
                         )}
-                      </TableBody>
-                    </Table>
-                  </div>
+                      </>
+                    );
+                  })()}
                 </TabsContent>
               </Tabs>
             </div>

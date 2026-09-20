@@ -18,6 +18,8 @@ import {
   Layers,
   Printer,
   X,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
@@ -95,6 +97,19 @@ export function SuppliersPage() {
   // Selected Supplier for Profile / Ledger View
   const [selectedSupplier, setSelectedSupplier] = useState<any>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+
+  // Pagination States (Strictly 15 lines per page)
+  const PAGE_SIZE = 15;
+  const [supplierPage, setSupplierPage] = useState(1);
+  const [statementPage, setStatementPage] = useState(1);
+
+  useEffect(() => {
+    setSupplierPage(1);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    setStatementPage(1);
+  }, [selectedSupplier]);
 
   // Dialog States
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
@@ -387,6 +402,12 @@ export function SuppliersPage() {
     });
   }, [suppliers, searchQuery]);
 
+  // 15-Item Pagination Calculation for Suppliers Directory (Strictly 15 per page)
+  const totalSupplierPages = Math.ceil(filteredSuppliers.length / PAGE_SIZE) || 1;
+  const safeSupplierPage = Math.min(supplierPage, totalSupplierPages);
+  const startSupplierIndex = (safeSupplierPage - 1) * PAGE_SIZE;
+  const pagedSuppliers = filteredSuppliers.slice(startSupplierIndex, startSupplierIndex + PAGE_SIZE);
+
   // Aggregate Summary Metrics
   const totalPayableCash = suppliers.reduce((sum, s) => sum + Math.abs(Number(s.outstanding || s.cashAmountOpening) || 0), 0);
   const totalPayableGold = suppliers.reduce((sum, s) => sum + Math.abs(Number(s.fineGoldBalance || s.goldFineOpening) || 0), 0);
@@ -487,13 +508,13 @@ export function SuppliersPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredSuppliers.map((sup, idx) => {
+                pagedSuppliers.map((sup, idx) => {
                   const cashBal = Number(sup.outstanding || sup.cashAmountOpening) || 0;
                   const goldBal = Number(sup.fineGoldBalance || sup.goldFineOpening) || 0;
 
                   return (
                     <TableRow key={sup._id || sup.code} className="hover:bg-muted/40 transition-colors border-b border-border/40">
-                      <TableCell className="text-center font-bold text-xs text-muted-foreground">{idx + 1}</TableCell>
+                      <TableCell className="text-center font-bold text-xs text-muted-foreground">{startSupplierIndex + idx + 1}</TableCell>
                       <TableCell>
                         <div className="flex flex-col">
                           <span className="font-extrabold text-foreground text-xs">{sup.name}</span>
@@ -567,6 +588,40 @@ export function SuppliersPage() {
               )}
             </TableBody>
           </Table>
+
+          {/* Suppliers Directory 15-Item Pagination Controls */}
+          {filteredSuppliers.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border/80 bg-muted/20">
+              <div className="text-xs text-muted-foreground font-semibold">
+                Showing <span className="font-bold text-foreground">{startSupplierIndex + 1}</span> to{" "}
+                <span className="font-bold text-foreground">{Math.min(startSupplierIndex + PAGE_SIZE, filteredSuppliers.length)}</span> of{" "}
+                <span className="font-bold text-foreground">{filteredSuppliers.length}</span> suppliers (15 per page)
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-3 text-xs font-bold gap-1"
+                  onClick={() => setSupplierPage((p) => Math.max(1, p - 1))}
+                  disabled={safeSupplierPage <= 1}
+                >
+                  <ChevronLeft className="size-4" /> Previous
+                </Button>
+                <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                  Page {safeSupplierPage} of {totalSupplierPages}
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-3 text-xs font-bold gap-1"
+                  onClick={() => setSupplierPage((p) => Math.min(totalSupplierPages, p + 1))}
+                  disabled={safeSupplierPage >= totalSupplierPages}
+                >
+                  Next <ChevronRight className="size-4" />
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </Panel>
 
@@ -953,9 +1008,20 @@ export function SuppliersPage() {
                         <TableCell className="text-muted-foreground">Opening Ledger Balance</TableCell>
                       </TableRow>
 
-                      {purchaseOrders
-                        .filter((p) => p.supplier === selectedSupplier.name)
-                        .map((po, pIdx) => (
+                      {(() => {
+                        const supplierOrders = selectedSupplier
+                          ? purchaseOrders.filter((p) => {
+                              const sName = (selectedSupplier.name || "").toLowerCase().trim();
+                              const fName = (selectedSupplier.firmName || "").toLowerCase().trim();
+                              const pSup = (p.supplier || "").toLowerCase().trim();
+                              return pSup === sName || pSup === fName || pSup.includes(sName) || sName.includes(pSup);
+                            })
+                          : [];
+                        const totalStatementPages = Math.ceil(supplierOrders.length / PAGE_SIZE) || 1;
+                        const safeStatementPage = Math.min(statementPage, totalStatementPages);
+                        const pagedStatementOrders = supplierOrders.slice((safeStatementPage - 1) * PAGE_SIZE, safeStatementPage * PAGE_SIZE);
+
+                        return pagedStatementOrders.map((po, pIdx) => (
                           <TableRow key={pIdx}>
                             <TableCell className="font-medium">{po.date}</TableCell>
                             <TableCell>
@@ -970,9 +1036,59 @@ export function SuppliersPage() {
                             <TableCell className="num text-right text-muted-foreground">—</TableCell>
                             <TableCell className="text-muted-foreground text-[11px]">Inward Purchase Invoice #{po.billNo || po.no}</TableCell>
                           </TableRow>
-                        ))}
+                        ));
+                      })()}
                     </TableBody>
                   </Table>
+
+                  {/* Supplier Khata 15-Item Pagination Controls */}
+                  {(() => {
+                    const supplierOrders = selectedSupplier
+                      ? purchaseOrders.filter((p) => {
+                          const sName = (selectedSupplier.name || "").toLowerCase().trim();
+                          const fName = (selectedSupplier.firmName || "").toLowerCase().trim();
+                          const pSup = (p.supplier || "").toLowerCase().trim();
+                          return pSup === sName || pSup === fName || pSup.includes(sName) || sName.includes(pSup);
+                        })
+                      : [];
+                    const totalStatementPages = Math.ceil(supplierOrders.length / PAGE_SIZE) || 1;
+                    const safeStatementPage = Math.min(statementPage, totalStatementPages);
+
+                    if (supplierOrders.length <= PAGE_SIZE) return null;
+
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20">
+                        <div className="text-xs text-muted-foreground font-semibold">
+                          Showing <span className="font-bold text-foreground">{(safeStatementPage - 1) * PAGE_SIZE + 1}</span> to{" "}
+                          <span className="font-bold text-foreground">{Math.min(safeStatementPage * PAGE_SIZE, supplierOrders.length)}</span> of{" "}
+                          <span className="font-bold text-foreground">{supplierOrders.length}</span> invoices (15 per page)
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 px-3 text-xs font-bold gap-1"
+                            onClick={() => setStatementPage((p) => Math.max(1, p - 1))}
+                            disabled={safeStatementPage <= 1}
+                          >
+                            <ChevronLeft className="size-4" /> Previous
+                          </Button>
+                          <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                            Page {safeStatementPage} of {totalStatementPages}
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 px-3 text-xs font-bold gap-1"
+                            onClick={() => setStatementPage((p) => Math.min(totalStatementPages, p + 1))}
+                            disabled={safeStatementPage >= totalStatementPages}
+                          >
+                            Next <ChevronRight className="size-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </TabsContent>
 

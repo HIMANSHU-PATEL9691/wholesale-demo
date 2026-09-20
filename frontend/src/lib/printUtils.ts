@@ -7,6 +7,10 @@ export function printKhataStatement(
     partyName: string;
     closingBalance: number;
     closingBalanceType: string;
+    closingGoldBalance?: number;
+    closingGoldBalanceType?: string;
+    closingSilverBalance?: number;
+    closingSilverBalanceType?: string;
     entries: Array<{
       date: string;
       voucher?: string;
@@ -14,8 +18,16 @@ export function printKhataStatement(
       particulars?: string;
       debit: number;
       credit: number;
+      goldDebit?: number;
+      goldCredit?: number;
+      silverDebit?: number;
+      silverCredit?: number;
       runningBalance: number;
       balanceType: string;
+      runningGoldBalance?: number;
+      goldBalanceType?: string;
+      runningSilverBalance?: number;
+      silverBalanceType?: string;
     }>;
   },
   startDate?: string,
@@ -46,22 +58,50 @@ export function printKhataStatement(
   const entries = statementData.entries || [];
   const totalDebit = entries.reduce((acc, e) => acc + (Number(e.debit) || 0), 0);
   const totalCredit = entries.reduce((acc, e) => acc + (Number(e.credit) || 0), 0);
+  const totalGoldDr = entries.reduce((acc, e) => acc + (Number(e.goldDebit) || 0), 0);
+  const totalGoldCr = entries.reduce((acc, e) => acc + (Number(e.goldCredit) || 0), 0);
+  const totalSilverDr = entries.reduce((acc, e) => acc + (Number(e.silverDebit) || 0), 0);
+  const totalSilverCr = entries.reduce((acc, e) => acc + (Number(e.silverCredit) || 0), 0);
 
   const formatCurrency = (val: number) =>
     "₹" + Number(val || 0).toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 0 });
 
+  const formatGrams = (val: number) =>
+    Number(val || 0).toFixed(3) + "g";
+
   const rowsHtml = entries.length > 0
-    ? entries.map((entry, idx) => `
+    ? entries.map((entry, idx) => {
+      const drParts: string[] = [];
+      if (entry.debit > 0) drParts.push(formatCurrency(entry.debit));
+      if (entry.goldDebit && entry.goldDebit > 0) drParts.push(`${formatGrams(entry.goldDebit)} Gold`);
+      if (entry.silverDebit && entry.silverDebit > 0) drParts.push(`${formatGrams(entry.silverDebit)} Silver`);
+
+      const crParts: string[] = [];
+      if (entry.credit > 0) crParts.push(formatCurrency(entry.credit));
+      if (entry.goldCredit && entry.goldCredit > 0) crParts.push(`${formatGrams(entry.goldCredit)} Gold`);
+      if (entry.silverCredit && entry.silverCredit > 0) crParts.push(`${formatGrams(entry.silverCredit)} Silver`);
+
+      const balParts: string[] = [];
+      balParts.push(`${entry.balanceType || ""} ${formatCurrency(entry.runningBalance)}`);
+      if (entry.runningGoldBalance && entry.runningGoldBalance > 0) {
+        balParts.push(`<span style="color:#b45309;font-weight:700;">${entry.goldBalanceType || "Gold"} ${formatGrams(entry.runningGoldBalance)}</span>`);
+      }
+      if (entry.runningSilverBalance && entry.runningSilverBalance > 0) {
+        balParts.push(`<span style="color:#475569;font-weight:700;">${entry.silverBalanceType || "Silver"} ${formatGrams(entry.runningSilverBalance)}</span>`);
+      }
+
+      return `
       <tr>
         <td style="text-align: center; color: #64748b; font-weight: 600;">${idx + 1}</td>
         <td style="font-weight: 600; white-space: nowrap;">${entry.date || "—"}</td>
         <td style="font-family: ui-monospace, monospace; font-weight: 700; color: #1e293b;">${entry.voucher || entry.vno || "—"}</td>
         <td style="color: #1e293b;">${entry.particulars || "—"}</td>
-        <td style="text-align: right; color: #dc2626; font-weight: 700;">${entry.debit > 0 ? formatCurrency(entry.debit) : "—"}</td>
-        <td style="text-align: right; color: #16a34a; font-weight: 700;">${entry.credit > 0 ? formatCurrency(entry.credit) : "—"}</td>
-        <td style="text-align: right; font-weight: 800; color: #0f172a;">${entry.balanceType || ""} ${formatCurrency(entry.runningBalance)}</td>
+        <td style="text-align: right; color: #dc2626; font-weight: 700;">${drParts.length > 0 ? drParts.join("<br/>") : "—"}</td>
+        <td style="text-align: right; color: #16a34a; font-weight: 700;">${crParts.length > 0 ? crParts.join("<br/>") : "—"}</td>
+        <td style="text-align: right; font-weight: 800; color: #0f172a; line-height: 1.4;">${balParts.join("<br/>")}</td>
       </tr>
-    `).join("")
+      `;
+    }).join("")
     : `<tr><td colspan="7" style="text-align: center; padding: 28px; color: #64748b; font-style: italic;">No transactions recorded during selected statement period.</td></tr>`;
 
   const dateRangeStr = (startDate && endDate)
@@ -238,22 +278,32 @@ export function printKhataStatement(
         <span>Period: <b>${dateRangeStr}</b></span>
       </div>
     </div>
-    <div class="balance-box">
-      <div class="balance-label">Period Closing Balance</div>
-      <div class="balance-amount">${statementData.closingBalanceType || ""} ${formatCurrency(statementData.closingBalance)}</div>
+    <div class="balance-box" style="display: flex; gap: 14px; text-align: right;">
+      <div>
+        <div class="balance-label">Cash Balance</div>
+        <div class="balance-amount" style="font-size: 15px; font-weight: 800; color: #0f172a;">${statementData.closingBalanceType || ""} ${formatCurrency(statementData.closingBalance)}</div>
+      </div>
+      <div>
+        <div class="balance-label">Fine Gold</div>
+        <div class="balance-amount" style="font-size: 15px; font-weight: 800; color: #b45309;">${statementData.closingGoldBalanceType || "Gold"} ${formatGrams(statementData.closingGoldBalance || 0)}</div>
+      </div>
+      <div>
+        <div class="balance-label">Fine Silver</div>
+        <div class="balance-amount" style="font-size: 15px; font-weight: 800; color: #475569;">${statementData.closingSilverBalanceType || "Silver"} ${formatGrams(statementData.closingSilverBalance || 0)}</div>
+      </div>
     </div>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th style="width: 40px; text-align: center;">S.No</th>
-        <th style="width: 85px; text-align: left;">Date</th>
-        <th style="width: 100px; text-align: left;">Voucher #</th>
+        <th style="width: 35px; text-align: center;">S.No</th>
+        <th style="width: 80px; text-align: left;">Date</th>
+        <th style="width: 95px; text-align: left;">Voucher #</th>
         <th style="text-align: left;">Particulars</th>
-        <th style="width: 110px; text-align: right;">Debit (₹)</th>
-        <th style="width: 110px; text-align: right;">Credit (₹)</th>
-        <th style="width: 135px; text-align: right;">Running Balance</th>
+        <th style="width: 120px; text-align: right;">Debit (Lena)</th>
+        <th style="width: 120px; text-align: right;">Credit (Jama)</th>
+        <th style="width: 150px; text-align: right;">Running Balances</th>
       </tr>
     </thead>
     <tbody>
@@ -262,9 +312,21 @@ export function printKhataStatement(
     <tfoot>
       <tr class="totals-row">
         <td colspan="4" style="text-align: right; text-transform: uppercase; font-weight: 800; font-size: 10px;">Period Totals:</td>
-        <td style="text-align: right; color: #dc2626; font-size: 11px;">${formatCurrency(totalDebit)}</td>
-        <td style="text-align: right; color: #16a34a; font-size: 11px;">${formatCurrency(totalCredit)}</td>
-        <td style="text-align: right; font-size: 11px;">${statementData.closingBalanceType || ""} ${formatCurrency(statementData.closingBalance)}</td>
+        <td style="text-align: right; color: #dc2626; font-size: 10.5px; line-height: 1.3;">
+          ${formatCurrency(totalDebit)}
+          ${totalGoldDr > 0 ? `<br/><span style="color:#b45309;font-weight:700;">${formatGrams(totalGoldDr)} Gold</span>` : ""}
+          ${totalSilverDr > 0 ? `<br/><span style="color:#475569;font-weight:700;">${formatGrams(totalSilverDr)} Silver</span>` : ""}
+        </td>
+        <td style="text-align: right; color: #16a34a; font-size: 10.5px; line-height: 1.3;">
+          ${formatCurrency(totalCredit)}
+          ${totalGoldCr > 0 ? `<br/><span style="color:#b45309;font-weight:700;">${formatGrams(totalGoldCr)} Gold</span>` : ""}
+          ${totalSilverCr > 0 ? `<br/><span style="color:#475569;font-weight:700;">${formatGrams(totalSilverCr)} Silver</span>` : ""}
+        </td>
+        <td style="text-align: right; font-size: 10.5px; line-height: 1.3;">
+          <div>${statementData.closingBalanceType || ""} ${formatCurrency(statementData.closingBalance)}</div>
+          <div style="color:#b45309;font-weight:700;">${statementData.closingGoldBalanceType || "Gold"} ${formatGrams(statementData.closingGoldBalance || 0)}</div>
+          <div style="color:#475569;font-weight:700;">${statementData.closingSilverBalanceType || "Silver"} ${formatGrams(statementData.closingSilverBalance || 0)}</div>
+        </td>
       </tr>
     </tfoot>
   </table>

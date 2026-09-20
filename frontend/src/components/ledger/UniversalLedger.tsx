@@ -8,6 +8,8 @@ import {
   RefreshCw,
   Eye,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { getUniversalLedgerApi, reconcileUniversalLedgerApi } from "../../lib/api";
 
@@ -37,6 +39,10 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [selectedEntry, setSelectedEntry] = useState<any | null>(null);
+
+  // 15 lines per page pagination state
+  const PAGE_SIZE = 15;
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Reconciliation State
   const [reconcileData, setReconcileData] = useState<any | null>(null);
@@ -431,96 +437,139 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/80 font-mono text-xs">
-                {entries.map((item, index) => {
-                  const formattedDate = item.dateStr || new Date(item.transactionDate).toLocaleDateString("en-IN");
+                {(() => {
+                  const totalPages = Math.ceil(entries.length / PAGE_SIZE) || 1;
+                  const safePage = Math.min(currentPage, totalPages);
+                  const startIndex = (safePage - 1) * PAGE_SIZE;
+                  const paginatedEntries = entries.slice(startIndex, startIndex + PAGE_SIZE);
 
-                  return (
-                    <tr key={item._id || item.transactionId || index} className="hover:bg-amber-50/30 transition-colors">
-                      <td className="py-3 px-4 text-slate-600 font-sans font-medium whitespace-nowrap">{formattedDate}</td>
-                      <td className="py-3 px-4 font-bold text-amber-700 whitespace-nowrap">
-                        {item.referenceNumber || item.referenceId || item.transactionId}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap font-sans">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100/70 text-amber-800 border border-amber-200 mr-1.5">
-                          {item.module}
-                        </span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          item.transactionType === "STAGE_HANDOVER"
-                            ? "bg-blue-100 text-blue-900 border border-blue-300"
-                            : item.transactionType === "STAGE_RECEIPT"
-                            ? "bg-indigo-100 text-indigo-900 border border-indigo-300"
-                            : item.transactionType === "METAL_ADDED"
-                            ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
-                            : item.transactionType === "METAL_DEDUCTED"
-                            ? "bg-rose-100 text-rose-900 border border-rose-300"
-                            : item.transactionType === "VAULT_RESTOCK"
-                            ? "bg-purple-100 text-purple-900 border border-purple-300"
-                            : "text-slate-800 font-semibold"
-                        }`}>
-                          {item.transactionType === "STAGE_HANDOVER"
-                            ? "Handover (Aage Diya)"
-                            : item.transactionType === "STAGE_RECEIPT"
-                            ? "Receipt (Prapt Kiya)"
-                            : item.transactionType === "METAL_ADDED"
-                            ? "Metal Added (+Cr)"
-                            : item.transactionType === "METAL_DEDUCTED"
-                            ? "Metal Loss/Deducted (-Dr)"
-                            : item.transactionType === "VAULT_RESTOCK"
-                            ? "Vault Restock"
-                            : item.transactionType}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 font-sans font-semibold text-slate-900 whitespace-nowrap">
-                        {item.fromPartyName && item.toPartyName && item.fromPartyName !== item.toPartyName ? (
-                          <div className="flex items-center gap-1.5 font-bold">
-                            <span className="text-amber-800 dark:text-amber-400">{item.fromPartyName}</span>
-                            <span className="text-muted-foreground font-normal text-xs">➔</span>
-                            <span className="text-blue-700 dark:text-blue-400">{item.toPartyName}</span>
-                          </div>
-                        ) : (
-                          <span>{item.partyName || item.fromPartyName || item.toPartyName || "—"}</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 font-sans text-slate-600 max-w-[320px] truncate" title={item.remarks || item.productName}>
-                        {item.remarks || item.productName || "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right font-bold text-emerald-600 bg-emerald-50/50 rounded-sm">
-                        {item.inQuantity ? `+${item.inQuantity}` : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right font-bold text-rose-600 bg-rose-50/50 rounded-sm">
-                        {item.outQuantity ? `-${item.outQuantity}` : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right font-bold text-emerald-600">
-                        {item.inWeight || item.inFineWeight ? `+${item.inWeight || item.inFineWeight}g` : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right font-bold text-rose-600">
-                        {item.outWeight || item.outFineWeight ? `-${item.outWeight || item.outFineWeight}g` : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right font-bold text-rose-600">
-                        {item.debitAmount ? `₹${item.debitAmount.toLocaleString("en-IN")}` : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right font-bold text-emerald-600">
-                        {item.creditAmount ? `₹${item.creditAmount.toLocaleString("en-IN")}` : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right font-black text-slate-900 whitespace-nowrap bg-slate-50/80">
-                        {item.balanceAmount ? `₹${item.balanceAmount.toLocaleString("en-IN")} ${item.balanceType || ""}` : item.balanceWeight ? `${item.balanceWeight}g` : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        <button
-                          onClick={() => setSelectedEntry(item)}
-                          className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg border border-slate-200 transition-all shadow-2xs"
-                          title="View Details"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                  return paginatedEntries.map((item, index) => {
+                    const formattedDate = item.dateStr || new Date(item.transactionDate).toLocaleDateString("en-IN");
+
+                    return (
+                      <tr key={item._id || item.transactionId || index} className="hover:bg-amber-50/30 transition-colors">
+                        <td className="py-3 px-4 text-slate-600 font-sans font-medium whitespace-nowrap">{formattedDate}</td>
+                        <td className="py-3 px-4 font-bold text-amber-700 whitespace-nowrap">
+                          {item.referenceNumber || item.referenceId || item.transactionId}
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap font-sans">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100/70 text-amber-800 border border-amber-200 mr-1.5">
+                            {item.module}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            item.transactionType === "STAGE_HANDOVER"
+                              ? "bg-blue-100 text-blue-900 border border-blue-300"
+                              : item.transactionType === "STAGE_RECEIPT"
+                              ? "bg-indigo-100 text-indigo-900 border border-indigo-300"
+                              : item.transactionType === "METAL_ADDED"
+                              ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                              : item.transactionType === "METAL_DEDUCTED"
+                              ? "bg-rose-100 text-rose-900 border border-rose-300"
+                              : item.transactionType === "VAULT_RESTOCK"
+                              ? "bg-purple-100 text-purple-900 border border-purple-300"
+                              : "text-slate-800 font-semibold"
+                          }`}>
+                            {item.transactionType === "STAGE_HANDOVER"
+                              ? "Handover (Aage Diya)"
+                              : item.transactionType === "STAGE_RECEIPT"
+                              ? "Receipt (Prapt Kiya)"
+                              : item.transactionType === "METAL_ADDED"
+                              ? "Metal Added (+Cr)"
+                              : item.transactionType === "METAL_DEDUCTED"
+                              ? "Metal Loss/Deducted (-Dr)"
+                              : item.transactionType === "VAULT_RESTOCK"
+                              ? "Vault Restock"
+                              : item.transactionType}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-sans font-semibold text-slate-900 whitespace-nowrap">
+                          {item.fromPartyName && item.toPartyName && item.fromPartyName !== item.toPartyName ? (
+                            <div className="flex items-center gap-1.5 font-bold">
+                              <span className="text-amber-800 dark:text-amber-400">{item.fromPartyName}</span>
+                              <span className="text-muted-foreground font-normal text-xs">➔</span>
+                              <span className="text-blue-700 dark:text-blue-400">{item.toPartyName}</span>
+                            </div>
+                          ) : (
+                            <span>{item.partyName || item.fromPartyName || item.toPartyName || "—"}</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 font-sans text-slate-600 max-w-[320px] truncate" title={item.remarks || item.productName}>
+                          {item.remarks || item.productName || "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold text-emerald-600 bg-emerald-50/50 rounded-sm">
+                          {item.inQuantity ? `+${item.inQuantity}` : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold text-rose-600 bg-rose-50/50 rounded-sm">
+                          {item.outQuantity ? `-${item.outQuantity}` : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold text-emerald-600">
+                          {item.inWeight || item.inFineWeight ? `+${item.inWeight || item.inFineWeight}g` : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold text-rose-600">
+                          {item.outWeight || item.outFineWeight ? `-${item.outWeight || item.outFineWeight}g` : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold text-rose-600">
+                          {item.debitAmount ? `₹${item.debitAmount.toLocaleString("en-IN")}` : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right font-bold text-emerald-600">
+                          {item.creditAmount ? `₹${item.creditAmount.toLocaleString("en-IN")}` : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-right font-black text-slate-900 whitespace-nowrap bg-slate-50/80">
+                          {item.balanceAmount ? `₹${item.balanceAmount.toLocaleString("en-IN")} ${item.balanceType || ""}` : item.balanceWeight ? `${item.balanceWeight}g` : "—"}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <button
+                            onClick={() => setSelectedEntry(item)}
+                            className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg border border-slate-200 transition-all shadow-2xs"
+                            title="View Details"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  });
+                })()}
               </tbody>
             </table>
           </div>
         )}
+
+        {/* 15 lines per page pagination */}
+        {!loading && entries.length > 0 && (() => {
+          const totalPages = Math.ceil(entries.length / PAGE_SIZE) || 1;
+          const safePage = Math.min(currentPage, totalPages);
+          const startIndex = (safePage - 1) * PAGE_SIZE;
+
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 bg-slate-50/50">
+              <div className="text-xs text-slate-500 font-semibold">
+                Showing <span className="font-bold text-slate-800">{startIndex + 1}</span> to{" "}
+                <span className="font-bold text-slate-800">{Math.min(startIndex + PAGE_SIZE, entries.length)}</span> of{" "}
+                <span className="font-bold text-slate-800">{entries.length}</span> live transactions (15 per page)
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 rounded-lg border border-slate-200 shadow-2xs transition-all"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> Previous
+                </button>
+                <span className="text-xs font-bold text-slate-700 px-2 py-1 rounded bg-slate-100 border border-slate-200">
+                  Page {safePage} of {totalPages}
+                </span>
+                <button
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages}
+                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 rounded-lg border border-slate-200 shadow-2xs transition-all"
+                >
+                  Next <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Transaction Details Modal */}

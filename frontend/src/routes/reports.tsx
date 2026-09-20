@@ -25,6 +25,8 @@ import {
   ArrowDownLeft,
   FileText,
   FileCheck,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard, StatusPill } from "@/components/erp/ui";
@@ -81,6 +83,20 @@ export function ReportsPage() {
   const [dailyBookSubTab, setDailyBookSubTab] = useState<"day" | "cash" | "gold" | "silver">("day");
   const [stockSubTab, setStockSubTab] = useState<"item" | "stamp" | "loose" | "register">("item");
   const [adminSubTab, setAdminSubTab] = useState<"trial" | "weight_trial" | "pnl">("trial");
+
+  // Pagination States (Strictly 15 lines per page)
+  const PAGE_SIZE = 15;
+  const [dailyBookPage, setDailyBookPage] = useState(1);
+  const [stockPage, setStockPage] = useState(1);
+  const [partyPage, setPartyPage] = useState(1);
+
+  useEffect(() => {
+    setDailyBookPage(1);
+  }, [searchQuery, startDate, endDate, dailyBookSubTab]);
+
+  useEffect(() => {
+    setStockPage(1);
+  }, [stockSubTab]);
 
   useEffect(() => {
     const load = async () => {
@@ -204,6 +220,19 @@ export function ReportsPage() {
     stampPurityMap[stamp].value += Number(l.value || (l.netWt || l.weight || 0) * 8800);
   });
   const stampPurityList = Object.values(stampPurityMap);
+
+  // 15-Item Pagination Calculations (Strictly 15 per page)
+  const totalDayBookPages = Math.ceil(filteredDayBook.length / PAGE_SIZE) || 1;
+  const safeDayBookPage = Math.min(dailyBookPage, totalDayBookPages);
+  const pagedDayBook = filteredDayBook.slice((safeDayBookPage - 1) * PAGE_SIZE, safeDayBookPage * PAGE_SIZE);
+
+  const totalStockPages = Math.ceil(lots.length / PAGE_SIZE) || 1;
+  const safeStockPage = Math.min(stockPage, totalStockPages);
+  const pagedLots = lots.slice((safeStockPage - 1) * PAGE_SIZE, safeStockPage * PAGE_SIZE);
+
+  const totalPartyPages = Math.ceil(customers.length / PAGE_SIZE) || 1;
+  const safePartyPage = Math.min(partyPage, totalPartyPages);
+  const pagedCustomers = customers.slice((safePartyPage - 1) * PAGE_SIZE, safePartyPage * PAGE_SIZE);
 
   const handleExport = (reportName: string) => {
     try {
@@ -472,7 +501,7 @@ export function ReportsPage() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredDayBook.map((row, idx) => (
+                      pagedDayBook.map((row, idx) => (
                         <TableRow key={idx} className="hover:bg-muted/30">
                           <TableCell className="num text-slate-600">{row.date}</TableCell>
                           <TableCell>
@@ -521,6 +550,40 @@ export function ReportsPage() {
                     )}
                   </TableBody>
                 </Table>
+              )}
+
+              {/* Day Book 15-Item Pagination Controls */}
+              {filteredDayBook.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border/70 bg-muted/20">
+                  <div className="text-xs text-muted-foreground font-semibold">
+                    Showing <span className="font-bold text-foreground">{(safeDayBookPage - 1) * PAGE_SIZE + 1}</span> to{" "}
+                    <span className="font-bold text-foreground">{Math.min(safeDayBookPage * PAGE_SIZE, filteredDayBook.length)}</span> of{" "}
+                    <span className="font-bold text-foreground">{filteredDayBook.length}</span> records (15 per page)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setDailyBookPage((p) => Math.max(1, p - 1))}
+                      disabled={safeDayBookPage <= 1}
+                    >
+                      <ChevronLeft className="size-4" /> Previous
+                    </Button>
+                    <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                      Page {safeDayBookPage} of {totalDayBookPages}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setDailyBookPage((p) => Math.min(totalDayBookPages, p + 1))}
+                      disabled={safeDayBookPage >= totalDayBookPages}
+                    >
+                      Next <ChevronRight className="size-4" />
+                    </Button>
+                  </div>
+                </div>
               )}
             </div>
           </Panel>
@@ -637,13 +700,13 @@ export function ReportsPage() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      lots.map((l, i) => {
+                      pagedLots.map((l, i) => {
                         const net = l.netWt || l.weight || 0;
                         const touch = l.touch || 91.6;
                         const fine = l.fineWt || (net * (touch / 100));
                         return (
                           <TableRow key={l._id || i} className="hover:bg-muted/30">
-                            <TableCell className="font-extrabold text-amber-800 font-mono">{l.lot || `LOT-${i+1}`}</TableCell>
+                            <TableCell className="font-extrabold text-amber-800 font-mono">{l.lot || `LOT-${(safeStockPage - 1) * PAGE_SIZE + i + 1}`}</TableCell>
                             <TableCell className="font-bold text-foreground">{l.name || l.metal || "Gold Jewellery"}</TableCell>
                             <TableCell className="num text-slate-600">{l.purity || l.stamp || "22K"}</TableCell>
                             <TableCell className="text-right num text-slate-500">{grams(net * 0.8)}</TableCell>
@@ -658,6 +721,40 @@ export function ReportsPage() {
                     )}
                   </TableBody>
                 </Table>
+
+                {/* Stock 15-Item Pagination Controls */}
+                {lots.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border/70 bg-muted/20">
+                    <div className="text-xs text-muted-foreground font-semibold">
+                      Showing <span className="font-bold text-foreground">{(safeStockPage - 1) * PAGE_SIZE + 1}</span> to{" "}
+                      <span className="font-bold text-foreground">{Math.min(safeStockPage * PAGE_SIZE, lots.length)}</span> of{" "}
+                      <span className="font-bold text-foreground">{lots.length}</span> lots (15 per page)
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 px-3 text-xs font-bold gap-1"
+                        onClick={() => setStockPage((p) => Math.max(1, p - 1))}
+                        disabled={safeStockPage <= 1}
+                      >
+                        <ChevronLeft className="size-4" /> Previous
+                      </Button>
+                      <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                        Page {safeStockPage} of {totalStockPages}
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 px-3 text-xs font-bold gap-1"
+                        onClick={() => setStockPage((p) => Math.min(totalStockPages, p + 1))}
+                        disabled={safeStockPage >= totalStockPages}
+                      >
+                        Next <ChevronRight className="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </Panel>
@@ -702,11 +799,11 @@ export function ReportsPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    customers.map((c, i) => {
+                    pagedCustomers.map((c, i) => {
                       const out = c.outstanding || 0;
                       return (
                         <TableRow key={c._id || i} className="hover:bg-muted/30">
-                          <TableCell className="num font-bold text-primary">{c.code || `CST-${i+1}`}</TableCell>
+                          <TableCell className="num font-bold text-primary">{c.code || `CST-${(safePartyPage - 1) * PAGE_SIZE + i + 1}`}</TableCell>
                           <TableCell className="font-extrabold text-foreground">{c.name}</TableCell>
                           <TableCell className="text-slate-600">{c.city || "—"}</TableCell>
                           <TableCell className="text-right num text-slate-500">{inr(out * 0.3)}</TableCell>
@@ -724,6 +821,40 @@ export function ReportsPage() {
                   )}
                 </TableBody>
               </Table>
+
+              {/* Party Outstandings 15-Item Pagination Controls */}
+              {customers.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border/70 bg-muted/20">
+                  <div className="text-xs text-muted-foreground font-semibold">
+                    Showing <span className="font-bold text-foreground">{(safePartyPage - 1) * PAGE_SIZE + 1}</span> to{" "}
+                    <span className="font-bold text-foreground">{Math.min(safePartyPage * PAGE_SIZE, customers.length)}</span> of{" "}
+                    <span className="font-bold text-foreground">{customers.length}</span> party accounts (15 per page)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setPartyPage((p) => Math.max(1, p - 1))}
+                      disabled={safePartyPage <= 1}
+                    >
+                      <ChevronLeft className="size-4" /> Previous
+                    </Button>
+                    <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                      Page {safePartyPage} of {totalPartyPages}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setPartyPage((p) => Math.min(totalPartyPages, p + 1))}
+                      disabled={safePartyPage >= totalPartyPages}
+                    >
+                      Next <ChevronRight className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </Panel>
         </TabsContent>
