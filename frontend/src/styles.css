@@ -363,7 +363,6 @@
 @media print {
   /* ── Reset: white background, black text ─────────────────────── */
   * {
-    color-adjust: exact !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -374,6 +373,7 @@
     padding: 0 !important;
     font-size: 11pt !important;
     -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   /* ── Hide the app shell, keep the portal ──────────────────── */

@@ -17,9 +17,6 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   Sliders,
-  Check,
-  X,
-  Edit2,
   ChevronRight,
   Sparkles,
 } from "lucide-react";
@@ -35,7 +32,6 @@ import {
 } from "@/lib/api";
 import { inr } from "@/lib/erp-data";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 
 export function Dashboard() {
   const navigate = useNavigate();
@@ -48,14 +44,6 @@ export function Dashboard() {
   const sessionStr = typeof window !== "undefined" ? localStorage.getItem("aurum_user") : null;
   const user = sessionStr ? JSON.parse(sessionStr) : null;
   const userName = user?.name || "Rakesh Mehta";
-
-  // Opening Cash Balance
-  const [openingCash, setOpeningCash] = useState<number>(() => {
-    const saved = localStorage.getItem("aurum_opening_cash");
-    return saved !== null ? parseFloat(saved) : 29456;
-  });
-  const [isEditingOpeningCash, setIsEditingOpeningCash] = useState(false);
-  const [tempOpeningCash, setTempOpeningCash] = useState<string>(openingCash.toString());
 
   // Data states
   const [loading, setLoading] = useState(true);
@@ -98,19 +86,6 @@ export function Dashboard() {
   useEffect(() => {
     refreshData();
   }, [refreshData]);
-
-  // Handle Opening Cash Save
-  const handleSaveOpeningCash = () => {
-    const val = parseFloat(tempOpeningCash);
-    if (!isNaN(val) && val >= 0) {
-      setOpeningCash(val);
-      localStorage.setItem("aurum_opening_cash", val.toString());
-      setIsEditingOpeningCash(false);
-      toast.success(`Opening Cash set to ${inr(val)}`);
-    } else {
-      toast.error("Please enter a valid amount");
-    }
-  };
 
   // Filtered transactions & metrics for actual software features
   const dailyStats = useMemo(() => {
@@ -170,9 +145,6 @@ export function Dashboard() {
     // 10. Suppliers Directory
     const supplierCount = 12; // Active suppliers registered
 
-    // Closing Cash = Opening Cash + Cash Receipts + Cash Sales - Cash Payments - Cash Purchases - Expenses
-    const closingCash = openingCash + jamaTotal + saleTotal - diyaTotal - purchaseTotal - expenseTotal;
-
     return {
       saleCount,
       saleTotal,
@@ -193,9 +165,8 @@ export function Dashboard() {
       customerCount,
       totalReceivables,
       supplierCount,
-      closingCash,
     };
-  }, [invoices, purchases, ledgerEntries, karigarVouchers, lots, customers, selectedDate, openingCash]);
+  }, [invoices, purchases, ledgerEntries, karigarVouchers, lots, customers, selectedDate]);
 
   // Global Keyboard Shortcuts Listener for software links
   useEffect(() => {
@@ -406,67 +377,6 @@ export function Dashboard() {
               </div>
             </div>
 
-            {/* Opening Cash & Closing Cash Bar */}
-            <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
-              {/* Opening Cash */}
-              <div className="flex items-center gap-3 rounded-lg border border-sky-300/60 dark:border-sky-800/80 bg-sky-50/70 dark:bg-sky-950/40 px-4 py-2.5 shadow-2xs">
-                <div>
-                  <span className="text-[10px] font-black tracking-wider text-sky-800 dark:text-sky-300 uppercase block">
-                    Opening Cash
-                  </span>
-                  {isEditingOpeningCash ? (
-                    <div className="flex items-center gap-1.5 mt-1">
-                      <Input
-                        type="number"
-                        value={tempOpeningCash}
-                        onChange={(e) => setTempOpeningCash(e.target.value)}
-                        className="h-7 w-28 text-xs font-extrabold bg-card"
-                        autoFocus
-                      />
-                      <Button size="icon" className="h-7 size-7" onClick={handleSaveOpeningCash}>
-                        <Check className="size-3.5" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 size-7"
-                        onClick={() => setIsEditingOpeningCash(false)}
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-lg font-black text-sky-950 dark:text-sky-100 num">
-                        {inr(openingCash)}
-                      </span>
-                      <button
-                        onClick={() => {
-                          setTempOpeningCash(openingCash.toString());
-                          setIsEditingOpeningCash(true);
-                        }}
-                        className="text-sky-600 hover:text-sky-800 dark:text-sky-400 p-1 rounded hover:bg-sky-200/50"
-                        title="Edit Opening Cash"
-                      >
-                        <Edit2 className="size-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Closing Cash */}
-              <div className="flex items-center gap-3 rounded-lg border border-emerald-300/60 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/40 px-4 py-2.5 shadow-2xs">
-                <div>
-                  <span className="text-[10px] font-black tracking-wider text-emerald-800 dark:text-emerald-300 uppercase block">
-                    Closing Cash
-                  </span>
-                  <span className="text-lg font-black text-emerald-950 dark:text-emerald-100 num mt-0.5 block">
-                    {inr(dailyStats.closingCash)}
-                  </span>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
 

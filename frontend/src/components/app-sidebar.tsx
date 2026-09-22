@@ -19,6 +19,7 @@ import {
   Bell,
   UserCheck,
   LogOut,
+  Wallet,
 } from "lucide-react";
 
 import {
@@ -60,6 +61,7 @@ const groups: { label: string; items: { title: string; url: string; icon: typeof
     label: "Accounts & MIS",
     items: [
       { title: "Accounts & Ledger", url: "/accounts", icon: Landmark, shortcut: "F5" },
+      { title: "Cashbook & Treasury", url: "/cashbook", icon: Wallet, shortcut: "Alt+C" },
       { title: "Expense Vouchers", url: "/expenses", icon: Receipt, shortcut: "F8" },
       { title: "Reports & Tax", url: "/reports", icon: BarChart3, shortcut: "F9" },
     ],

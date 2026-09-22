@@ -13,6 +13,7 @@ import { NotificationsPage } from "./routes/notifications";
 import { KarigarsPage } from "./routes/karigars";
 import { SuppliersPage } from "./routes/suppliers";
 import { ExpensesPage } from "./routes/expenses";
+import { CashbookPage } from "./routes/cashbook";
 
 export function App() {
   return (
@@ -28,6 +29,7 @@ export function App() {
           <Route path="/karigars" element={<KarigarsPage />} />
           <Route path="/billing" element={<BillingPage />} />
           <Route path="/accounts" element={<AccountsPage />} />
+          <Route path="/cashbook" element={<CashbookPage />} />
           <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
