@@ -56,7 +56,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { getLedgerEntriesApi, getInvoicesApi, getPurchaseOrdersApi, deleteLedgerEntryApi } from "@/lib/api";
+import {
+  getLedgerEntriesApi,
+  getInvoicesApi,
+  getPurchaseOrdersApi,
+  deleteLedgerEntryApi,
+  createLedgerEntryApi,
+} from "@/lib/api";
 
 const inr = (v: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(v || 0);
@@ -82,56 +88,10 @@ interface ICashbookEntry {
 export function CashbookPage() {
   const [loading, setLoading] = useState(true);
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
-  
-  // Custom user-added cashbook entries (saved in localStorage for 100% safety)
-  const [customEntries, setCustomEntries] = useState<ICashbookEntry[]>(() => {
-    try {
-      const saved = localStorage.getItem("aurum_custom_cashbook");
-      return saved ? JSON.parse(saved) : [];
-    } catch (e) {
-      return [];
-    }
-  });
-
-  // Account Opening Balances
-  const [cashOpeningBalance] = useState<number>(() => {
-    const saved = localStorage.getItem("aurum_opening_cash");
-    return saved ? parseFloat(saved) : 0;
-  });
-
-  const [bankOpeningBalance] = useState<number>(() => {
-    const saved = localStorage.getItem("aurum_opening_bank");
-    return saved ? parseFloat(saved) : 0;
-  });
 
   // Deletion Modal State
   const [entryToDelete, setEntryToDelete] = useState<ICashbookEntry | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-
-  const handleDeleteConfirm = async () => {
-    if (!entryToDelete) return;
-    setIsDeleting(true);
-    try {
-      if (entryToDelete.isBackend || entryToDelete.id.startsWith("led_")) {
-        const dbId = entryToDelete.originalId || entryToDelete.id.replace("led_", "");
-        if (dbId) {
-          await deleteLedgerEntryApi(dbId);
-        }
-        await loadData();
-      } else {
-        const updated = customEntries.filter((e) => e.id !== entryToDelete.id);
-        setCustomEntries(updated);
-        localStorage.setItem("aurum_custom_cashbook", JSON.stringify(updated));
-      }
-      toast.success("Transaction deleted successfully!");
-    } catch (err: any) {
-      console.error("Failed to delete transaction:", err);
-      toast.error(err.message || "Failed to delete transaction");
-    } finally {
-      setIsDeleting(false);
-      setEntryToDelete(null);
-    }
-  };
 
   // Filters
   const [searchTerm, setSearchTerm] = useState("");
@@ -175,15 +135,11 @@ export function CashbookPage() {
     10: 0,
   });
 
-  // Load existing ERP transactions
+  // Load existing ERP transactions directly from MongoDB
   const loadData = async () => {
     setLoading(true);
     try {
-      const [led] = await Promise.all([
-        getLedgerEntriesApi().catch(() => []),
-        getInvoicesApi().catch(() => []),
-        getPurchaseOrdersApi().catch(() => []),
-      ]);
+      const led = await getLedgerEntriesApi().catch(() => []);
       setLedgerEntries(led || []);
     } catch (err) {
       console.error("Error loading cashbook data:", err);
@@ -193,83 +149,157 @@ export function CashbookPage() {
   };
 
   useEffect(() => {
+    // Purge any stale dummy/test custom entries from localStorage
+    try {
+      localStorage.removeItem("aurum_custom_cashbook");
+      localStorage.removeItem("aurum_opening_cash");
+      localStorage.removeItem("aurum_opening_bank");
+    } catch (e) {}
     loadData();
   }, []);
 
-  // Save custom entries to localStorage
-  const saveCustomEntry = (entry: ICashbookEntry) => {
-    const updated = [entry, ...customEntries];
-    setCustomEntries(updated);
-    localStorage.setItem("aurum_custom_cashbook", JSON.stringify(updated));
+  // Handle Delete Entry from Database
+  const handleDeleteConfirm = async () => {
+    if (!entryToDelete) return;
+    setIsDeleting(true);
+    try {
+      const dbId = entryToDelete.originalId || entryToDelete.id;
+      if (dbId) {
+        await deleteLedgerEntryApi(dbId);
+      }
+      toast.success("Transaction permanently deleted from database!");
+      await loadData();
+    } catch (err: any) {
+      console.error("Failed to delete transaction:", err);
+      toast.error(err.message || "Failed to delete transaction from database");
+    } finally {
+      setIsDeleting(false);
+      setEntryToDelete(null);
+    }
   };
 
-  // Compile unified cashbook entries from ERP ledger + Custom Entries
+  // Compile unified cashbook entries directly from live MongoDB database
   const allCashbookEntries = useMemo(() => {
     const list: ICashbookEntry[] = [];
 
-    // 1. From Ledger Entries
     ledgerEntries.forEach((e) => {
-      const isJama = e.voucherType === "Jama" || e.type === "Receipt" || (e.credit > 0 && !e.debit);
-      const isDiya = e.voucherType === "Diya" || e.type === "Payment" || (e.debit > 0 && !e.credit);
-      const isExpense = e.voucherType === "Expense";
-      
+      // Never show cancelled entries
+      if (e.isCancelled) return;
+
+      const isTransfer =
+        e.voucherType === "Transfer" ||
+        e.voucherType === "CONTRA" ||
+        (e.particulars && e.particulars.toLowerCase().includes("fund transfer"));
+      const isJama =
+        e.voucherType === "Jama" ||
+        e.voucherType?.includes("Jama") ||
+        e.type === "Receipt" ||
+        (e.credit > 0 && !e.debit);
+      const isDiya =
+        e.voucherType === "Diya" ||
+        e.voucherType?.includes("Diya") ||
+        e.type === "Payment" ||
+        (e.debit > 0 && !e.credit);
+      const isExpense = e.voucherType === "Expense" || e.voucherType?.includes("Expense");
+
       const mode = (e.paymentMode || "Cash").toUpperCase();
+      const accField = (e.account || "").toUpperCase();
       let acc: "CASH" | "BANK" | "UPI" = "CASH";
-      if (mode.includes("BANK") || mode.includes("CHEQUE") || mode.includes("NEFT") || mode.includes("RTGS")) {
+      if (
+        mode.includes("BANK") ||
+        mode.includes("CHEQUE") ||
+        mode.includes("NEFT") ||
+        mode.includes("RTGS") ||
+        accField.includes("BANK") ||
+        accField.includes("HDFC")
+      ) {
         acc = "BANK";
-      } else if (mode.includes("UPI") || mode.includes("PAYTM") || mode.includes("GPAY") || mode.includes("CARD")) {
+      } else if (
+        mode.includes("UPI") ||
+        mode.includes("PAYTM") ||
+        mode.includes("GPAY") ||
+        mode.includes("PHONEPE") ||
+        accField.includes("UPI")
+      ) {
         acc = "UPI";
       }
 
       const dateStr: string = e.date || e.createdAt?.split("T")[0] || new Date().toISOString().split("T")[0];
+      const entryId = String(e._id || e.id || "");
+      if (!entryId) return;
 
-      if (isJama) {
-        list.push({
-          id: `led_${e._id || e.id || Math.random()}`,
-          originalId: String(e._id || e.id || ""),
-          isBackend: true,
-          date: dateStr,
-          vno: e.vno || e.voucherNo,
-          account: acc,
-          accountName: acc === "CASH" ? "Cash Counter" : acc === "BANK" ? "HDFC Bank" : "UPI / PhonePe",
-          type: "INFLOW",
-          category: "Customer Receipt (Jama)",
-          partyName: e.party || e.particulars || "Customer",
-          amount: e.credit || e.creditAmount || e.amount || 0,
-          paymentMode: e.paymentMode || "Cash",
-          referenceNo: e.referenceNo,
-          notes: e.notes,
-          createdAt: e.createdAt || e.date || new Date().toISOString(),
-        });
+      if (isTransfer) {
+        const isTransferIn = (e.credit || 0) > 0;
+        const amt = isTransferIn ? e.credit : (e.debit || 0);
+        if (amt > 0) {
+          list.push({
+            id: entryId,
+            originalId: entryId,
+            isBackend: true,
+            date: dateStr,
+            vno: e.vno || e.voucher || "-",
+            account: acc,
+            accountName: acc === "CASH" ? "Cash Counter" : acc === "BANK" ? "HDFC Bank" : "UPI / PhonePe",
+            type: isTransferIn ? "INFLOW" : "OUTFLOW",
+            category: "Self Transfer",
+            partyName: e.party || "Internal Transfer",
+            amount: amt,
+            paymentMode: e.paymentMode || "Transfer",
+            referenceNo: e.referenceNo,
+            notes: e.notes || e.particulars,
+            createdAt: e.createdAt || e.date || new Date().toISOString(),
+          });
+        }
+      } else if (isJama) {
+        const amt = e.credit || e.creditAmount || e.amount || 0;
+        if (amt > 0) {
+          list.push({
+            id: entryId,
+            originalId: entryId,
+            isBackend: true,
+            date: dateStr,
+            vno: e.vno || e.voucher || "-",
+            account: acc,
+            accountName: acc === "CASH" ? "Cash Counter" : acc === "BANK" ? "HDFC Bank" : "UPI / PhonePe",
+            type: "INFLOW",
+            category: e.particulars?.includes("Bhaav Kaat") ? "Bhaav Kaat Jama" : "Customer Receipt (Jama)",
+            partyName: e.party || e.particulars || "Customer",
+            amount: amt,
+            paymentMode: e.paymentMode || "Cash",
+            referenceNo: e.referenceNo,
+            notes: e.notes || e.particulars,
+            createdAt: e.createdAt || e.date || new Date().toISOString(),
+          });
+        }
       } else if (isDiya || isExpense) {
-        list.push({
-          id: `led_${e._id || e.id || Math.random()}`,
-          originalId: String(e._id || e.id || ""),
-          isBackend: true,
-          date: dateStr,
-          vno: e.vno || e.voucherNo,
-          account: acc,
-          accountName: acc === "CASH" ? "Cash Counter" : acc === "BANK" ? "HDFC Bank" : "UPI / PhonePe",
-          type: "OUTFLOW",
-          category: isExpense ? "Store Expense" : "Supplier Payment (Diya)",
-          partyName: e.party || e.particulars || "Party",
-          amount: e.debit || e.debitAmount || e.amount || 0,
-          paymentMode: e.paymentMode || "Cash",
-          referenceNo: e.referenceNo,
-          notes: e.notes,
-          createdAt: e.createdAt || e.date || new Date().toISOString(),
-        });
+        const amt = e.debit || e.debitAmount || e.amount || 0;
+        if (amt > 0) {
+          list.push({
+            id: entryId,
+            originalId: entryId,
+            isBackend: true,
+            date: dateStr,
+            vno: e.vno || e.voucher || "-",
+            account: acc,
+            accountName: acc === "CASH" ? "Cash Counter" : acc === "BANK" ? "HDFC Bank" : "UPI / PhonePe",
+            type: "OUTFLOW",
+            category: isExpense ? "Store Expense" : "Supplier Payment (Diya)",
+            partyName: e.party || e.particulars || "Party",
+            amount: amt,
+            paymentMode: e.paymentMode || "Cash",
+            referenceNo: e.referenceNo,
+            notes: e.notes || e.particulars,
+            createdAt: e.createdAt || e.date || new Date().toISOString(),
+          });
+        }
       }
     });
 
-    // 2. Add Custom Entries
-    list.push(...customEntries);
-
     // Sort descending by date/createdAt
     return list.sort((a, b) => new Date(b.createdAt || b.date).getTime() - new Date(a.createdAt || a.date).getTime());
-  }, [ledgerEntries, customEntries]);
+  }, [ledgerEntries]);
 
-  // Calculate live account balances
+  // Calculate live account balances strictly from database entries
   const balances = useMemo(() => {
     let cashInflow = 0;
     let cashOutflow = 0;
@@ -291,8 +321,8 @@ export function CashbookPage() {
       }
     });
 
-    const cashCurrent = cashOpeningBalance + cashInflow - cashOutflow;
-    const bankCurrent = bankOpeningBalance + bankInflow - bankOutflow;
+    const cashCurrent = cashInflow - cashOutflow;
+    const bankCurrent = bankInflow - bankOutflow;
     const upiCurrent = upiInflow - upiOutflow;
     const totalLiquidity = cashCurrent + bankCurrent + upiCurrent;
 
@@ -310,7 +340,7 @@ export function CashbookPage() {
       totalInflow: cashInflow + bankInflow + upiInflow,
       totalOutflow: cashOutflow + bankOutflow + upiOutflow,
     };
-  }, [allCashbookEntries, cashOpeningBalance, bankOpeningBalance]);
+  }, [allCashbookEntries]);
 
   // Filtered List for Table
   const filteredEntries = useMemo(() => {
@@ -342,8 +372,8 @@ export function CashbookPage() {
     });
   }, [allCashbookEntries, searchTerm, selectedAccountFilter, selectedTypeFilter, selectedDateFilter]);
 
-  // Handle Create Entry
-  const handleAddEntrySubmit = (e: React.FormEvent) => {
+  // Handle Create Entry - Live directly in MongoDB
+  const handleAddEntrySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseFloat(newEntry.amount);
     if (isNaN(amt) || amt <= 0) {
@@ -351,51 +381,56 @@ export function CashbookPage() {
       return;
     }
 
-    const entry: ICashbookEntry = {
-      id: `cb_${Date.now()}`,
-      date: new Date().toISOString().split("T")[0] || "",
-      vno: `CB-${Math.floor(1000 + Math.random() * 9000)}`,
-      account: newEntry.account,
-      accountName:
-        newEntry.account === "CASH"
-          ? "Cash Counter"
-          : newEntry.account === "BANK"
-          ? "HDFC Bank"
-          : "PhonePe UPI",
-      type: newEntry.type,
-      category:
-        newEntry.category === "CUSTOMER_JAMA"
-          ? "Customer Receipt (Jama)"
-          : newEntry.category === "SUPPLIER_DIYA"
-          ? "Supplier Payment (Diya)"
-          : newEntry.category === "EXPENSE"
-          ? "Direct Expense"
-          : "Other Cash Adjustment",
-      partyName: newEntry.partyName || "Direct Transaction",
-      amount: amt,
-      paymentMode: newEntry.paymentMode,
-      referenceNo: newEntry.referenceNo,
-      notes: newEntry.notes,
-      createdAt: new Date().toISOString(),
-    };
+    try {
+      const isIncome = newEntry.type === "INFLOW";
+      const vType = isIncome
+        ? "Jama"
+        : newEntry.category === "EXPENSE"
+        ? "Expense"
+        : "Diya";
 
-    saveCustomEntry(entry);
-    toast.success(`${newEntry.type === "INFLOW" ? "Paisa Received" : "Paisa Paid"} record added!`);
-    setIsAddModalOpen(false);
-    setNewEntry({
-      type: "INFLOW",
-      account: "CASH",
-      category: "CUSTOMER_JAMA",
-      partyName: "",
-      amount: "",
-      paymentMode: "Cash",
-      referenceNo: "",
-      notes: "",
-    });
+      const payload = {
+        date: new Date().toISOString().split("T")[0],
+        voucherType: vType,
+        account:
+          newEntry.account === "CASH"
+            ? "Cash Counter"
+            : newEntry.account === "BANK"
+            ? "HDFC Bank"
+            : "UPI / PhonePe",
+        party: newEntry.partyName || (isIncome ? "Cash Receipt" : "Cash Payment"),
+        particulars:
+          newEntry.notes ||
+          `${isIncome ? "Cash/Bank Inflow (Jama)" : "Cash/Bank Outflow (Diya)"} via ${newEntry.paymentMode}`,
+        credit: isIncome ? amt : 0,
+        debit: isIncome ? 0 : amt,
+        paymentMode: newEntry.paymentMode,
+        referenceNo: newEntry.referenceNo,
+        notes: newEntry.notes,
+      };
+
+      await createLedgerEntryApi(payload);
+      toast.success(`${isIncome ? "Paisa Received (Jama)" : "Paisa Paid (Diya)"} saved live to database!`);
+      setIsAddModalOpen(false);
+      setNewEntry({
+        type: "INFLOW",
+        account: "CASH",
+        category: "CUSTOMER_JAMA",
+        partyName: "",
+        amount: "",
+        paymentMode: "Cash",
+        referenceNo: "",
+        notes: "",
+      });
+      await loadData();
+    } catch (err: any) {
+      console.error("Error creating entry in database:", err);
+      toast.error(err.message || "Failed to save entry to database");
+    }
   };
 
-  // Handle Fund Transfer
-  const handleTransferSubmit = (e: React.FormEvent) => {
+  // Handle Fund Transfer - Live Double Entry in MongoDB
+  const handleTransferSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseFloat(transferForm.amount);
     if (isNaN(amt) || amt <= 0) {
@@ -407,36 +442,54 @@ export function CashbookPage() {
       return;
     }
 
-    const timestamp = new Date().toISOString();
-    const dateStr = timestamp.split("T")[0] || "";
-    const transferId = `TRF-${Math.floor(1000 + Math.random() * 9000)}`;
+    try {
+      const todayStr = new Date().toISOString().split("T")[0];
+      const noteText = transferForm.notes || "Internal Fund Transfer";
 
-    const sourceEntry: ICashbookEntry = {
-      id: `trf_out_${Date.now()}`,
-      date: dateStr,
-      vno: transferId,
-      account: transferForm.fromAccount,
-      accountName: transferForm.fromAccount === "CASH" ? "Cash Counter" : "HDFC Bank Account",
-      type: "TRANSFER",
-      category: `Self Transfer to ${transferForm.toAccount === "BANK" ? "Bank" : "Cash"}`,
-      partyName: `Internal Transfer`,
-      amount: amt,
-      paymentMode: transferForm.fromAccount === "CASH" ? "Cash Deposit" : "Bank Withdrawal",
-      referenceNo: transferForm.referenceNo || transferId,
-      notes: transferForm.notes || "Internal Cash & Bank Transfer",
-      createdAt: timestamp,
-    };
+      // 1. Source Account: Outflow (Debit)
+      await createLedgerEntryApi({
+        date: todayStr,
+        voucherType: "Transfer",
+        account: transferForm.fromAccount === "CASH" ? "Cash Counter" : "HDFC Bank",
+        party: `Transfer to ${transferForm.toAccount === "BANK" ? "Bank" : "Cash Counter"}`,
+        particulars: `Fund transfer out to ${transferForm.toAccount}: ${noteText}`,
+        debit: amt,
+        credit: 0,
+        paymentMode: transferForm.fromAccount === "CASH" ? "Cash" : "Bank Transfer",
+        referenceNo: transferForm.referenceNo,
+        notes: noteText,
+      });
 
-    saveCustomEntry(sourceEntry);
-    toast.success(`Successfully transferred ${inr(amt)} from ${transferForm.fromAccount} to ${transferForm.toAccount}`);
-    setIsTransferModalOpen(false);
-    setTransferForm({
-      fromAccount: "CASH",
-      toAccount: "BANK",
-      amount: "",
-      referenceNo: "",
-      notes: "",
-    });
+      // 2. Destination Account: Inflow (Credit)
+      await createLedgerEntryApi({
+        date: todayStr,
+        voucherType: "Transfer",
+        account: transferForm.toAccount === "BANK" ? "HDFC Bank" : "Cash Counter",
+        party: `Transfer from ${transferForm.fromAccount === "CASH" ? "Cash Counter" : "Bank"}`,
+        particulars: `Fund transfer in from ${transferForm.fromAccount}: ${noteText}`,
+        credit: amt,
+        debit: 0,
+        paymentMode: transferForm.toAccount === "BANK" ? "Bank Transfer" : "Cash",
+        referenceNo: transferForm.referenceNo,
+        notes: noteText,
+      });
+
+      toast.success(
+        `Successfully transferred ${inr(amt)} from ${transferForm.fromAccount} to ${transferForm.toAccount} (saved in database)`
+      );
+      setIsTransferModalOpen(false);
+      setTransferForm({
+        fromAccount: "CASH",
+        toAccount: "BANK",
+        amount: "",
+        referenceNo: "",
+        notes: "",
+      });
+      await loadData();
+    } catch (err: any) {
+      console.error("Error executing transfer in database:", err);
+      toast.error(err.message || "Failed to execute transfer in database");
+    }
   };
 
   // Calculated Physical Gulla Total

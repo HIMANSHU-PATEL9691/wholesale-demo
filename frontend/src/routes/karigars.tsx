@@ -377,6 +377,466 @@ export function KarigarsPage() {
     setLoadingProfile(false);
   };
 
+  // HANDLER: Dedicated Professional A4 Print for Karigar Passbook & Statement
+  const handlePrintKarigarPassbook = () => {
+    if (!selectedProfileKarigar) {
+      toast.error("No Karigar selected for printing");
+      return;
+    }
+
+    const regRows = profileData.registerRows || [];
+    const summary = profileData.summary || {};
+    const fineBal = summary.goldFineBalance !== undefined
+      ? summary.goldFineBalance
+      : (selectedProfileKarigar.fineGoldBalance || 0);
+    const cashBal = selectedProfileKarigar.cashBalance || summary.cashBalance || 0;
+    const issuedFine = summary.totalIssuedFine || 0;
+    const receivedFine = summary.totalReceivedFine || 0;
+
+    let totalPc = 0;
+    let totalGr = 0;
+    let totalNet = 0;
+    let totalFine = 0;
+
+    const rowsHtml = regRows
+      .map((r: any) => {
+        const pc = Number(r.pc) || 0;
+        const gr = Number(r.grWt) || 0;
+        const wt = Number(r.wt) || 0;
+        const fine = Number(r.fine) || 0;
+        totalPc += pc;
+        totalGr += gr;
+        totalNet += wt;
+        totalFine += fine;
+
+        const isIssue = r.type === "I";
+        const typeLabel = isIssue ? "ISSUE" : "RETURN";
+        const typeBg = isIssue ? "#fef3c7" : "#d1fae5";
+        const typeColor = isIssue ? "#92400e" : "#065f46";
+
+        return `
+        <tr>
+          <td style="padding: 5px 6px; border: 1px solid #000; text-align: center; color: #475569;">${r.date || "—"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000; text-align: center;">
+            <span style="display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 9px; font-weight: 900; background: ${typeBg}; color: ${typeColor};">
+              ${typeLabel}
+            </span>
+          </td>
+          <td style="padding: 5px 6px; border: 1px solid #000; text-align: center; font-weight: bold; color: #b45309;">${r.refNo || "—"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000; font-weight: 600;">${r.itemName || "—"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000; text-align: center;">${r.stamp || "—"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000; text-align: right; font-family: monospace;">${pc !== 0 ? pc : "—"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000; text-align: right; font-family: monospace;">${gr !== 0 ? gr.toFixed(3) : "—"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000; text-align: right; font-family: monospace; font-weight: bold;">${wt !== 0 ? wt.toFixed(3) : "—"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000; text-align: right; font-family: monospace; color: #475569;">${r.tunch ? Number(r.tunch).toFixed(2) : "—"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000; text-align: right; font-family: monospace; color: #475569;">${r.wstg ? Number(r.wstg).toFixed(2) : "—"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000; text-align: right; font-family: monospace; font-weight: 900; color: ${fine < 0 ? "#b91c1c" : fine > 0 ? "#047857" : "#000000"};">
+            ${fine !== 0 ? (fine > 0 ? `+${fine.toFixed(3)}` : fine.toFixed(3)) : "0.000"}
+          </td>
+        </tr>
+      `;
+      })
+      .join("");
+
+
+
+    const netBalText =
+      fineBal < 0
+        ? `+${Math.abs(fineBal).toFixed(3)} g (Metal Added by Karigar · Store owes Karigar)`
+        : fineBal > 0
+        ? `-${fineBal.toFixed(3)} g (Metal Deducted / Loss (Dr) · Karigar owes Store)`
+        : `0.000 g (Entire Metal Balance Settled)`;
+
+    const netBalColor = fineBal < 0 ? "#047857" : fineBal > 0 ? "#b91c1c" : "#334155";
+    const netBalBg = fineBal < 0 ? "#f0fdf4" : fineBal > 0 ? "#fef2f2" : "#f8fafc";
+    const printDate = new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Karigar Passbook - ${selectedProfileKarigar.name} (${selectedProfileKarigar.code})</title>
+          <style>
+            @page {
+              size: A4 portrait;
+              margin: 8mm 10mm 10mm 10mm;
+            }
+            * {
+              box-sizing: border-box;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            body {
+              font-family: 'Segoe UI', Arial, sans-serif;
+              font-size: 11px;
+              color: #000000;
+              margin: 0;
+              padding: 0;
+              background: #ffffff;
+            }
+            .header-table {
+              width: 100%;
+              border-collapse: collapse;
+              border-bottom: 2px solid #000000;
+              margin-bottom: 8px;
+              padding-bottom: 6px;
+            }
+            .header-table td {
+              vertical-align: middle;
+            }
+            .brand-name {
+              font-size: 20px;
+              font-weight: 900;
+              text-transform: uppercase;
+              letter-spacing: 0.5px;
+              color: #000000;
+            }
+            .brand-sub {
+              font-size: 10px;
+              font-weight: bold;
+              color: #78350f;
+              text-transform: uppercase;
+              margin-top: 1px;
+            }
+            .brand-address {
+              font-size: 9.5px;
+              color: #334155;
+              margin-top: 2px;
+            }
+            .doc-card {
+              border: 1.5px solid #000000;
+              border-radius: 4px;
+              padding: 6px 10px;
+              text-align: right;
+              background: #f8fafc;
+            }
+            .doc-title {
+              font-size: 11.5px;
+              font-weight: 900;
+              text-transform: uppercase;
+              letter-spacing: 0.5px;
+              color: #000000;
+            }
+            .doc-meta {
+              font-size: 9.5px;
+              font-weight: 600;
+              color: #475569;
+              margin-top: 2px;
+            }
+            .profile-bar {
+              border: 1.5px solid #000000;
+              border-radius: 4px;
+              padding: 8px 12px;
+              margin-bottom: 8px;
+              background: #f8fafc;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+            }
+            .profile-name {
+              font-size: 16px;
+              font-weight: 900;
+              text-transform: uppercase;
+              color: #000000;
+            }
+            .profile-code {
+              display: inline-block;
+              margin-left: 8px;
+              background: #000000;
+              color: #ffffff;
+              padding: 2px 7px;
+              border-radius: 3px;
+              font-family: monospace;
+              font-size: 11px;
+              font-weight: bold;
+            }
+            .profile-meta {
+              font-size: 10px;
+              font-weight: 600;
+              color: #334155;
+              margin-top: 2px;
+            }
+            .kpi-grid {
+              display: grid;
+              grid-template-columns: repeat(4, 1fr);
+              gap: 6px;
+              margin-bottom: 8px;
+            }
+            .kpi-box {
+              border: 1.5px solid #000000;
+              border-radius: 4px;
+              padding: 5px 8px;
+              background: #ffffff;
+            }
+            .kpi-title {
+              font-size: 8.5px;
+              font-weight: 800;
+              text-transform: uppercase;
+              color: #64748b;
+              display: block;
+            }
+            .kpi-value {
+              font-size: 13px;
+              font-weight: 900;
+              font-family: monospace;
+              margin-top: 1px;
+              display: block;
+            }
+            .net-banner {
+              border: 2px solid ${netBalColor};
+              border-radius: 4px;
+              padding: 6px 12px;
+              margin-bottom: 10px;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              background: ${netBalBg};
+            }
+            .net-banner-title {
+              font-size: 11px;
+              font-weight: 900;
+              text-transform: uppercase;
+              color: #000000;
+            }
+            .net-banner-sub {
+              font-size: 9.5px;
+              font-weight: bold;
+              color: ${netBalColor};
+              margin-top: 1px;
+            }
+            .net-banner-amount {
+              font-size: 16px;
+              font-weight: 900;
+              font-family: monospace;
+              color: ${netBalColor};
+            }
+            .section-header {
+              margin-bottom: 4px;
+              font-size: 10.5px;
+              font-weight: 900;
+              text-transform: uppercase;
+              letter-spacing: 0.5px;
+              color: #000000;
+            }
+            .table-container {
+              width: 100%;
+              border-collapse: collapse;
+              font-size: 9.5px;
+              border: 1.5px solid #000000;
+              margin-bottom: 10px;
+            }
+            .table-container th {
+              border: 1px solid #000000;
+              padding: 5px 4px;
+              font-weight: 900;
+              text-align: center;
+              background: #f1f5f9 !important;
+              color: #000000 !important;
+              text-transform: uppercase;
+              font-size: 9px;
+            }
+            .table-container td {
+              border: 1px solid #000000;
+              padding: 4px 5px;
+              color: #000000;
+            }
+            .table-container tr:nth-child(even) td {
+              background: #fafafa;
+            }
+            .total-row td {
+              font-weight: 900 !important;
+              border-top: 2px solid #000000 !important;
+              border-bottom: 2px solid #000000 !important;
+              background: #f1f5f9 !important;
+              color: #000000 !important;
+            }
+            .footer-box {
+              margin-top: 16px;
+              display: flex;
+              justify-content: space-between;
+              align-items: flex-end;
+              border-top: 1.5px solid #000000;
+              padding-top: 8px;
+            }
+            .footer-disclaimer {
+              font-size: 8.5px;
+              color: #475569;
+              max-width: 420px;
+              line-height: 1.4;
+            }
+            .sign-col {
+              text-align: center;
+              min-width: 150px;
+            }
+            .sign-head {
+              font-weight: 900;
+              font-size: 9.5px;
+              margin-bottom: 30px;
+              text-transform: uppercase;
+              color: #000000;
+            }
+            .sign-border {
+              border-top: 1.5px solid #000000;
+              font-size: 9px;
+              font-weight: bold;
+              padding-top: 2px;
+              color: #000000;
+            }
+            @media print {
+              body { padding: 0; }
+            }
+          </style>
+        </head>
+        <body>
+          <table class="header-table">
+            <tr>
+              <td>
+                <div class="brand-name">ANKIT JEWELLERS</div>
+                <div class="brand-sub">Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesalers</div>
+                <div class="brand-address">Zaveri Bazaar, Rajkot, Gujarat · Phone: +91 98250 12345</div>
+              </td>
+              <td style="text-align: right; width: 230px;">
+                <div class="doc-card">
+                  <div class="doc-title">KARIGAR PASSBOOK & STATEMENT</div>
+                  <div class="doc-meta">Statement Date: ${printDate}</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+
+          <div class="profile-bar">
+            <div>
+              <span class="profile-name">${selectedProfileKarigar.name}</span>
+              <span class="profile-code">${selectedProfileKarigar.code}</span>
+              <div class="profile-meta">
+                Username: <b>${selectedProfileKarigar.username}</b> · Phone: <b>${selectedProfileKarigar.phone || "—"}</b> · Specialization: <b>${selectedProfileKarigar.specialization || "General Ornaments"}</b>
+              </div>
+            </div>
+            <div style="text-align: right; font-size: 10px; font-weight: bold; color: #475569;">
+              ${selectedProfileKarigar.isSubSupplier ? "Sub-Supplier & Artisan Master" : "Artisan / Karigar Master"}
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <span class="kpi-title">Total Fine Issued</span>
+              <span class="kpi-value" style="color: #b45309;">${issuedFine.toFixed(3)} g</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-title">Total Fine Returned</span>
+              <span class="kpi-value" style="color: #047857;">${receivedFine.toFixed(3)} g</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-title">Cash Balance</span>
+              <span class="kpi-value">₹${(cashBal || 0).toLocaleString("en-IN")}</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-title">Active Jobworks</span>
+              <span class="kpi-value">${selectedProfileKarigar.jobCount || profileData.jobworks?.length || 0} Active</span>
+            </div>
+          </div>
+
+          <div class="net-banner">
+            <div>
+              <div class="net-banner-title">Net Gold Fine Balance (Due / Receivable):</div>
+              <div class="net-banner-sub">${netBalText}</div>
+            </div>
+            <div class="net-banner-amount">
+              ${fineBal < 0 ? `+${Math.abs(fineBal).toFixed(3)} g` : fineBal > 0 ? `-${fineBal.toFixed(3)} g` : "0.000 g"}
+            </div>
+          </div>
+
+          <div class="section-header">
+            Isolated Stock & Pure Metal Voucher Register (${regRows.length} entries)
+          </div>
+          <table class="table-container">
+            <thead>
+              <tr>
+                <th style="width: 10%;">Date</th>
+                <th style="width: 8%;">Type</th>
+                <th style="width: 11%;">Ref. No</th>
+                <th>Item Name / Description</th>
+                <th style="width: 8%;">Stamp</th>
+                <th style="width: 6%;">Pc</th>
+                <th style="width: 9%;">Gr. Wt</th>
+                <th style="width: 9%;">Net Wt</th>
+                <th style="width: 7%;">Tunch</th>
+                <th style="width: 6%;">Wstg</th>
+                <th style="width: 10%;">Fine Gold</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml || `<tr><td colspan="11" style="text-align: center; padding: 14px; color: #64748b;">No stock voucher movements recorded for this Karigar.</td></tr>`}
+              <tr class="total-row">
+                <td colspan="5" style="font-weight: 900; text-transform: uppercase;">Total Active Movements</td>
+                <td style="text-align: right; font-family: monospace; font-weight: bold;">${totalPc !== 0 ? totalPc : "—"}</td>
+                <td style="text-align: right; font-family: monospace; font-weight: bold;">${totalGr !== 0 ? totalGr.toFixed(3) : "—"}</td>
+                <td style="text-align: right; font-family: monospace; font-weight: 900;">${totalNet !== 0 ? totalNet.toFixed(3) : "—"}</td>
+                <td></td>
+                <td></td>
+                <td style="text-align: right; font-family: monospace; font-weight: 900; color: ${totalFine < 0 ? "#b91c1c" : totalFine > 0 ? "#047857" : "#000000"};">
+                  ${totalFine !== 0 ? (totalFine > 0 ? `+${totalFine.toFixed(3)}` : totalFine.toFixed(3)) : "0.000"}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="footer-box">
+            <div class="footer-disclaimer">
+              <div><b>Audit Verification:</b> This is an official Karigar Passbook & Metal Statement issued by Ankit Jewellers ERP.</div>
+              <div>Please reconcile all issued bullion lots, loss percentage, and returned ornaments. Report any variation within 24 hours.</div>
+            </div>
+            <div style="display: flex; gap: 36px;">
+              <div class="sign-col">
+                <div class="sign-head">Karigar Signature</div>
+                <div class="sign-border">${selectedProfileKarigar.name} (${selectedProfileKarigar.code})</div>
+              </div>
+              <div class="sign-col">
+                <div class="sign-head">Authorized Signatory</div>
+                <div class="sign-border">For ANKIT JEWELLERS</div>
+              </div>
+            </div>
+          </div>
+        </body>
+      </html>
+    `;
+
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.style.visibility = "hidden";
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (doc) {
+      doc.open();
+      doc.write(htmlContent);
+      doc.close();
+
+      setTimeout(() => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch (e) {
+          console.error("Print error:", e);
+          window.print();
+        } finally {
+          setTimeout(() => {
+            try {
+              if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+            } catch (_) {}
+          }, 2000);
+        }
+      }, 250);
+    } else {
+      window.print();
+    }
+  };
+
   // STK ISSUE M Row Helpers
   const addVchRow = () => {
     setVchItems([
@@ -1543,7 +2003,7 @@ export function KarigarsPage() {
 
       {/* DEDICATED INDIVIDUAL KARIGAR PROFILE & ISOLATED STATEMENT MODAL */}
       <Dialog open={isProfileModalOpen} onOpenChange={setIsProfileModalOpen}>
-        <DialogContent className={`${isProfileFullScreen ? "w-[98vw] max-w-[98vw] sm:max-w-[98vw] h-[96vh] max-h-[96vh]" : "sm:max-w-5xl max-h-[92vh]"} border-amber-400 shadow-2xl overflow-y-auto p-4 sm:p-6 bg-background transition-all duration-200`}>
+        <DialogContent id="print-statement" className={`${isProfileFullScreen ? "w-[98vw] max-w-[98vw] sm:max-w-[98vw] h-[96vh] max-h-[96vh]" : "sm:max-w-5xl max-h-[92vh]"} border-amber-400 shadow-2xl overflow-y-auto p-4 sm:p-6 bg-background transition-all duration-200 print:max-w-none print:w-full print:border-none print:shadow-none print:p-0 print:m-0 print:static print:transform-none`}>
           {selectedProfileKarigar && (
             <div className="space-y-4 text-xs">
               <DialogHeader className="border-b border-border pb-3">
@@ -1565,7 +2025,7 @@ export function KarigarsPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 print:hidden">
                     <Button
                       size="sm"
                       variant="outline"
@@ -1576,7 +2036,7 @@ export function KarigarsPage() {
                       {isProfileFullScreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
                       {isProfileFullScreen ? "Restore Window" : "Full Page"}
                     </Button>
-                    <Button size="sm" variant="outline" className="h-8 text-xs gap-1 font-bold border-amber-300" onClick={() => window.print()}>
+                    <Button size="sm" variant="outline" className="h-8 text-xs gap-1 font-bold border-amber-300" onClick={handlePrintKarigarPassbook}>
                       <Printer className="size-3.5" /> Print Individual Passbook
                     </Button>
                   </div>
@@ -1665,7 +2125,7 @@ export function KarigarsPage() {
 
               {/* Sub-Tabs for Isolated Profile View */}
               <Tabs defaultValue="stock-register" className="w-full">
-                <TabsList className="bg-muted/50 p-1 border border-border rounded-xl">
+                <TabsList className="bg-muted/50 p-1 border border-border rounded-xl print:hidden">
                   <TabsTrigger value="stock-register" className="text-xs font-bold gap-1">
                     <Scale className="size-3.5" /> Isolated Stock Register ({profileData.registerRows?.length || 0})
                   </TabsTrigger>
@@ -1742,7 +2202,7 @@ export function KarigarsPage() {
                           </Table>
                         </div>
                         {regRows.length > 0 && (
-                          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2">
+                          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2 print:hidden">
                             <span className="text-muted-foreground font-medium">
                               Showing {(currentPage - 1) * 15 + 1} to {Math.min(currentPage * 15, regRows.length)} of {regRows.length} entries (15 per page)
                             </span>
@@ -1819,7 +2279,7 @@ export function KarigarsPage() {
                           </Table>
                         </div>
                         {ledgerRows.length > 0 && (
-                          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2">
+                          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2 print:hidden">
                             <span className="text-muted-foreground font-medium">
                               Showing {(currentPage - 1) * 15 + 1} to {Math.min(currentPage * 15, ledgerRows.length)} of {ledgerRows.length} entries (15 per page)
                             </span>
@@ -1902,7 +2362,7 @@ export function KarigarsPage() {
                           </Table>
                         </div>
                         {jobs.length > 0 && (
-                          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2">
+                          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2 print:hidden">
                             <span className="text-muted-foreground font-medium">
                               Showing {(currentPage - 1) * 15 + 1} to {Math.min(currentPage * 15, jobs.length)} of {jobs.length} entries (15 per page)
                             </span>

@@ -391,7 +391,11 @@
   }
 
   /* ── Remove the dark overlay behind the dialog ──────────── */
-  [data-radix-dialog-overlay] {
+  [data-radix-dialog-overlay],
+  div[data-state][class*="bg-black"],
+  div[class*="bg-black/80"],
+  .fixed.inset-0.bg-black\/80,
+  div[data-state="open"][aria-hidden="true"] {
     display: none !important;
   }
 
@@ -413,6 +417,15 @@
     height: auto !important;
     overflow: visible !important;
     animation: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
   }
 
   /* ── Statement dialog: full page, clean white layout ─────────── */
@@ -422,7 +435,7 @@
     border: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
-    padding: 10pt 15pt !important;
+    padding: 0 !important;
     margin: 0 !important;
     background: #ffffff !important;
     color: #0f172a !important;
@@ -434,7 +447,9 @@
   #print-statement button[data-radix-dialog-close],
   #print-statement > button.absolute,
   #print-statement button:not(.print-keep),
-  #print-statement input {
+  #print-statement input,
+  [data-radix-dialog-close],
+  button[data-radix-dialog-close] {
     display: none !important;
   }
 

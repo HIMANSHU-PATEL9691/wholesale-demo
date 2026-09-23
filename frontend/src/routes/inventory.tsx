@@ -27,6 +27,7 @@ import {
   X,
   PlusCircle,
   Hammer,
+  FileSpreadsheet,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
@@ -84,6 +85,12 @@ import {
   getKarigarsApi,
   issueMetalFromInventoryApi,
 } from "@/lib/api";
+import {
+  exportInventoryToExcel,
+  exportInventoryToPdf,
+  exportStockLedgerToExcel,
+  exportStockLedgerToPdf,
+} from "@/lib/inventoryExport";
 
 const inr = (val: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(val || 0);
@@ -680,9 +687,21 @@ export function InventoryPage() {
 
   // Open Edit Product Modal
   const handleOpenEditProduct = (item: any) => {
-    const gr = Number(item.grossWeight) || 0;
+    const curPcs = item.pieces !== undefined ? Number(item.pieces) : (item.openingQuantity !== undefined ? Number(item.openingQuantity) : 0);
+    const curNet = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : (item.weight !== undefined ? Number(item.weight) : 0);
+    const isOut =
+      (item.status === "Out of Stock" && curPcs <= 0 && curNet <= 0) ||
+      curPcs <= 0 ||
+      curNet <= 0;
+
+    const gr = Number(item.grossWeight) > 0 ? Number(item.grossWeight) : (Number(item.openingGrossWeight) || 0);
     const less = Number(item.lessWeight) || 0;
-    const net = item.weight !== undefined ? Number(item.weight) : Math.max(0, gr - less);
+    const net = item.weight !== undefined && Number(item.weight) > 0
+      ? Number(item.weight)
+      : (item.openingNetWeight !== undefined && Number(item.openingNetWeight) > 0
+          ? Number(item.openingNetWeight)
+          : Math.max(0, gr - less));
+    const pcs = Number(item.pieces) > 0 ? Number(item.pieces) : (Number(item.openingQuantity) > 0 ? Number(item.openingQuantity) : 1);
 
     let rawStamp = String(item.stamp || item.purity || "").toUpperCase();
     let stampVal = "22K";
@@ -722,7 +741,7 @@ export function InventoryPage() {
       category: categoryVal,
       stamp: stampVal,
       unit: item.unit || (stampVal === "925" ? "Silver" : "Gm"),
-      pieces: Number(item.pieces) || 1,
+      pieces: pcs,
       grossWeight: gr,
       lessWeight: less,
       weight: net,
@@ -734,6 +753,7 @@ export function InventoryPage() {
       otherCharges: Number(item.otherCharges) || 0,
       warehouse: item.warehouse || "",
       remark: item.remark || "",
+      isRestocking: isOut,
     });
     setIsEditProductOpen(true);
   };
@@ -764,6 +784,9 @@ export function InventoryPage() {
       const lineLabour = editProduct.labourOn === "Pc" ? pc * lbr : net * lbr;
       const totalVal = (rate > 0 || lbr > 0 || other > 0) ? Math.round(net * rate + lineLabour + other) : 0;
 
+      const isRestocking = Boolean(editProduct.isRestocking);
+      const isNowInStock = pc > 0 && net > 0;
+
       const updatePayload = {
         itemName: editProduct.itemName,
         category: editProduct.category,
@@ -771,11 +794,14 @@ export function InventoryPage() {
         purity: editProduct.stamp,
         unit: editProduct.unit,
         pieces: pc,
-        openingQuantity: pc,
+        availableQuantity: pc,
+        openingQuantity: editProduct.openingQuantity || pc,
         grossWeight: gr,
+        currentGrossWeight: gr,
         openingGrossWeight: gr,
         lessWeight: less,
         weight: net,
+        currentNetWeight: net,
         openingNetWeight: net,
         tunch,
         wstg,
@@ -790,11 +816,15 @@ export function InventoryPage() {
         warehouse: editProduct.warehouse,
         locationId: editProduct.locationId,
         remark: editProduct.remark,
+        status: isNowInStock ? "In Stock" : "Out of Stock",
       };
 
-
       await updateLotApi(editProduct._id || editProduct.lot, updatePayload);
-      toast.success(`Inventory Lot #${editProduct.lot} updated successfully!`);
+      if (isRestocking && isNowInStock) {
+        toast.success(`Inventory Lot #${editProduct.lot} restocked successfully with ${pc} pcs (${grams(net)})!`);
+      } else {
+        toast.success(`Inventory Lot #${editProduct.lot} updated successfully!`);
+      }
       setIsEditProductOpen(false);
       fetchData();
     } catch (err: any) {
@@ -916,6 +946,65 @@ export function InventoryPage() {
     });
   }, [lotList, searchQuery, categoryFilter, locationFilter, statusFilter]);
 
+  // Export Handlers for Inventory Stock & Ledger (Excel & PDF)
+  const handleExportStockExcel = () => {
+    try {
+      const exportList = filteredLots.length > 0 ? filteredLots : lotList;
+      if (exportList.length === 0) {
+        toast.error("No inventory stock items available to export");
+        return;
+      }
+      exportInventoryToExcel(exportList);
+      toast.success(`Exported ${exportList.length} inventory stock lots to Excel!`);
+    } catch (err) {
+      console.error("Excel export error:", err);
+      toast.error("Failed to export Excel file");
+    }
+  };
+
+  const handleExportStockPdf = () => {
+    try {
+      const exportList = filteredLots.length > 0 ? filteredLots : lotList;
+      if (exportList.length === 0) {
+        toast.error("No inventory stock items available to export");
+        return;
+      }
+      exportInventoryToPdf(exportList);
+      toast.success(`Exported ${exportList.length} inventory stock lots to PDF!`);
+    } catch (err) {
+      console.error("PDF export error:", err);
+      toast.error("Failed to export PDF file");
+    }
+  };
+
+  const handleExportLedgerExcel = () => {
+    try {
+      if (ledgerMovements.length === 0) {
+        toast.error("No stock ledger movements available to export");
+        return;
+      }
+      exportStockLedgerToExcel(ledgerMovements);
+      toast.success(`Exported ${ledgerMovements.length} stock ledger entries to Excel!`);
+    } catch (err) {
+      console.error("Excel export error:", err);
+      toast.error("Failed to export Excel file");
+    }
+  };
+
+  const handleExportLedgerPdf = () => {
+    try {
+      if (ledgerMovements.length === 0) {
+        toast.error("No stock ledger movements available to export");
+        return;
+      }
+      exportStockLedgerToPdf(ledgerMovements);
+      toast.success(`Exported ${ledgerMovements.length} stock ledger entries to PDF!`);
+    } catch (err) {
+      console.error("PDF export error:", err);
+      toast.error("Failed to export PDF file");
+    }
+  };
+
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       {/* Page Header */}
@@ -990,11 +1079,29 @@ export function InventoryPage() {
             </TabsTrigger>
           </TabsList>
 
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={activeTab === "ledger" ? handleExportLedgerExcel : handleExportStockExcel}
+              className="h-8 text-xs gap-1.5 font-bold border-emerald-500/80 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 shadow-2xs"
+              title="Download Data as Excel (.xlsx)"
+            >
+              <FileSpreadsheet className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Export Excel
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={activeTab === "ledger" ? handleExportLedgerPdf : handleExportStockPdf}
+              className="h-8 text-xs gap-1.5 font-bold border-rose-500/80 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 shadow-2xs"
+              title="Download Data as PDF (.pdf)"
+            >
+              <FileText className="size-3.5 text-rose-600 dark:text-rose-400" /> Export PDF
+            </Button>
             <Button
               size="sm"
               onClick={() => setIsOpenStockModalOpen(true)}
-              className="gap-1 font-bold bg-amber-600 hover:bg-amber-700 text-white text-xs"
+              className="gap-1 font-bold bg-amber-600 hover:bg-amber-700 text-white text-xs shadow-2xs"
             >
               <Plus className="size-3.5" /> OPEN.STOCK Entry
             </Button>
@@ -1033,8 +1140,28 @@ export function InventoryPage() {
                 </Select>
               </div>
 
-              <div className="text-xs text-muted-foreground font-medium">
-                Showing <strong className="text-foreground">{filteredLots.length}</strong> of {lotList.length} items
+              <div className="flex items-center gap-2">
+                <div className="text-xs text-muted-foreground font-medium mr-1">
+                  Showing <strong className="text-foreground">{filteredLots.length}</strong> of {lotList.length} items
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleExportStockExcel}
+                  className="h-8 text-xs gap-1.5 font-bold border-emerald-500/80 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                  title="Download Current Stock as Excel (.xlsx)"
+                >
+                  <FileSpreadsheet className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Excel
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleExportStockPdf}
+                  className="h-8 text-xs gap-1.5 font-bold border-rose-500/80 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                  title="Download Current Stock as PDF (.pdf)"
+                >
+                  <FileText className="size-3.5 text-rose-600 dark:text-rose-400" /> PDF
+                </Button>
               </div>
             </div>
 
@@ -1055,29 +1182,32 @@ export function InventoryPage() {
                     <TableHead className="text-right font-bold px-1.5 py-2">Rate (₹)</TableHead>
                     <TableHead className="text-right font-bold px-1.5 py-2">Labour</TableHead>
                     <TableHead className="text-right font-extrabold px-1.5 py-2">Value (₹)</TableHead>
-                    <TableHead className="font-bold px-1.5 py-2">Location</TableHead>
                     <TableHead className="text-right font-bold px-1.5 py-2">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredLots.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={15} className="text-center py-10 text-muted-foreground">
+                      <TableCell colSpan={14} className="text-center py-10 text-muted-foreground">
                         No stock items found. Click <strong>"OPEN.STOCK"</strong> to record opening stock.
                       </TableCell>
                     </TableRow>
                   ) : (
                     filteredLots.map((item, idx) => {
-                      const isOut =
-                        item.status === "Out of Stock" ||
-                        (item.pieces !== undefined && Number(item.pieces) <= 0) ||
-                        (item.currentNetWeight !== undefined && Number(item.currentNetWeight) <= 0 && Number(item.weight || 0) <= 0);
+                      const curPcs = item.pieces !== undefined ? Number(item.pieces) : (item.openingQuantity !== undefined ? Number(item.openingQuantity) : 0);
+                      const curGross = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0);
+                      const less = Number(item.lessWeight) || 0;
+                      const curNet = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : (item.weight !== undefined ? Number(item.weight) : Math.max(0, curGross - less));
 
-                      const pcs = isOut ? 0 : (item.pieces !== undefined ? Number(item.pieces) : 1);
+                      const isOut =
+                        (item.status === "Out of Stock" && curPcs <= 0 && curNet <= 0) ||
+                        curPcs <= 0 ||
+                        curNet <= 0;
+
+                      const pcs = isOut ? 0 : curPcs;
                       const stamp = item.stamp || item.purity || "22K";
-                      const gr = isOut ? 0 : (item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0));
-                      const less = isOut ? 0 : (Number(item.lessWeight) || 0);
-                      const net = isOut ? 0 : (item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : (item.weight !== undefined ? Number(item.weight) : Math.max(0, gr - less)));
+                      const gr = isOut ? 0 : curGross;
+                      const net = isOut ? 0 : curNet;
                       const isFine = (item.itemName || "").toLowerCase().includes("fine") || stamp === "24K" || item.purity === "24K";
                       const tunch = Number(item.tunch) > 0 ? Number(item.tunch) : (isFine ? 99.9 : 91.6);
                       const wstg = Number(item.wstg) || 0;
@@ -1165,42 +1295,23 @@ export function InventoryPage() {
                           <TableCell className="num text-right font-extrabold text-foreground text-[11px] px-1.5 py-1.5">
                             {val > 0 ? inr(val) : "—"}
                           </TableCell>
-                          <TableCell className="text-[11px] text-muted-foreground font-medium px-1.5 py-1.5 whitespace-nowrap">
-                            {editingLocationLotId === (item._id || item.lot) ? (
-                              <Input
-                                autoFocus
-                                value={inlineLocationVal}
-                                onChange={(e) => setInlineLocationVal(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") handleSaveInlineLocation(item._id || item.lot);
-                                  if (e.key === "Escape") setEditingLocationLotId(null);
-                                }}
-                                onBlur={() => handleSaveInlineLocation(item._id || item.lot)}
-                                className="h-6 text-[11px] w-32 px-1 py-0 bg-background font-semibold border-amber-400"
-                                placeholder="Enter location..."
-                                list="table-inline-locations"
-                              />
-                            ) : (
-                              <button
-                                type="button"
-                                className="cursor-pointer hover:text-amber-800 dark:hover:text-amber-300 flex items-center gap-1 group/loc font-semibold text-left transition-colors"
-                                onClick={() => {
-                                  setEditingLocationLotId(item._id || item.lot);
-                                  setInlineLocationVal(item.warehouse || "");
-                                }}
-                                title="Click to edit location manually"
-                              >
-                                <span>{item.warehouse || "—"}</span>
-                                <Pencil className="size-2.5 opacity-0 group-hover/loc:opacity-100 text-amber-600" />
-                              </button>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-right px-1.5 py-1.5">
-                            <div className="flex justify-end gap-0.5">
+                          <TableCell className="text-right px-1.5 py-1.5 whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1">
+                              {isOut && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-6 px-2 text-[10px] font-bold text-amber-700 dark:text-amber-300 hover:text-amber-800 hover:bg-amber-50 dark:hover:bg-slate-800 border-amber-300 dark:border-amber-700/50 gap-1 shadow-2xs"
+                                  title="Restock this sold-out item"
+                                  onClick={() => handleOpenEditProduct(item)}
+                                >
+                                  <Plus className="size-3 text-amber-600" /> Restock
+                                </Button>
+                              )}
                               <Button size="icon" variant="ghost" className="size-6 text-muted-foreground hover:text-foreground" title="View Details" onClick={() => handleOpenProductDetail(item)}>
                                 <Eye className="size-3.5" />
                               </Button>
-                              <Button size="icon" variant="ghost" className="size-6 text-amber-700 hover:text-amber-800 hover:bg-amber-50 dark:hover:bg-slate-800" title="Edit Lot" onClick={() => handleOpenEditProduct(item)}>
+                              <Button size="icon" variant="ghost" className="size-6 text-amber-700 hover:text-amber-800 hover:bg-amber-50 dark:hover:bg-slate-800" title={isOut ? "Restock / Edit Item" : "Edit Lot"} onClick={() => handleOpenEditProduct(item)}>
                                 <Pencil className="size-3.5" />
                               </Button>
                               <Button size="icon" variant="ghost" className="size-6 text-muted-foreground hover:text-destructive" title="Delete Lot" onClick={() => handleDeleteProduct(item._id, item.lot)}>
@@ -1215,11 +1326,6 @@ export function InventoryPage() {
                 </TableBody>
               </Table>
             </div>
-            <datalist id="table-inline-locations">
-              {locations.map((loc) => (
-                <option key={loc._id || loc.locationId} value={loc.name} />
-              ))}
-            </datalist>
           </Panel>
         </TabsContent>
 
@@ -1227,7 +1333,32 @@ export function InventoryPage() {
         <TabsContent value="ledger" className="mt-3 space-y-6">
           <UniversalLedger module="INVENTORY" title="Live Inventory Stock Ledger" subtitle="Complete stock movement history derived directly from actual database transactions." />
 
-          <Panel title="Stock Movements Audit Log" subtitle="Detailed audit trail of all active stock inward, outward, and adjustments.">
+          <Panel
+            title="Stock Movements Audit Log"
+            subtitle="Detailed audit trail of all active stock inward, outward, and adjustments."
+            action={
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleExportLedgerExcel}
+                  className="h-8 text-xs gap-1.5 font-bold border-emerald-500/80 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                  title="Export Stock Ledger to Excel"
+                >
+                  <FileSpreadsheet className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Excel
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleExportLedgerPdf}
+                  className="h-8 text-xs gap-1.5 font-bold border-rose-500/80 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                  title="Export Stock Ledger to PDF"
+                >
+                  <FileText className="size-3.5 text-rose-600 dark:text-rose-400" /> PDF
+                </Button>
+              </div>
+            }
+          >
             <div className="rounded-xl border border-border/80 overflow-hidden shadow-2xs">
               <Table className="w-full text-[11px]">
                 <TableHeader className="bg-amber-500/10 dark:bg-amber-950/30">
@@ -1786,12 +1917,24 @@ export function InventoryPage() {
         <DialogContent className="sm:max-w-xl border-amber-400 rounded-2xl p-5 text-xs max-h-[90vh] overflow-y-auto">
           <DialogHeader className="border-b border-border pb-2">
             <DialogTitle className="font-extrabold text-base text-amber-900 dark:text-amber-300 flex items-center gap-2">
-              <Pencil className="size-4" /> Edit Inventory Item / Stock Lot
+              <Pencil className="size-4" /> {editProduct.isRestocking ? "Restock / Edit Inventory Item" : "Edit Inventory Item / Stock Lot"}
             </DialogTitle>
             <DialogDescription>
               Lot Code: <strong className="text-foreground">{editProduct.lot}</strong>
             </DialogDescription>
           </DialogHeader>
+
+          {editProduct.isRestocking && (
+            <div className="bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 p-2.5 rounded-xl text-xs flex items-center justify-between mt-2">
+              <div className="flex items-center gap-2">
+                <RefreshCw className="size-4 text-amber-600 shrink-0" />
+                <div>
+                  <strong className="font-bold">Item is currently Sold Out:</strong> Enter the restocked pieces and weight below. Saving will restore this item to "In Stock".
+                </div>
+              </div>
+              <Badge className="bg-amber-600 text-white text-[10px] whitespace-nowrap">Restock Mode</Badge>
+            </div>
+          )}
 
           <form onSubmit={handleSaveEditProduct} className="space-y-4 pt-2">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1998,7 +2141,7 @@ export function InventoryPage() {
                 Cancel
               </Button>
               <Button type="submit" className="font-extrabold bg-amber-600 hover:bg-amber-700 text-white">
-                <CheckCircle2 className="size-4 mr-1" /> Update Inventory Item
+                <CheckCircle2 className="size-4 mr-1" /> {editProduct.isRestocking ? "Restock & Save Item" : "Update Inventory Item"}
               </Button>
             </DialogFooter>
           </form>
