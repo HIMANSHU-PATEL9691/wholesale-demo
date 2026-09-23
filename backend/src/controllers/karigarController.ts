@@ -96,12 +96,19 @@ export const computeKarigarLiveBalance = (karigar: any, vouchers: any[], jobwork
     const isKarigar2 = (job.karigar2Id === kId || job.karigar2Name === kName);
     const isKarigar3 = (job.karigar3Id === kId || job.karigar3Name === kName);
 
-    const initialIssuedFine = Number(job.pureGoldIssued || job.fineGoldIssued) || 0;
-    const targetTouch = job.touchPurity || (job.targetPurity ? parsePurityValue(job.targetPurity, job.itemName) : ((job.itemName || "").toLowerCase().includes("fine") ? 99.9 : 91.6));
+    // initialIssuedGross is the raw gross weight issued from inventory (e.g. 100g)
+    const initialIssuedGross = Number(job.pureGoldIssued || job.grossWeight || job.fineGoldIssued || 0);
+    const targetTouch = job.touchPurity || (job.targetPurity ? parsePurityValue(job.targetPurity, job.itemName) : ((job.itemName || "").toLowerCase().includes("fine") ? 99.5 : 91.6));
+
+    // CRITICAL: initialIssuedFine must be the fine gold content (e.g. 100g × 99.5% = 99.5g fine or × 91.6% = 91.6g fine).
+    // Using raw gross weight (100g) as fine weight caused Karigar 1's balance to be off by 0.5g / 0.1g.
+    const initialIssuedFine = Number(job.fineGoldIssued) > 0
+      ? Number(job.fineGoldIssued)
+      : (initialIssuedGross > 0 ? parseFloat(((initialIssuedGross * targetTouch) / 100).toFixed(3)) : 0);
 
     // Stage 1 Output (from Karigar 1)
     const stg1Added = Number(job.stage1MetalAdded) || 0;
-    const stg1Net = stg1Added !== 0 ? initialIssuedFine + stg1Added : (job.grossWeight || initialIssuedFine);
+    const stg1Net = stg1Added !== 0 ? initialIssuedGross + stg1Added : (job.grossWeight || initialIssuedGross);
     const stg1Touch = job.stage1Touch || targetTouch;
     const stg1OutputFine = stg1Net > 0 ? parseFloat(((stg1Net * stg1Touch) / 100).toFixed(3)) : initialIssuedFine;
 
@@ -122,9 +129,13 @@ export const computeKarigarLiveBalance = (karigar: any, vouchers: any[], jobwork
     // 1. KARIGAR 1 (Casting)
     if (isKarigar1) {
       if (initialIssuedFine > 0) {
-        totalIssuedGross += initialIssuedFine;
-        totalIssuedNet += initialIssuedFine;
+        totalIssuedGross += initialIssuedGross;
+        totalIssuedNet += initialIssuedGross;
         totalIssuedFine += initialIssuedFine;
+
+        const effectiveTouch = initialIssuedGross > 0
+          ? parseFloat(((initialIssuedFine / initialIssuedGross) * 100).toFixed(2))
+          : targetTouch;
 
         registerRows.push({
           date: jobDate,
@@ -136,11 +147,11 @@ export const computeKarigarLiveBalance = (karigar: any, vouchers: any[], jobwork
           tagNo: job.sourceLotId || "",
           remarks: job.karigar1Instruction || `Jobwork Initial Pure Gold Issue #${job.jobNo}`,
           pc: job.pieces || 1,
-          grWt: initialIssuedFine,
+          grWt: initialIssuedGross,
           less: 0,
-          wt: initialIssuedFine,
+          wt: initialIssuedGross,
           diaWt: 0,
-          tunch: 100,
+          tunch: effectiveTouch,
           wstg: 0,
           lbr: 0,
           fine: initialIssuedFine,

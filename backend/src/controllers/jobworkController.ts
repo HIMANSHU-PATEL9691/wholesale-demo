@@ -275,7 +275,9 @@ export async function syncJobworkLedgerEntries(job: any): Promise<void> {
       ],
     });
 
-    const pureIssued = Number(job.pureGoldIssued || job.fineGoldIssued || 0);
+    // Gross weight issued from inventory (e.g. 100g)
+    const grossIssued = Number(job.pureGoldIssued || job.grossWeight || job.fineGoldIssued || 0);
+    const pureIssued = grossIssued;
     const issueDate = job.issueDate ? new Date(job.issueDate) : new Date();
     const today = new Date();
 
@@ -387,11 +389,13 @@ export async function syncJobworkLedgerEntries(job: any): Promise<void> {
     };
 
     // 1. Initial Pure Gold Issue to Karigar 1
-    // NOTE: We must compute stg1Touch first so we can use it for the issue fine weight
-    const _stg1TouchForIssue = Number(job.stage1Touch || 99.5);
-    const issueFineWeight = parseFloat(((pureIssued * _stg1TouchForIssue) / 100).toFixed(3));
+    const _stg1TouchForIssue = Number(job.stage1Touch || job.touchPurity || 99.5);
+    // CRITICAL: use fineGoldIssued directly (purity-adjusted fine weight); fallback to gross × touch%
+    const issueFineWeight = Number(job.fineGoldIssued) > 0
+      ? Number(job.fineGoldIssued)
+      : parseFloat(((grossIssued * _stg1TouchForIssue) / 100).toFixed(3));
 
-    if (pureIssued > 0 && job.karigarName) {
+    if (grossIssued > 0 && job.karigarName) {
       await recordEvent({
         karigarId: String(job.karigarId || ""),
         karigarName: job.karigarName,
@@ -400,16 +404,15 @@ export async function syncJobworkLedgerEntries(job: any): Promise<void> {
         transactionType: "ISSUE_TO_KARIGAR",
         direction: "DEBIT",
         voucherNo: `VCH-ISS-${jobNo}`,
-        grossWeight: pureIssued,
-        // Use actual stage1Touch purity for fine weight so issued fine = returned fine basis
+        grossWeight: grossIssued,
         fineWeight: issueFineWeight,
         touch: _stg1TouchForIssue,
         inQty: 0,
         outQty: 1,
         inWeight: 0,
-        outWeight: pureIssued,
-        balanceWeight: pureIssued,
-        description: `HQ Vault se ${pureIssued}g gold (@ ${_stg1TouchForIssue}% = ${issueFineWeight}g fine) Karigar ${job.karigarName} ko issue kiya (Jobwork ${jobNo} - ${itemName})`,
+        outWeight: grossIssued,
+        balanceWeight: grossIssued,
+        description: `HQ Vault se ${grossIssued}g gold (@ ${_stg1TouchForIssue}% = ${issueFineWeight}g fine) Karigar ${job.karigarName} ko issue kiya (Jobwork ${jobNo} - ${itemName})`,
         date: issueDate,
       });
     }
@@ -418,10 +421,10 @@ export async function syncJobworkLedgerEntries(job: any): Promise<void> {
     const stg1Added = Number(job.stage1MetalAdded || 0);
     // Use ONLY stage1Touch — never fallback to job.touchPurity (avoids stage cross-contamination)
     const stg1Touch = _stg1TouchForIssue; // same touch used for initial issue
-    const stg1Net = pureIssued + stg1Added;
+    const stg1Net = grossIssued + stg1Added;
     const stg1Fine = parseFloat(((stg1Net * stg1Touch) / 100).toFixed(3));
     // Fine change relative to issued fine (which is already at stg1Touch purity)
-    const pureIssuedFine = issueFineWeight; // 100g × stg1Touch% — same as issue event
+    const pureIssuedFine = issueFineWeight;
     const fineChange1 = parseFloat((stg1Fine - pureIssuedFine).toFixed(3));
 
     // 2. Stage 1 Metal Added / Deducted
@@ -690,9 +693,14 @@ export async function syncJobworkLedgerEntries(job: any): Promise<void> {
           jobCountSum += 1;
         }
 
-        const jPure = Number(j.pureGoldIssued || j.fineGoldIssued || 0);
+        // jGross = raw gross weight issued (used for stage weight arithmetic: gross + stg1Added etc.)
+        // jFineIssued = fine gold content of issued metal (already purity-adjusted)
+        const jGross = Number(j.pureGoldIssued || j.fineGoldIssued || 0);
+        const jFineIssued = Number(j.fineGoldIssued || j.pureGoldIssued || 0);
+
         const jTgtTouch = j.touchPurity || 99.5;
-        const jStg1Net = jPure + Number(j.stage1MetalAdded || 0);
+        // Stage net weights are computed on GROSS basis (physical weight in/out)
+        const jStg1Net = jGross + Number(j.stage1MetalAdded || 0);
         const jStg1Touch = j.stage1Touch || jTgtTouch;
         const jStg1Fine = parseFloat(((jStg1Net * jStg1Touch) / 100).toFixed(3));
 
@@ -705,7 +713,8 @@ export async function syncJobworkLedgerEntries(job: any): Promise<void> {
         const jStg3Fine = parseFloat(((jStg3Net * jStg3Touch) / 100).toFixed(3));
 
         if (isK1) {
-          goldIssuedSum += jPure;
+          // K1 goldIssued = fine gold content of what was issued from inventory
+          goldIssuedSum += jFineIssued;
           if (j.karigar2Id || j.karigar2Name || (j.currentStage || 0) >= 2 || j.status === "Completed & Restocked") {
             goldReturnedSum += jStg1Fine;
           }
@@ -1222,7 +1231,16 @@ export const issueMetalFromInventory = async (req: Request, res: Response): Prom
     });
 
     // 3. Calculate Fine Gold Issued (Purity / Tunch)
-    const tunch = Number(lot.tunch) || 99.5;
+    let tunch = Number(lot.tunch);
+    if (!tunch || isNaN(tunch) || tunch <= 0) {
+      if (targetPurity) {
+        tunch = parsePurityValue(targetPurity, itemName || lot.itemName);
+      } else if (lot.stamp || lot.purity) {
+        tunch = parsePurityValue(lot.stamp || lot.purity, lot.itemName);
+      } else {
+        tunch = (lot.itemName || "").toLowerCase().includes("fine") ? 99.5 : 91.6;
+      }
+    }
     const fineIssued = parseFloat(((wtToDeduct * tunch) / 100).toFixed(3));
 
     // 4. Update Karigar Khata Liability
@@ -1274,6 +1292,8 @@ export const issueMetalFromInventory = async (req: Request, res: Response): Prom
       targetPurity: targetPurity || `${tunch}%`,
       fineGoldIssued: fineIssued,
       pureGoldIssued: wtToDeduct,
+      touchPurity: tunch,
+      stage1Touch: tunch,
       issueDate,
       expectedDate: expectedDate || "",
       status: "Issued / In Production",
