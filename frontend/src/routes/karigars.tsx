@@ -1171,7 +1171,13 @@ export function KarigarsPage() {
     setEditStageJob(job);
     setEditStageNo(stageNo);
 
-    const initialIssued = Number(job.pureGoldIssued || job.fineGoldIssued) || 0;
+    // CRITICAL: Use fineGoldIssued (the purity-adjusted fine gold issued to karigar e.g. 99.5g fine), not raw gross weight (100g)
+    const initialIssued = Number(job.fineGoldIssued) > 0
+      ? Number(job.fineGoldIssued)
+      : (Number(job.pureGoldIssued) > 0
+        ? parseFloat(((Number(job.pureGoldIssued) * (Number(job.stage1Touch || job.touchPurity) || 99.5)) / 100).toFixed(3))
+        : 0);
+
     const isFineItem = (job.itemName || "").toLowerCase().includes("fine");
     const stg1Added = Number(job.stage1MetalAdded) || 0;
     const stg1Net = stg1Added !== 0 ? initialIssued + stg1Added : (job.grossWeight || initialIssued);

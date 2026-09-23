@@ -834,19 +834,44 @@ export function InventoryPage() {
 
 
 
+  // Helper to reliably resolve Touch % and Karat label from lot
+  const resolveLotTouch = (l?: any): { touch: number; label: string } => {
+    if (!l) return { touch: 99.5, label: "24K (99.5%)" };
+    let t = Number(l.tunch);
+    const str = String(l.stamp || l.purity || "").trim();
+    if (!t || isNaN(t) || t <= 0) {
+      if (/\b24k\b/i.test(str) || (l.itemName || "").toLowerCase().includes("fine")) t = 99.5;
+      else if (/\b22k\b/i.test(str)) t = 91.6;
+      else if (/\b20k\b/i.test(str)) t = 83.3;
+      else if (/\b18k\b/i.test(str)) t = 75.0;
+      else if (/\b14k\b/i.test(str)) t = 58.5;
+      else {
+        const numMatch = str.match(/([0-9]+(\.[0-9]+)?)/);
+        t = numMatch ? parseFloat(numMatch[1]) : ((l.itemName || "").toLowerCase().includes("fine") ? 99.5 : 91.6);
+      }
+    }
+    let label = `${t}%`;
+    if (t >= 99) label = `24K (${t}%)`;
+    else if (t >= 91) label = `22K (${t}%)`;
+    else if (t >= 83) label = `20K (${t}%)`;
+    else if (t >= 75) label = `18K (${t}%)`;
+    else if (t >= 58) label = `14K (${t}%)`;
+    return { touch: t, label };
+  };
+
   // Open Issue Metal Modal with optional pre-filled lot
   const handleOpenIssueMetalModal = (lotItem?: any) => {
     const defaultLot = lotItem || lotList[0];
     const defaultName = defaultLot ? (defaultLot.itemName || "Fine Gold Bar") : "Fine Gold Bar";
-    const defaultPurity = defaultLot ? (defaultLot.stamp || defaultLot.purity || "24K (99.5%)") : "24K (99.5%)";
+    const purityInfo = resolveLotTouch(defaultLot);
 
     setIssueMetalForm({
       lotId: defaultLot ? String(defaultLot._id || defaultLot.lot) : (lotList[0]?._id || ""),
       karigarId: karigarList[0]?._id || karigarList[0]?.code || "",
-      weightIssued: defaultLot ? String(defaultLot.weight || defaultLot.currentNetWeight || "") : "",
+      weightIssued: defaultLot ? String(defaultLot.currentNetWeight ?? defaultLot.weight ?? "") : "",
       piecesIssued: "1",
       itemName: defaultName,
-      targetPurity: defaultPurity,
+      targetPurity: purityInfo.label,
       expectedDate: "",
       remarks: "",
     });
@@ -2171,12 +2196,13 @@ export function InventoryPage() {
                   value={issueMetalForm.lotId}
                   onValueChange={(val) => {
                     const l = lotList.find((item) => String(item._id || item.lot) === val);
+                    const purityInfo = resolveLotTouch(l);
                     setIssueMetalForm({
                       ...issueMetalForm,
                       lotId: val,
-                      weightIssued: l ? String(l.weight || l.currentNetWeight || "") : issueMetalForm.weightIssued,
+                      weightIssued: l ? String(l.currentNetWeight ?? l.weight ?? "") : issueMetalForm.weightIssued,
                       itemName: l ? (l.itemName || "Fine Gold Bar") : issueMetalForm.itemName,
-                      targetPurity: l ? (l.stamp || l.purity || "24K (99.5%)") : issueMetalForm.targetPurity,
+                      targetPurity: purityInfo.label,
                     });
                   }}
                 >
@@ -2282,6 +2308,34 @@ export function InventoryPage() {
                   </div>
                 </div>
               </div>
+
+              {/* LIVE FINE GOLD CALCULATION BANNER */}
+              {(() => {
+                const selectedLot = lotList.find((item) => String(item._id || item.lot) === issueMetalForm.lotId);
+                const pInfo = resolveLotTouch(selectedLot);
+                const numMatch = (issueMetalForm.targetPurity || "").match(/([0-9]+(\.[0-9]+)?)/);
+                const activeTouch = numMatch ? parseFloat(numMatch[1]) : pInfo.touch;
+                const grossVal = Number(issueMetalForm.weightIssued) || 0;
+                const fineVal = parseFloat(((grossVal * activeTouch) / 100).toFixed(3));
+
+                if (grossVal <= 0) return null;
+                return (
+                  <div className="rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 p-2.5 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="text-muted-foreground font-semibold">Fine Gold Issued to Karigar:</span>
+                      <div className="font-extrabold text-purple-900 dark:text-purple-200 font-mono text-sm">
+                        {fineVal.toFixed(3)} g Fine
+                      </div>
+                    </div>
+                    <div className="text-right text-[11px] text-muted-foreground">
+                      <div>Gross: <strong className="text-foreground">{grossVal.toFixed(3)}g</strong> @ <strong className="text-purple-700 dark:text-purple-300">{activeTouch}% Touch</strong></div>
+                      <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                        Purity Auto-derived from Stock Lot
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div>
                 <Label className="font-extrabold text-xs">Remarks / Instructions</Label>
