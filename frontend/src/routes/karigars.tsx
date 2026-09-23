@@ -297,7 +297,9 @@ export function KarigarsPage() {
   const [editStageRole, setEditStageRole] = useState("");
   const [editStageInstruction, setEditStageInstruction] = useState("");
   const [editStageInputWeight, setEditStageInputWeight] = useState("");
-  const [editStageOutputWeight, setEditStageOutputWeight] = useState("");
+  const [editStageBaseOutputWeight, setEditStageBaseOutputWeight] = useState(""); // weight BEFORE labour
+  const [editStageOutputWeight, setEditStageOutputWeight] = useState(""); // final weight AFTER labour
+  const [editStageWtAdded, setEditStageWtAdded] = useState("");
   const [editStageTouch, setEditStageTouch] = useState("");
   const [editStageLabour, setEditStageLabour] = useState("");
 
@@ -1183,8 +1185,15 @@ export function KarigarsPage() {
       setEditStageRole(job.karigar1Role || "Melting & Casting");
       setEditStageInstruction(job.karigar1Instruction || "");
       setEditStageInputWeight(String(initialIssued));
-      const currentOutput = initialIssued + stg1Added;
-      setEditStageOutputWeight(String(currentOutput));
+      const s1WtAdded = stg1Added !== 0 ? String(stg1Added) : "";
+      setEditStageWtAdded(s1WtAdded);
+      const s1BaseOutput = initialIssued + stg1Added;
+      setEditStageBaseOutputWeight(String(s1BaseOutput));
+      const s1Labour = job.stage1Labour ? Number(job.stage1Labour) : 0;
+      const s1FinalOutput = s1Labour > 0 && s1Labour <= 100
+        ? parseFloat((s1BaseOutput + (s1BaseOutput * s1Labour) / 100).toFixed(3))
+        : s1BaseOutput;
+      setEditStageOutputWeight(String(s1FinalOutput));
       
       const s1Touch = (job.stage1Touch !== undefined && job.stage1Touch !== null && String(job.stage1Touch).trim() !== "")
         ? String(job.stage1Touch)
@@ -1197,11 +1206,19 @@ export function KarigarsPage() {
       setEditStageRole(job.karigar2Role || "Handcrafting & Stone Setting");
       setEditStageInstruction(job.karigar2Instruction || "");
       setEditStageInputWeight(String(stg1Net));
-      const currentOutput = stg2Added !== 0 ? stg1Net + stg2Added : stg1Net;
-      setEditStageOutputWeight(String(currentOutput));
+      const s2WtAdded = stg2Added !== 0 ? String(stg2Added) : "";
+      setEditStageWtAdded(s2WtAdded);
+      const s2BaseOutput = stg2Added !== 0 ? stg1Net + stg2Added : stg1Net;
+      setEditStageBaseOutputWeight(String(s2BaseOutput));
+      const s2Labour = job.stage2Labour ? Number(job.stage2Labour) : 0;
+      const s2FinalOutput = s2Labour > 0 && s2Labour <= 100
+        ? parseFloat((s2BaseOutput + (s2BaseOutput * s2Labour) / 100).toFixed(3))
+        : s2BaseOutput;
+      setEditStageOutputWeight(String(s2FinalOutput));
       
       const s2Touch = (job.stage2Touch !== undefined && job.stage2Touch !== null && String(job.stage2Touch).trim() !== "")
         ? String(job.stage2Touch)
+        // Fall back to TARGET purity (e.g. 91.6% for 22K), NOT job.touchPurity (which is stage-1 touch)
         : (job.targetPurity ? String(parsePurityValue(job.targetPurity, job.itemName)) : "91.6");
       setEditStageTouch(s2Touch);
       setEditStageLabour(job.stage2Labour ? String(job.stage2Labour) : "");
@@ -1213,11 +1230,19 @@ export function KarigarsPage() {
       setEditStageInputWeight(String(stg2Net));
       const stg3Added = Number(job.stage3MetalAdded) || 0;
       const stg3Sub = Number(job.stage3GramsSubtracted) || 0;
-      const currentOutput = (stg3Added !== 0 || stg3Sub !== 0) ? stg2Net + stg3Added - stg3Sub : stg2Net;
-      setEditStageOutputWeight(String(currentOutput));
+      const s3WtAdded = (stg3Added !== 0 || stg3Sub !== 0) ? String(stg3Added - stg3Sub) : "";
+      setEditStageWtAdded(s3WtAdded);
+      const s3BaseOutput = (stg3Added !== 0 || stg3Sub !== 0) ? stg2Net + stg3Added - stg3Sub : stg2Net;
+      setEditStageBaseOutputWeight(String(s3BaseOutput));
+      const s3Labour = job.stage3Labour ? Number(job.stage3Labour) : 0;
+      const s3FinalOutput = s3Labour > 0 && s3Labour <= 100
+        ? parseFloat((s3BaseOutput + (s3BaseOutput * s3Labour) / 100).toFixed(3))
+        : s3BaseOutput;
+      setEditStageOutputWeight(String(s3FinalOutput));
       
       const s3Touch = (job.stage3Touch !== undefined && job.stage3Touch !== null && String(job.stage3Touch).trim() !== "")
         ? String(job.stage3Touch)
+        // Fall back to TARGET purity (e.g. 91.6% for 22K), NOT job.touchPurity (which is stage-1 or 2 touch)
         : (job.targetPurity ? String(parsePurityValue(job.targetPurity, job.itemName)) : "91.6");
       setEditStageTouch(s3Touch);
       setEditStageLabour(job.stage3Labour ? String(job.stage3Labour) : "");
@@ -1279,7 +1304,11 @@ export function KarigarsPage() {
       if (lbrVal !== undefined) payload.stage3Labour = lbrVal;
     }
 
-    payload.touchPurity = touchVal;
+    // Only update top-level touchPurity from the FINAL stage (stage 3) or when there's only one stage
+    // Stages 1 & 2 should NOT overwrite touchPurity as it would poison subsequent stage defaults
+    if (editStageNo === 3 || (!editStageJob.karigar2Name && !editStageJob.karigar3Name)) {
+      payload.touchPurity = touchVal;
+    }
     if (outputWt > 0) {
       payload.netWeight = outputWt;
       payload.grossWeight = Math.max(Number(editStageJob.grossWeight) || 0, outputWt);
@@ -3224,8 +3253,8 @@ export function KarigarsPage() {
                 />
               </div>
 
-              {/* Stage Metal Input, Returned Weight & Touch Purity */}
-              <div className="grid grid-cols-3 gap-3">
+              {/* Stage Metal Input, Wt Added, Returned Weight & Touch Purity */}
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="font-extrabold text-xs">Metal Input (gms)</Label>
                   <Input
@@ -3238,12 +3267,51 @@ export function KarigarsPage() {
                 </div>
 
                 <div>
+                  <Label className="font-extrabold text-xs text-blue-700 dark:text-blue-400">
+                    {editStageNo === 2 ? "Wt Added — Metal / Stones (gms)" : "Wt Added — Metal / Alloy (gms)"}
+                  </Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={editStageWtAdded}
+                    onChange={(e) => {
+                      const added = e.target.value;
+                      setEditStageWtAdded(added);
+                      const inputWt = Number(editStageInputWeight) || 0;
+                      const addedWt = Number(added) || 0;
+                      const baseWt = parseFloat((inputWt + addedWt).toFixed(3));
+                      setEditStageBaseOutputWeight(String(baseWt));
+                      // Re-apply labour on top of new base
+                      const lbrRate = Number(editStageLabour);
+                      const finalWt = lbrRate > 0 && lbrRate <= 100
+                        ? parseFloat((baseWt + (baseWt * lbrRate) / 100).toFixed(3))
+                        : baseWt;
+                      setEditStageOutputWeight(String(finalWt));
+                    }}
+                    placeholder="0.000 (leave blank if none)"
+                    className="h-9 text-xs font-mono font-bold text-blue-700 dark:text-blue-400 border-blue-400 text-center focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
                   <Label className="font-extrabold text-xs">Returned Wt (gms) *</Label>
                   <Input
                     type="number"
                     step="0.001"
                     value={editStageOutputWeight}
-                    onChange={(e) => setEditStageOutputWeight(e.target.value)}
+                    onChange={(e) => {
+                      const outVal = e.target.value;
+                      // When user types directly → treat as base (pre-labour), clear labour
+                      setEditStageOutputWeight(outVal);
+                      setEditStageBaseOutputWeight(outVal);
+                      setEditStageLabour("");
+                      const inputWt = Number(editStageInputWeight) || 0;
+                      const outWt = Number(outVal) || 0;
+                      const implied = parseFloat((outWt - inputWt).toFixed(3));
+                      setEditStageWtAdded(implied !== 0 ? String(implied) : "");
+                    }}
                     placeholder="e.g. 50.000"
                     className="h-9 text-xs font-mono font-black text-amber-900 border-amber-400 text-center focus:ring-amber-500"
                     required
@@ -3296,6 +3364,7 @@ export function KarigarsPage() {
               {(() => {
                 const inputWt = Number(editStageInputWeight) || 0;
                 const netOutputWt = Number(editStageOutputWeight) || 0;
+                const addedWt = Number(editStageWtAdded) || 0;
                 const changeWt = parseFloat((netOutputWt - inputWt).toFixed(3));
                 const touchPurity = Number(editStageTouch) || (editStageNo === 1 ? 99.5 : 91.6);
                 const fineOutput = parseFloat(((netOutputWt * touchPurity) / 100).toFixed(3));
@@ -3307,6 +3376,14 @@ export function KarigarsPage() {
                       <span className="text-amber-950 dark:text-amber-200">Stage Net Handover Weight:</span>
                       <span className="font-mono text-sm font-black text-amber-900">{netOutputWt.toFixed(3)} g</span>
                     </div>
+                    {addedWt !== 0 && (
+                      <div className="flex items-center justify-between font-bold">
+                        <span className="text-blue-700 dark:text-blue-300">Wt Added this Stage:</span>
+                        <span className="font-mono text-sm font-black text-blue-700 dark:text-blue-400">
+                          {addedWt >= 0 ? "+" : ""}{addedWt.toFixed(3)} g
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between font-bold">
                       <span className="text-emerald-950 dark:text-emerald-200">Calculated Fine Gold Output ({nextRecipient}):</span>
                       <span className="font-mono text-sm font-black text-emerald-700">
@@ -3320,6 +3397,7 @@ export function KarigarsPage() {
                 );
               })()}
 
+              {/* Labour Rate & Calculated Labour Amount */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="font-extrabold text-xs">Stage Labour Rate / %</Label>
@@ -3327,7 +3405,21 @@ export function KarigarsPage() {
                     type="number"
                     step="0.01"
                     value={editStageLabour}
-                    onChange={(e) => setEditStageLabour(e.target.value)}
+                    onChange={(e) => {
+                      const rate = e.target.value;
+                      setEditStageLabour(rate);
+                      const baseWt = Number(editStageBaseOutputWeight) || Number(editStageOutputWeight) || 0;
+                      const labourRate = Number(rate);
+                      if (labourRate > 0 && labourRate <= 100) {
+                        // Add labour grams to base weight → update Returned Wt
+                        const labourGrams = (baseWt * labourRate) / 100;
+                        const finalWt = parseFloat((baseWt + labourGrams).toFixed(3));
+                        setEditStageOutputWeight(String(finalWt));
+                      } else {
+                        // Flat ₹/g or cleared → restore base weight
+                        setEditStageOutputWeight(String(parseFloat(Number(baseWt).toFixed(3))));
+                      }
+                    }}
                     placeholder="e.g. 150 or 2%"
                     className="h-9 text-xs font-mono font-bold"
                   />
@@ -3343,6 +3435,50 @@ export function KarigarsPage() {
                   />
                 </div>
               </div>
+
+              {/* Labour Calculation Summary */}
+              {editStageLabour !== "" && Number(editStageLabour) > 0 && (() => {
+                const baseWt = Number(editStageBaseOutputWeight) || 0;
+                const finalWt = Number(editStageOutputWeight) || 0;
+                const labourRate = Number(editStageLabour);
+                const isPercent = labourRate <= 100;
+                const labourGrams = isPercent ? parseFloat((finalWt - baseWt).toFixed(4)) : 0;
+                const labourRs = !isPercent ? parseFloat((finalWt * labourRate).toFixed(2)) : 0;
+                return (
+                  <div className="p-3 rounded-xl bg-gradient-to-r from-violet-50 to-purple-50 dark:from-violet-950/30 dark:to-purple-950/30 border border-violet-300 dark:border-violet-700 space-y-1 text-xs">
+                    <div className="flex items-center justify-between font-black text-[11px] text-violet-800 dark:text-violet-300 mb-1 uppercase tracking-wide">
+                      <span>Labour Calculation — Step {editStageNo}</span>
+                    </div>
+                    <div className="flex items-center justify-between font-bold">
+                      <span className="text-muted-foreground">Base Weight (pre-labour):</span>
+                      <span className="font-mono font-black">{baseWt.toFixed(3)} g</span>
+                    </div>
+                    <div className="flex items-center justify-between font-bold">
+                      <span className="text-muted-foreground">Labour Rate:</span>
+                      <span className="font-mono font-black">{labourRate}{isPercent ? "%" : " \u20b9/g"}</span>
+                    </div>
+                    {isPercent && (
+                      <div className="flex items-center justify-between font-bold">
+                        <span className="text-violet-700 dark:text-violet-300">+ Labour Added (gms):</span>
+                        <span className="font-mono font-black text-violet-700 dark:text-violet-300">
+                          +{labourGrams.toFixed(4)} g <span className="text-[10px] font-semibold text-muted-foreground">({baseWt.toFixed(3)}g \u00d7 {labourRate}%)</span>
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between font-bold border-t border-violet-200 dark:border-violet-800 pt-1 mt-1">
+                      <span className="text-violet-900 dark:text-violet-200 font-black">
+                        {isPercent ? "Final Returned Wt (with Labour):" : "Labour Charge:"}
+                      </span>
+                      <span className="font-mono text-sm font-black text-violet-700 dark:text-violet-300">
+                        {isPercent
+                          ? <>{finalWt.toFixed(3)} g <span className="text-[10px] font-semibold text-muted-foreground">({baseWt.toFixed(3)} + {labourGrams.toFixed(4)}g labour)</span></>
+                          : <>\u20b9 {labourRs.toFixed(2)} <span className="text-[10px] font-semibold text-muted-foreground">({finalWt.toFixed(3)}g \u00d7 \u20b9{labourRate}/g)</span></>
+                        }
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <DialogFooter className="border-t border-border pt-3 flex flex-wrap items-center justify-between gap-2">
