@@ -387,6 +387,10 @@ export async function syncJobworkLedgerEntries(job: any): Promise<void> {
     };
 
     // 1. Initial Pure Gold Issue to Karigar 1
+    // NOTE: We must compute stg1Touch first so we can use it for the issue fine weight
+    const _stg1TouchForIssue = Number(job.stage1Touch || 99.5);
+    const issueFineWeight = parseFloat(((pureIssued * _stg1TouchForIssue) / 100).toFixed(3));
+
     if (pureIssued > 0 && job.karigarName) {
       await recordEvent({
         karigarId: String(job.karigarId || ""),
@@ -397,24 +401,28 @@ export async function syncJobworkLedgerEntries(job: any): Promise<void> {
         direction: "DEBIT",
         voucherNo: `VCH-ISS-${jobNo}`,
         grossWeight: pureIssued,
-        fineWeight: pureIssued,
-        touch: 100,
+        // Use actual stage1Touch purity for fine weight so issued fine = returned fine basis
+        fineWeight: issueFineWeight,
+        touch: _stg1TouchForIssue,
         inQty: 0,
         outQty: 1,
         inWeight: 0,
         outWeight: pureIssued,
         balanceWeight: pureIssued,
-        description: `HQ Vault se Pure Gold ${pureIssued}g Karigar ${job.karigarName} ko issue kiya (Jobwork ${jobNo} - ${itemName})`,
+        description: `HQ Vault se ${pureIssued}g gold (@ ${_stg1TouchForIssue}% = ${issueFineWeight}g fine) Karigar ${job.karigarName} ko issue kiya (Jobwork ${jobNo} - ${itemName})`,
         date: issueDate,
       });
     }
 
     // Stage 1 calculations
     const stg1Added = Number(job.stage1MetalAdded || 0);
-    const stg1Touch = Number(job.stage1Touch || job.touchPurity || 99.5);
+    // Use ONLY stage1Touch — never fallback to job.touchPurity (avoids stage cross-contamination)
+    const stg1Touch = _stg1TouchForIssue; // same touch used for initial issue
     const stg1Net = pureIssued + stg1Added;
     const stg1Fine = parseFloat(((stg1Net * stg1Touch) / 100).toFixed(3));
-    const fineChange1 = parseFloat((stg1Fine - pureIssued).toFixed(3));
+    // Fine change relative to issued fine (which is already at stg1Touch purity)
+    const pureIssuedFine = issueFineWeight; // 100g × stg1Touch% — same as issue event
+    const fineChange1 = parseFloat((stg1Fine - pureIssuedFine).toFixed(3));
 
     // 2. Stage 1 Metal Added / Deducted
     if (stg1Added !== 0 && job.karigarName) {
@@ -496,10 +504,13 @@ export async function syncJobworkLedgerEntries(job: any): Promise<void> {
 
     // Stage 2 calculations
     const stg2Added = Number(job.stage2MetalAdded || 0);
-    const stg2Touch = Number(job.stage2Touch || job.touchPurity || 99.5);
+    // Use ONLY stage2Touch — never fallback to job.touchPurity
+    const stg2Touch = Number(job.stage2Touch || job.targetPurity || 91.6);
     const stg2Net = stg1Net + stg2Added;
     const stg2Fine = parseFloat(((stg2Net * stg2Touch) / 100).toFixed(3));
-    const fineChange2 = parseFloat((stg2Fine - stg1Fine).toFixed(3));
+    // Fine baseline = what karigar 2 RECEIVED (stg1Net at stg2Touch)
+    const stg1FineAsReceivedByK2 = parseFloat(((stg1Net * stg2Touch) / 100).toFixed(3));
+    const fineChange2 = parseFloat((stg2Fine - stg1FineAsReceivedByK2).toFixed(3));
 
     // 4. Stage 2 Metal Added / Deducted
     if (stg2Added !== 0 && job.karigar2Name) {
@@ -583,13 +594,16 @@ export async function syncJobworkLedgerEntries(job: any): Promise<void> {
     const activeK3Name = job.karigar3Name || job.karigar2Name || job.karigarName;
     const activeK3Id = String(job.karigar3Id || job.karigar2Id || job.karigarId || "");
     const baseForStg3 = job.karigar3Name ? stg2Net : (job.karigar2Name ? stg1Net : pureIssued);
-    const baseFineForStg3 = job.karigar3Name ? stg2Fine : (job.karigar2Name ? stg1Fine : pureIssued);
+    const baseFineForStg3 = job.karigar3Name ? stg2Fine : (job.karigar2Name ? stg1Fine : pureIssuedFine);
 
     const stg3Added = Number(job.stage3MetalAdded || 0);
-    const stg3Touch = Number(job.stage3Touch || job.touchPurity || 99.5);
+    // Use ONLY stage3Touch — never fallback to job.touchPurity
+    const stg3Touch = Number(job.stage3Touch || job.targetPurity || 91.6);
     const stg3Net = job.netWeight || (baseForStg3 + stg3Added);
     const stg3Fine = parseFloat(((stg3Net * stg3Touch) / 100).toFixed(3));
-    const fineChange3 = parseFloat((stg3Fine - baseFineForStg3).toFixed(3));
+    // Fine baseline = what the stage 3 karigar received (baseForStg3 at stg3Touch)
+    const baseFineAtStg3Touch = parseFloat(((baseForStg3 * stg3Touch) / 100).toFixed(3));
+    const fineChange3 = parseFloat((stg3Fine - baseFineAtStg3Touch).toFixed(3));
 
     // 6. Stage 3 Metal Added / Deducted (Loss)
     if (stg3Added !== 0 && activeK3Name) {
