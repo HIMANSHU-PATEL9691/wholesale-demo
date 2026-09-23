@@ -397,19 +397,30 @@ export const createReceiveVoucher = async (req: Request, res: Response): Promise
       if (it.netWeight && it.netWeight > 0) {
         const lotCount = await InventoryLot.countDocuments();
         const lotNo = `LOT-REC-${202600 + lotCount + 1}`;
+        const fineWeight = it.fineGold !== undefined && Number(it.fineGold) > 0
+          ? Number(it.fineGold)
+          : parseFloat(((Number(it.netWeight) * (Number(it.tunch) || 91.6)) / 100).toFixed(3));
+
         await InventoryLot.create({
           lot: lotNo,
           itemName: it.itemName,
+          category: "Gold Jewellery",
           metal: `Gold ${it.stamp || "22K"}`,
           purity: `${it.tunch || 91.6}% (${it.stamp || "22K"})`,
+          stamp: it.stamp || "22K",
           tunch: it.tunch || 91.6,
+          wstg: it.wastage || 0,
           weight: it.netWeight,
           grossWeight: it.grossWeight,
-          lessWeight: it.lessWeight,
+          lessWeight: it.lessWeight || 0,
+          currentNetWeight: it.netWeight,
+          currentGrossWeight: it.grossWeight,
           pieces: it.pieces || 1,
+          availableQuantity: it.pieces || 1,
+          goldFineWeight: fineWeight,
           warehouse: "HQ Vault",
           supplier: `Karigar Receive (${partyName} — ${finalBillNo})`,
-          status: "In Vault",
+          status: "In Stock",
           remark: `Received from Karigar ${partyName} via Voucher ${finalBillNo} (Tunch: ${it.tunch}%, Wstg: ${it.wastage}%)`,
         });
       }

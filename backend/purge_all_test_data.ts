@@ -8,7 +8,7 @@ import StockMovement from "./src/models/StockMovement";
 import StockLocation from "./src/models/StockLocation";
 import StockTransfer from "./src/models/StockTransfer";
 import StockAdjustment from "./src/models/StockAdjustment";
-import InventoryAuditLog from "./src/models/InventoryAuditLog";
+import AuditLog from "./src/models/AuditLog";
 import LedgerEntry from "./src/models/LedgerEntry";
 import Karigar from "./src/models/Karigar";
 import Jobwork from "./src/models/Jobwork";
@@ -24,7 +24,7 @@ async function purgeAllTestData() {
     console.log("Connected successfully!");
 
     // Purge Audit Logs, Movements, Transfers, Adjustments
-    const auditRes = await InventoryAuditLog.deleteMany({});
+    const auditRes = await AuditLog.deleteMany({});
     const movRes = await StockMovement.deleteMany({});
     const trfRes = await StockTransfer.deleteMany({});
     const adjRes = await StockAdjustment.deleteMany({});
@@ -48,7 +48,7 @@ async function purgeAllTestData() {
 
     // Check remaining database stats
     const liveLots = await InventoryLot.countDocuments();
-    const liveAudit = await InventoryAuditLog.countDocuments();
+    const liveAudit = await AuditLog.countDocuments();
     const liveMov = await StockMovement.countDocuments();
     const liveCust = await Customer.countDocuments();
     const liveInv = await Invoice.countDocuments();

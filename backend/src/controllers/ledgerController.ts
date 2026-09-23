@@ -1365,8 +1365,20 @@ export const createLedgerEntry = async (req: Request, res: Response): Promise<vo
     const data = { ...req.body };
     if (!data.voucher && data.vno) data.voucher = data.vno;
     if (!data.vno && data.voucher) data.vno = data.voucher;
+    if (!data.voucher && !data.vno) {
+      let prefix = "CB";
+      if (data.voucherType === "Jama" || data.voucherType === "Customer Receipt (Jama)") prefix = "JAM";
+      else if (data.voucherType === "Diya" || data.voucherType === "Supplier Payment (Diya)") prefix = "DIY";
+      else if (data.voucherType === "Expense" || data.voucherType === "Store Expense") prefix = "EXP";
+      else if (data.voucherType === "Transfer") prefix = "TRF";
+      data.voucher = await generateVoucherNumber(prefix);
+      data.vno = data.voucher;
+    }
     if (!data.party && data.account) data.party = data.account;
     if (!data.account && data.party) data.account = data.party;
+    if (!data.date) {
+      data.date = new Date().toISOString().split("T")[0];
+    }
 
     const entry = await LedgerEntry.create(data);
     if (entry.party) {

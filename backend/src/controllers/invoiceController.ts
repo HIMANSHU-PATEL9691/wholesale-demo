@@ -5,7 +5,7 @@ import InventoryLot from "../models/InventoryLot";
 import LedgerEntry from "../models/LedgerEntry";
 import Customer from "../models/Customer";
 import StockMovement from "../models/StockMovement";
-import InventoryAuditLog from "../models/InventoryAuditLog";
+import AuditLog from "../models/AuditLog";
 import { InventoryService } from "../services/InventoryService";
 import { LedgerService } from "../services/LedgerService";
 import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
@@ -383,10 +383,10 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
           ],
         });
 
-        await InventoryAuditLog.deleteMany({
+        await AuditLog.deleteMany({
           $or: [
-            { reference: regex },
-            { reference: { $regex: invNo, $options: "i" } },
+            { referenceId: invNo },
+            { referenceNumber: invNo },
           ],
         });
 

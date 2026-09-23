@@ -6,7 +6,6 @@ async function check() {
   const uri = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/supplier-erp";
   await mongoose.connect(uri);
   const UniversalLedgerEntry = mongoose.model("UniversalLedgerEntry", new mongoose.Schema({}, { strict: false }));
-  const InventoryMovement = mongoose.model("InventoryMovement", new mongoose.Schema({}, { strict: false }));
   const InventoryLot = mongoose.model("InventoryLot", new mongoose.Schema({}, { strict: false }));
   const Jobwork = mongoose.model("Jobwork", new mongoose.Schema({}, { strict: false }));
 
@@ -30,20 +29,6 @@ async function check() {
       credit: e.creditAmount,
       desc: e.description || e.remarks,
       createdAt: e.createdAt,
-    }, null, 2));
-  }
-
-  console.log("\n=== INVENTORY MOVEMENTS ===");
-  const moves: any[] = await InventoryMovement.find({}).sort({ createdAt: 1 }).lean();
-  for (const m of moves) {
-    console.log(JSON.stringify({
-      id: m._id,
-      type: m.movementType,
-      refId: m.referenceId,
-      qty: m.quantity,
-      grossWeight: m.grossWeight,
-      remarks: m.remarks,
-      createdAt: m.createdAt,
     }, null, 2));
   }
 

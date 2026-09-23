@@ -5,7 +5,7 @@ import StockMovement from "../models/StockMovement";
 import StockLocation from "../models/StockLocation";
 import StockTransfer from "../models/StockTransfer";
 import StockAdjustment from "../models/StockAdjustment";
-import InventoryAuditLog from "../models/InventoryAuditLog";
+import AuditLog from "../models/AuditLog";
 import Invoice from "../models/Invoice";
 import { InventoryService } from "../services/InventoryService";
 import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
@@ -48,10 +48,19 @@ export const getLots = async (req: Request, res: Response): Promise<void> => {
 
     // Ensure currentNetWeight, currentGrossWeight, weight, grossWeight, and goldFineWeight are strictly synced
     const syncedLots = (lots || []).map((item) => {
+      let curNet = item.currentNetWeight !== undefined && item.currentNetWeight !== null && Number(item.currentNetWeight) > 0
+        ? Number(item.currentNetWeight)
+        : Number(item.weight || 0);
+      let curGross = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null && Number(item.currentGrossWeight) > 0
+        ? Number(item.currentGrossWeight)
+        : Number(item.grossWeight || 0);
+      let curPcs = item.pieces !== undefined && item.pieces !== null && Number(item.pieces) > 0
+        ? Number(item.pieces)
+        : (item.openingQuantity !== undefined ? Number(item.openingQuantity) : 0);
+
       const isOutOfStock =
         item.status === "Out of Stock" ||
-        (item.pieces !== undefined && Number(item.pieces) <= 0) ||
-        (item.weight !== undefined && Number(item.weight) <= 0 && item.currentNetWeight !== undefined && Number(item.currentNetWeight) <= 0);
+        (curPcs <= 0 && curNet <= 0);
 
       if (isOutOfStock) {
         return {
@@ -68,19 +77,20 @@ export const getLots = async (req: Request, res: Response): Promise<void> => {
         };
       }
 
-      const curNet = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
-      const curGross = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0);
       const tunch = Number(item.tunch) || 91.6;
       const wstg = Number(item.wstg) || 0;
       const calcFine = curNet > 0 ? parseFloat(((curNet * (tunch + wstg)) / 100).toFixed(3)) : 0;
 
       return {
         ...item,
+        pieces: curPcs,
+        availableQuantity: Math.max(0, curPcs - (Number(item.reservedQuantity) || 0)),
         currentNetWeight: curNet,
         currentGrossWeight: curGross,
         weight: curNet,
         grossWeight: curGross,
         goldFineWeight: calcFine,
+        status: "In Stock",
       };
     });
 
@@ -203,37 +213,117 @@ export const updateLot = async (req: Request, res: Response): Promise<void> => {
     const id = String(req.params.id);
     const body = { ...req.body };
 
-    // Strict bi-directional synchronization of weights & pieces
-    if (body.currentNetWeight !== undefined && body.weight === undefined) {
-      body.weight = body.currentNetWeight;
-    } else if (body.weight !== undefined && body.currentNetWeight === undefined) {
-      body.currentNetWeight = body.weight;
-    } else if (body.currentNetWeight !== undefined && body.weight !== undefined) {
-      if (body.currentNetWeight === 0 || body.weight === 0) {
-        body.currentNetWeight = 0;
-        body.weight = 0;
+    let existingLot: any = null;
+    if (id.match(/^[0-9a-fA-F]{24}$/)) {
+      existingLot = await InventoryLot.findById(id);
+    }
+    if (!existingLot) {
+      existingLot = await InventoryLot.findOne({
+        $or: [{ lot: id }, { sku: id }, { barcode: id }],
+      });
+    }
+
+    // Determine weight & gross weight with priority to positive numbers
+    let net = 0;
+    if (body.weight !== undefined && Number(body.weight) > 0) {
+      net = Number(body.weight);
+    } else if (body.currentNetWeight !== undefined && Number(body.currentNetWeight) > 0) {
+      net = Number(body.currentNetWeight);
+    } else if (body.openingNetWeight !== undefined && Number(body.openingNetWeight) > 0 && Number(body.pieces || 0) > 0) {
+      net = Number(body.openingNetWeight);
+    } else if (body.weight !== undefined) {
+      net = Number(body.weight);
+    } else if (body.currentNetWeight !== undefined) {
+      net = Number(body.currentNetWeight);
+    }
+
+    let gr = 0;
+    if (body.grossWeight !== undefined && Number(body.grossWeight) > 0) {
+      gr = Number(body.grossWeight);
+    } else if (body.currentGrossWeight !== undefined && Number(body.currentGrossWeight) > 0) {
+      gr = Number(body.currentGrossWeight);
+    } else if (body.openingGrossWeight !== undefined && Number(body.openingGrossWeight) > 0 && Number(body.pieces || 0) > 0) {
+      gr = Number(body.openingGrossWeight);
+    } else if (body.grossWeight !== undefined) {
+      gr = Number(body.grossWeight);
+    } else if (body.currentGrossWeight !== undefined) {
+      gr = Number(body.currentGrossWeight);
+    }
+    if (gr <= 0 && net > 0) gr = net;
+
+    const pcs = Number(body.pieces !== undefined ? body.pieces : (body.openingQuantity ?? existingLot?.pieces ?? 0));
+
+    const wasOutOfStock =
+      !existingLot ||
+      existingLot.status === "Out of Stock" ||
+      Number(existingLot.pieces || 0) <= 0 ||
+      Number(existingLot.currentNetWeight || 0) <= 0;
+
+    if (pcs > 0 && net > 0) {
+      body.pieces = pcs;
+      body.availableQuantity = Math.max(0, pcs - (Number(body.reservedQuantity || existingLot?.reservedQuantity) || 0));
+      body.currentNetWeight = net;
+      body.weight = net;
+      body.currentGrossWeight = gr;
+      body.grossWeight = gr;
+      body.status = "In Stock";
+
+      const tunchVal = Number(body.tunch ?? existingLot?.tunch ?? 91.6);
+      const wstgVal = Number(body.wstg ?? existingLot?.wstg ?? 0);
+      const effTunch = tunchVal + wstgVal;
+      body.goldFineWeight = Number(((net * effTunch) / 100).toFixed(3));
+      if (String(body.unit || existingLot?.unit || "").toLowerCase().includes("silver")) {
+        body.silverFineWeight = body.goldFineWeight;
       }
-    }
 
-    if (body.currentGrossWeight !== undefined && body.grossWeight === undefined) {
-      body.grossWeight = body.currentGrossWeight;
-    } else if (body.grossWeight !== undefined && body.currentGrossWeight === undefined) {
-      body.currentGrossWeight = body.grossWeight;
-    } else if (body.currentGrossWeight !== undefined && body.grossWeight !== undefined) {
-      if (body.currentGrossWeight === 0 || body.grossWeight === 0) {
-        body.currentGrossWeight = 0;
-        body.grossWeight = 0;
+      const rateVal = Number(body.ratePerGram ?? existingLot?.ratePerGram ?? 0);
+      const lbrVal = Number(body.labourRate ?? existingLot?.labourRate ?? 0);
+      const lbrOnVal = body.labourOn ?? existingLot?.labourOn ?? "Wt";
+      const otherVal = Number(body.otherCharges ?? existingLot?.otherCharges ?? 0);
+      const lbrAmt = lbrOnVal === "Pc" ? pcs * lbrVal : net * lbrVal;
+      if (rateVal > 0 || lbrVal > 0 || otherVal > 0) {
+        body.currentStockValue = Math.round(net * rateVal + lbrAmt + otherVal);
       }
-    }
 
-    if (body.pieces !== undefined) {
-      body.availableQuantity = Math.max(0, (Number(body.pieces) || 0) - (Number(body.reservedQuantity) || 0));
-    }
-
-    const net = Number(body.currentNetWeight ?? body.weight ?? 0);
-    const pcs = Number(body.pieces ?? 0);
-
-    if (pcs <= 0 || net <= 0 || body.status === "Out of Stock") {
+      // If item was previously out of stock and is now restocked, log movement
+      if (wasOutOfStock) {
+        try {
+          await StockMovement.create({
+            movementId: `MOV-RESTOCK-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            tenantId: existingLot?.tenantId || body.tenantId || "default-tenant",
+            productId: String(existingLot?._id || id),
+            productName: body.itemName || existingLot?.itemName || "Restocked Item",
+            sku: body.sku || existingLot?.sku || existingLot?.lot || id,
+            barcode: body.barcode || existingLot?.barcode || existingLot?.lot || id,
+            movementType: "STOCK_IN",
+            referenceType: "RESTOCK",
+            referenceId: existingLot?.lot || body.lot || id,
+            date: new Date(),
+            quantityIn: pcs,
+            quantityOut: 0,
+            grossWeightIn: gr,
+            grossWeightOut: 0,
+            netWeightIn: net,
+            netWeightOut: 0,
+            stoneWeightIn: 0,
+            stoneWeightOut: 0,
+            tunch: tunchVal,
+            goldFineWeight: body.goldFineWeight || 0,
+            rate: rateVal,
+            unitCost: rateVal,
+            totalValue: body.currentStockValue || 0,
+            locationId: body.locationId || existingLot?.locationId || "",
+            locationName: body.warehouse || existingLot?.warehouse || "",
+            batchId: body.batchNumber || existingLot?.batchNumber || "",
+            userId: "SYSTEM",
+            userName: "System Admin",
+            remarks: `Restocked item (${pcs} pcs, ${net}g net) via inventory edit`,
+          });
+        } catch (mErr) {
+          console.warn("[Restock Movement Warning]", mErr);
+        }
+      }
+    } else {
       body.pieces = 0;
       body.availableQuantity = 0;
       body.currentNetWeight = 0;
@@ -244,19 +334,14 @@ export const updateLot = async (req: Request, res: Response): Promise<void> => {
       body.silverFineWeight = 0;
       body.currentStockValue = 0;
       body.status = "Out of Stock";
-    } else {
-      const effTunch = (Number(body.tunch) || 91.6) + (Number(body.wstg) || 0);
-      body.goldFineWeight = Number(((net * effTunch) / 100).toFixed(3));
-      if (body.ratePerGram && Number(body.ratePerGram) > 0) {
-        body.currentStockValue = Math.round(net * Number(body.ratePerGram));
-      }
     }
 
     let updated = null;
-    if (id.match(/^[0-9a-fA-F]{24}$/)) {
+    if (existingLot) {
+      updated = await InventoryLot.findByIdAndUpdate(existingLot._id, body, { new: true });
+    } else if (id.match(/^[0-9a-fA-F]{24}$/)) {
       updated = await InventoryLot.findByIdAndUpdate(id, body, { new: true });
-    }
-    if (!updated) {
+    } else {
       updated = await InventoryLot.findOneAndUpdate(
         { $or: [{ _id: id }, { lot: id }, { sku: id }] },
         body,
@@ -680,7 +765,7 @@ export const importOpeningStock = async (req: Request, res: Response): Promise<v
 // GET /api/inventory/audit-log
 export const getAuditLog = async (req: Request, res: Response): Promise<void> => {
   try {
-    const logs = await InventoryAuditLog.find().sort({ createdAt: -1 }).limit(100).lean();
+    const logs = await AuditLog.find().sort({ timestamp: -1, createdAt: -1 }).limit(100).lean();
     res.json(logs || []);
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
