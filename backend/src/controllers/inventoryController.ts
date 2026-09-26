@@ -2,7 +2,6 @@ import mongoose from "mongoose";
 import { Request, Response } from "express";
 import InventoryLot from "../models/InventoryLot";
 import StockMovement from "../models/StockMovement";
-import StockLocation from "../models/StockLocation";
 import StockTransfer from "../models/StockTransfer";
 import StockAdjustment from "../models/StockAdjustment";
 import AuditLog from "../models/AuditLog";
@@ -48,19 +47,17 @@ export const getLots = async (req: Request, res: Response): Promise<void> => {
 
     // Ensure currentNetWeight, currentGrossWeight, weight, grossWeight, and goldFineWeight are strictly synced
     const syncedLots = (lots || []).map((item) => {
-      let curNet = item.currentNetWeight !== undefined && item.currentNetWeight !== null && Number(item.currentNetWeight) > 0
+      let curNet = item.currentNetWeight !== undefined && item.currentNetWeight !== null
         ? Number(item.currentNetWeight)
         : Number(item.weight || 0);
-      let curGross = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null && Number(item.currentGrossWeight) > 0
+      let curGross = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null
         ? Number(item.currentGrossWeight)
         : Number(item.grossWeight || 0);
-      let curPcs = item.pieces !== undefined && item.pieces !== null && Number(item.pieces) > 0
+      let curPcs = item.pieces !== undefined && item.pieces !== null
         ? Number(item.pieces)
         : (item.openingQuantity !== undefined ? Number(item.openingQuantity) : 0);
 
-      const isOutOfStock =
-        item.status === "Out of Stock" ||
-        (curPcs <= 0 && curNet <= 0);
+      const isOutOfStock = curNet <= 0 && curGross <= 0;
 
       if (isOutOfStock) {
         return {
@@ -73,7 +70,7 @@ export const getLots = async (req: Request, res: Response): Promise<void> => {
           grossWeight: 0,
           goldFineWeight: 0,
           currentStockValue: 0,
-          status: "Out of Stock",
+          status: item.status === "Issued to Karigar" && curNet <= 0 ? "Issued to Karigar" : "Out of Stock",
         };
       }
 
@@ -90,7 +87,7 @@ export const getLots = async (req: Request, res: Response): Promise<void> => {
         weight: curNet,
         grossWeight: curGross,
         goldFineWeight: calcFine,
-        status: "In Stock",
+        status: item.status && item.status !== "Out of Stock" ? item.status : "In Stock",
       };
     });
 
@@ -145,7 +142,13 @@ export const createLot = async (req: Request, res: Response): Promise<void> => {
       body.itemName = body.lot;
     }
 
-    const initialPcs = Number(body.pieces || body.openingQuantity || 1);
+    const initialPcs = Number(
+      body.pieces !== undefined && body.pieces !== null && body.pieces !== ""
+        ? body.pieces
+        : body.openingQuantity !== undefined && body.openingQuantity !== null && body.openingQuantity !== ""
+        ? body.openingQuantity
+        : 0
+    );
     const initialGross = Number(body.grossWeight || body.openingGrossWeight || 0);
     const initialNet = Number(body.weight || body.openingNetWeight || 0);
 
@@ -256,10 +259,9 @@ export const updateLot = async (req: Request, res: Response): Promise<void> => {
     const wasOutOfStock =
       !existingLot ||
       existingLot.status === "Out of Stock" ||
-      Number(existingLot.pieces || 0) <= 0 ||
-      Number(existingLot.currentNetWeight || 0) <= 0;
+      (Number(existingLot.currentNetWeight || 0) <= 0 && Number(existingLot.pieces || 0) <= 0);
 
-    if (pcs > 0 && net > 0) {
+    if (net > 0 || pcs > 0) {
       body.pieces = pcs;
       body.availableQuantity = Math.max(0, pcs - (Number(body.reservedQuantity || existingLot?.reservedQuantity) || 0));
       body.currentNetWeight = net;
@@ -280,7 +282,7 @@ export const updateLot = async (req: Request, res: Response): Promise<void> => {
       const lbrVal = Number(body.labourRate ?? existingLot?.labourRate ?? 0);
       const lbrOnVal = body.labourOn ?? existingLot?.labourOn ?? "Wt";
       const otherVal = Number(body.otherCharges ?? existingLot?.otherCharges ?? 0);
-      const lbrAmt = lbrOnVal === "Pc" ? pcs * lbrVal : net * lbrVal;
+      const lbrAmt = lbrOnVal === "Pc" ? (pcs > 0 ? pcs : 1) * lbrVal : net * lbrVal;
       if (rateVal > 0 || lbrVal > 0 || otherVal > 0) {
         body.currentStockValue = Math.round(net * rateVal + lbrAmt + otherVal);
       }
@@ -317,7 +319,7 @@ export const updateLot = async (req: Request, res: Response): Promise<void> => {
             batchId: body.batchNumber || existingLot?.batchNumber || "",
             userId: "SYSTEM",
             userName: "System Admin",
-            remarks: `Restocked item (${pcs} pcs, ${net}g net) via inventory edit`,
+            remarks: `Restocked item (${pcs > 0 ? `${pcs} pcs, ` : ""}${net}g net) via inventory edit`,
           });
         } catch (mErr) {
           console.warn("[Restock Movement Warning]", mErr);
@@ -465,7 +467,7 @@ export const getInventoryLedger = async (req: Request, res: Response): Promise<v
       const inNetWt = m.netWeightIn || 0;
       const outNetWt = m.netWeightOut || 0;
 
-      const qty = Math.max(inQty, outQty) || m.quantity || 1;
+      const qty = inQty > 0 || outQty > 0 ? Math.max(inQty, outQty) : (m.quantity !== undefined ? Number(m.quantity) : 0);
       const netWt = Math.max(inNetWt, outNetWt) || m.netWeight || m.weight || 0;
       const grossWt = Math.max(inGrossWt, outGrossWt) || m.grossWeight || netWt;
 
@@ -677,32 +679,25 @@ export const getDeadStockItems = async (req: Request, res: Response): Promise<vo
   }
 };
 
-// GET /api/inventory/locations & POST /api/inventory/locations
+const memoryLocations = [
+  { locationId: "MAIN_VAULT", name: "HQ Vault", type: "Warehouse", isDefault: true },
+  { locationId: "SHOWROOM_01", name: "Main Showroom", type: "Showroom" },
+  { locationId: "GODOWN_01", name: "Central Godown", type: "Godown" },
+];
+
 export const getLocations = async (req: Request, res: Response): Promise<void> => {
-  try {
-    let locations = await StockLocation.find().lean();
-    if (!locations || locations.length === 0) {
-      const createdLocs = await StockLocation.create([
-        { locationId: "MAIN_VAULT", name: "HQ Vault", type: "Warehouse", isDefault: true },
-        { locationId: "SHOWROOM_01", name: "Main Showroom", type: "Showroom" },
-        { locationId: "GODOWN_01", name: "Central Godown", type: "Godown" },
-      ]);
-      locations = createdLocs.map((l) => l.toObject()) as any;
-    }
-    res.json(locations);
-  } catch (error) {
-    res.status(500).json({ error: (error as Error).message });
-  }
+  res.json(memoryLocations);
 };
 
 export const createLocation = async (req: Request, res: Response): Promise<void> => {
-  try {
-    if (!req.body.locationId) req.body.locationId = `LOC-${Date.now()}`;
-    const location = await StockLocation.create(req.body);
-    res.status(201).json(location);
-  } catch (error) {
-    res.status(400).json({ error: (error as Error).message });
-  }
+  const newLoc = {
+    locationId: req.body.locationId || `LOC-${Date.now()}`,
+    name: req.body.name || "New Location",
+    type: req.body.type || "Warehouse",
+    isDefault: false,
+  };
+  memoryLocations.push(newLoc);
+  res.status(201).json(newLoc);
 };
 
 // POST /api/inventory/recalculate
@@ -733,8 +728,8 @@ export const importOpeningStock = async (req: Request, res: Response): Promise<v
         lot,
         sku,
         barcode,
-        pieces: Number(itemData.openingQuantity || itemData.pieces || 1),
-        openingQuantity: Number(itemData.openingQuantity || itemData.pieces || 1),
+        pieces: Number(itemData.pieces !== undefined ? itemData.pieces : (itemData.openingQuantity || 0)),
+        openingQuantity: Number(itemData.openingQuantity !== undefined ? itemData.openingQuantity : (itemData.pieces || 0)),
         grossWeight: Number(itemData.openingGrossWeight || itemData.grossWeight || 0),
         openingGrossWeight: Number(itemData.openingGrossWeight || itemData.grossWeight || 0),
         weight: Number(itemData.openingNetWeight || itemData.weight || 0),

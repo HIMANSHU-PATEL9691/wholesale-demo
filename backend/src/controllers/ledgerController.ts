@@ -1374,8 +1374,13 @@ export const createLedgerEntry = async (req: Request, res: Response): Promise<vo
       data.voucher = await generateVoucherNumber(prefix);
       data.vno = data.voucher;
     }
+    if (!data.party && data.partyName) data.party = data.partyName;
     if (!data.party && data.account) data.party = data.account;
     if (!data.account && data.party) data.account = data.party;
+    if (!data.debit && data.debitAmount) data.debit = Number(data.debitAmount) || 0;
+    if (!data.credit && data.creditAmount) data.credit = Number(data.creditAmount) || 0;
+    if (!data.particulars && data.narration) data.particulars = data.narration;
+    if (!data.particulars && data.notes) data.particulars = data.notes;
     if (!data.date) {
       data.date = new Date().toISOString().split("T")[0];
     }
@@ -1408,8 +1413,22 @@ export const deleteLedgerEntry = async (req: Request, res: Response): Promise<vo
     // 1. Restock item to inventory lot or invoice if applicable
     await CustomerLedgerPostingService.restockFromEntry(entry, "System User");
 
-    // 2. Delete original entry
-    await LedgerEntry.findByIdAndDelete(id);
+    // 2. Delete original entry & any linked reversal entries
+    await LedgerEntry.deleteMany({
+      $or: [
+        { _id: id },
+        { reversalOfTransactionId: String(id) },
+      ],
+    });
+
+    // If this entry was itself a reversal, restore original entry's isReversed status
+    if (entry.reversalOfTransactionId) {
+      await LedgerEntry.findByIdAndUpdate(entry.reversalOfTransactionId, {
+        isReversed: false,
+        reversedAt: null,
+        reversedBy: null,
+      });
+    }
 
     // 3. Clean up Universal Ledger entries
     const UniversalLedgerEntry = (await import("../models/UniversalLedgerEntry")).default;
@@ -1422,9 +1441,109 @@ export const deleteLedgerEntry = async (req: Request, res: Response): Promise<vo
       ],
     });
 
-    // 4. Recalculate customer totals & khata across software
+    // 4. Recalculate customer & supplier totals & khata across software
     if (entry.party) {
       await recalculateCustomerTotals(entry.party, entry.partyId ? String(entry.partyId) : undefined);
+      try {
+        const { recalculateSupplierTotals } = await import("./supplierController");
+        await recalculateSupplierTotals(entry.party, entry.partyId ? String(entry.partyId) : undefined);
+      } catch (sErr) {
+        console.warn("[deleteLedgerEntry recalculateSupplierTotals Warning]", sErr);
+      }
+    }
+
+    // 5. If this was a payment entry, recalculate the linked PO's payment status
+    const isPaymentEntry =
+      (entry.voucherType || "").toLowerCase().includes("payment") ||
+      String(entry.voucher || "").startsWith("PAY-");
+
+    if (isPaymentEntry) {
+      try {
+        const PurchaseOrder = (await import("../models/PurchaseOrder")).default;
+        // Find the PO linked via voucher reference or party
+        const refNo = String(entry.voucher || entry.vno || "");
+        // PAY-PUR-001 → try to find PO with no = PUR-001; also search by referenceNo
+        const poRefCandidates = [
+          refNo.replace(/^PAY-/, ""),
+          refNo,
+          entry.referenceNo,
+        ].filter(Boolean);
+
+        let linkedPO: any = null;
+        for (const ref of poRefCandidates) {
+          linkedPO = await PurchaseOrder.findOne({
+            $or: [{ no: ref }, { billNo: ref }],
+          });
+          if (linkedPO) break;
+        }
+
+        // If still not found, try to find by supplier & recent date
+        if (!linkedPO && entry.party) {
+          const nameRegex = new RegExp(`^${String(entry.party).replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i");
+          const recentPOs = await PurchaseOrder.find({ supplier: nameRegex }).sort({ createdAt: -1 }).limit(10).lean();
+          // Find the PO whose payment ledger matches this entry
+          for (const po of recentPOs) {
+            const payEntries = await LedgerEntry.find({
+              $or: [
+                { voucher: `PAY-${po.no}` },
+                { referenceNo: po.no },
+                { particulars: new RegExp(po.no) },
+              ],
+              isCancelled: { $ne: true },
+              isReversed: { $ne: true },
+            }).lean();
+            if (payEntries.some((e: any) => String(e._id) === String(id)) || po.no === poRefCandidates[0]) {
+              linkedPO = po;
+              break;
+            }
+          }
+        }
+
+        if (linkedPO) {
+          const poNo = linkedPO.no;
+          const billAmt = Number(linkedPO.amount) || 0;
+
+          // Sum all remaining payment ledger entries for this PO
+          const remainingPayEntries = await LedgerEntry.find({
+            $or: [
+              { voucher: `PAY-${poNo}` },
+              { referenceNo: poNo },
+              { particulars: new RegExp(poNo.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")) },
+            ],
+            voucherType: { $regex: /payment/i },
+            isCancelled: { $ne: true },
+            isReversed: { $ne: true },
+          }).lean();
+
+          const totalPaid = remainingPayEntries.reduce(
+            (sum: number, e: any) => sum + (Number(e.debit) || 0),
+            0
+          );
+          const pendingAmt = Math.max(0, billAmt - totalPaid);
+          const newStatus =
+            totalPaid >= billAmt && billAmt > 0
+              ? "PAID"
+              : totalPaid > 0
+              ? "PARTIAL"
+              : "UNPAID";
+
+          await PurchaseOrder.findByIdAndUpdate(linkedPO._id, {
+            paidAmount: totalPaid,
+            pendingAmount: pendingAmt,
+            paymentStatus: newStatus,
+            "paymentDetails.paidAmount": totalPaid,
+            "paymentDetails.paymentRemarks":
+              newStatus === "PAID"
+                ? "Full Payment Settlement"
+                : newStatus === "PARTIAL"
+                ? "Partial Payment"
+                : "Unpaid / Pending",
+          });
+          console.log(`[deleteLedgerEntry] PO ${poNo} payment recalculated → paid=${totalPaid}, pending=${pendingAmt}, status=${newStatus}`);
+        }
+      } catch (poErr) {
+        console.warn("[deleteLedgerEntry PO recalculate Warning]", (poErr as Error).message);
+      }
     }
 
     res.json({ message: "Voucher deleted, inventory restocked & balances recalculated successfully", id });

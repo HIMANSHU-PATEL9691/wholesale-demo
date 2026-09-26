@@ -61,103 +61,29 @@ export const createPurchaseOrder = async (req: Request, res: Response): Promise<
       payload.issuedWeight = 0;
     }
 
+    // Resolve Payment Details & Settlement Status
+    const billAmt = Number(payload.amount) || 0;
+    const paidCash = Number(payload.paidAmount !== undefined ? payload.paidAmount : (payload.paymentDetails?.paidAmount ?? 0)) || 0;
+    const pendingAmt = Math.max(0, billAmt - paidCash);
+    const payMode = payload.paymentMode || payload.paymentDetails?.paymentMode || "CASH";
+    const paymentStatus = paidCash >= billAmt && billAmt > 0 ? "PAID" : paidCash > 0 ? "PARTIAL" : "UNPAID";
+
+    payload.paidAmount = paidCash;
+    payload.pendingAmount = pendingAmt;
+    payload.paymentStatus = paymentStatus;
+    payload.paymentMode = payMode;
+    payload.paymentDetails = {
+      paidAmount: paidCash,
+      paymentMode: payMode,
+      paymentAccount: payload.paymentAccount || payload.paymentDetails?.paymentAccount || payMode,
+      paymentRemarks: payload.paymentRemarks || payload.paymentDetails?.paymentRemarks || (paidCash >= billAmt ? "Full Payment Settlement" : paidCash > 0 ? "Partial Payment" : "Unpaid / Pending"),
+    };
+
     const newOrder = new PurchaseOrder(payload);
     const saved = await newOrder.save();
 
-    // Calculate Metal Paid & Gold Bhav Adjustments
-    let metalPaidGoldFine = 0;
-    let metalPaidSilverFine = 0;
-    if (Array.isArray(saved.metalPaidDetails)) {
-      saved.metalPaidDetails.forEach((m: any) => {
-        if (m.metalType === "GOLD" || m.metalType === "Gold") {
-          metalPaidGoldFine += Number(m.fineWeight) || 0;
-        } else if (m.metalType === "SILVER" || m.metalType === "Silver") {
-          metalPaidSilverFine += Number(m.fineWeight) || 0;
-        }
-      });
-    }
-
-    let goldBhavValue = 0;
-    if (Array.isArray(saved.goldBhavDetails)) {
-      saved.goldBhavDetails.forEach((b: any) => {
-        goldBhavValue += Number(b.value) || 0;
-      });
-    }
-
-    const netGoldFineChange = (totalGoldFine || saved.fineGoldWeight || 0) - metalPaidGoldFine;
-    const netSilverFineChange = totalSilverFine - metalPaidSilverFine;
-    const paidCash = Number(saved.paymentDetails?.paidAmount) || 0;
-    const netCashChange = (saved.amount || 0) + goldBhavValue - paidCash;
-
-    // Update Supplier Running Balance in Customer Database
-    if (saved.supplier) {
-      const cleanSupp = saved.supplier.trim();
-      const suppDoc = await Supplier.findOne({
-        $or: [
-          { name: { $regex: new RegExp(`^${cleanSupp.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i") } },
-          { firmName: { $regex: new RegExp(`^${cleanSupp.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i") } },
-          { code: cleanSupp },
-        ],
-      });
-
-      if (suppDoc) {
-        await recalculateSupplierTotals(suppDoc.name, String(suppDoc._id));
-      } else {
-        const custDoc = await Customer.findOne({
-          $or: [{ name: saved.supplier }, { code: saved.supplier }],
-        });
-
-        if (custDoc) {
-          if (!custDoc.runningBalance) {
-            custDoc.runningBalance = { goldFine: 0, silverFine: 0, amount: 0 };
-          }
-          custDoc.runningBalance.goldFine = (custDoc.runningBalance.goldFine || 0) + netGoldFineChange;
-          custDoc.runningBalance.silverFine = (custDoc.runningBalance.silverFine || 0) + netSilverFineChange;
-          custDoc.runningBalance.amount = (custDoc.runningBalance.amount || 0) + netCashChange;
-          custDoc.outstanding = custDoc.runningBalance.amount;
-          custDoc.goldBalance = custDoc.runningBalance.goldFine;
-          await custDoc.save();
-        }
-      }
-    }
-
     await syncPurchaseOrderStockAndSupplier(saved);
-
-    // Record Supplier & Purchase Universal Ledger Entry
-    try {
-      await LedgerService.recordTransaction({
-        tenantId: saved.tenantId || "default-tenant",
-        module: "SUPPLIER",
-        subModule: "PURCHASE_ORDER",
-        transactionType: "PURCHASE",
-        transactionDate: saved.date ? new Date(saved.date) : new Date(),
-        referenceType: "PURCHASE_ORDER",
-        referenceId: String(saved._id),
-        referenceNumber: saved.no || "",
-        partyType: "Supplier",
-        partyId: saved.supplier,
-        partyName: saved.supplier || "Supplier",
-        totalAmount: saved.amount || 0,
-        creditAmount: saved.amount || 0,
-        debitAmount: paidCash,
-        fineWeight: saved.fineGoldWeight || saved.weight || 0,
-        inFineWeight: saved.fineGoldWeight || saved.weight || 0,
-        performedBy: saved.createdBy || "System Admin",
-        notes: `Purchase Order #${saved.no} created for ${saved.supplier}`,
-        remarks: `Total: ₹${saved.amount || 0}, Metal Weight: ${saved.weight || 0}g`,
-      });
-
-      await LedgerService.logAudit({
-        user: saved.createdBy || "System Admin",
-        action: "PURCHASE",
-        module: "PURCHASE",
-        recordId: saved.no,
-        recordTitle: `Purchase Order ${saved.no}`,
-        newValue: saved,
-      });
-    } catch (uErr) {
-      console.warn("[orderController Ledger Warning]", uErr);
-    }
+    await syncPurchaseOrderLedger(saved);
 
     res.status(201).json(saved);
   } catch (error) {
@@ -340,18 +266,194 @@ export const syncPurchaseOrderStockAndSupplier = async (saved: any): Promise<voi
   }
 };
 
+export const syncPurchaseOrderLedger = async (saved: any): Promise<void> => {
+  try {
+    const poNo = saved.no;
+    if (!poNo || !saved.supplier) return;
+
+    const paidCash = Number(saved.paidAmount !== undefined ? saved.paidAmount : (saved.paymentDetails?.paidAmount ?? 0)) || 0;
+    const billAmt = Number(saved.amount) || 0;
+    const fineGold = Number(saved.fineGoldWeight || saved.weight) || 0;
+    const payMode = saved.paymentMode || saved.paymentDetails?.paymentMode || "CASH";
+
+    // 1. Clear previous LedgerEntry and UniversalLedgerEntry for this purchase order
+    await LedgerEntry.deleteMany({
+      $or: [
+        { voucher: poNo },
+        { vno: poNo },
+        { voucher: `PAY-${poNo}` },
+        { voucher: `PAY-${saved.billNo}` },
+        { referenceNo: poNo },
+      ],
+    });
+
+    await UniversalLedgerEntry.deleteMany({
+      $or: [
+        { referenceNumber: poNo },
+        { referenceNumber: `PAY-${poNo}` },
+        { referenceId: String(saved._id) },
+        { referenceId: poNo },
+      ],
+    });
+
+    // 2. Record Purchase Inward in LedgerEntry (Cr for Supplier)
+    await LedgerEntry.create({
+      date: saved.date || new Date().toISOString().split("T")[0],
+      voucher: poNo,
+      vno: saved.billNo || poNo,
+      party: saved.supplier,
+      account: "Purchase Account",
+      particulars: `Inward Purchase Bill #${saved.billNo || poNo} — ${saved.itemName || "Inward Jewellery Stock"}`,
+      debit: 0,
+      credit: billAmt,
+      balance: billAmt,
+      balanceType: "Dena Hai",
+      voucherType: "Purchase",
+      paymentMode: "Other",
+      metalType: "Gold",
+      grossWeight: saved.weight || 0,
+      fineWeight: fineGold,
+      goldDebit: 0,
+      goldCredit: fineGold,
+      goldBalance: fineGold,
+      goldBalanceType: "Gold Dena",
+      sourceType: "PURCHASE",
+      sourceId: String(saved._id),
+      notes: `Purchase Order #${poNo} from ${saved.supplier}`,
+    });
+
+    // 3. Record Payment Settlement in LedgerEntry (Dr for Supplier) if paidCash > 0
+    if (paidCash > 0) {
+      const settledFineGold = billAmt > 0 ? (paidCash / billAmt) * fineGold : 0;
+      await LedgerEntry.create({
+        date: saved.date || new Date().toISOString().split("T")[0],
+        voucher: `PAY-${poNo}`,
+        vno: poNo,
+        party: saved.supplier,
+        account: `${payMode} Account`,
+        particulars: `Payment settlement (${payMode}) for Purchase Bill #${saved.billNo || poNo}`,
+        debit: paidCash,
+        credit: 0,
+        balance: Math.max(0, billAmt - paidCash),
+        balanceType: paidCash >= billAmt ? "Settled" : "Dena Hai",
+        voucherType: "Payment",
+        paymentMode: payMode === "BANK" ? "Bank" : payMode === "ONLINE" ? "UPI" : "Cash",
+        metalType: "Cash",
+        goldDebit: parseFloat(settledFineGold.toFixed(3)),
+        goldCredit: 0,
+        goldBalance: Math.max(0, parseFloat((fineGold - settledFineGold).toFixed(3))),
+        goldBalanceType: paidCash >= billAmt ? "Gold Settled" : "Gold Dena",
+        sourceType: "PAYMENT_SETTLEMENT",
+        sourceId: String(saved._id),
+        notes: `Paid ₹${paidCash} via ${payMode} for Purchase #${poNo}`,
+      });
+    }
+
+    // 4. Record in UniversalLedgerEntry for centralized tracking
+    await LedgerService.recordTransaction({
+      tenantId: saved.tenantId || "default-tenant",
+      module: "SUPPLIER",
+      subModule: "PURCHASE_ORDER",
+      transactionType: "PURCHASE",
+      transactionDate: saved.date ? new Date(saved.date) : new Date(),
+      referenceType: "PURCHASE_ORDER",
+      referenceId: String(saved._id),
+      referenceNumber: saved.no || "",
+      partyType: "Supplier",
+      partyId: saved.supplier,
+      partyName: saved.supplier || "Supplier",
+      totalAmount: saved.amount || 0,
+      creditAmount: saved.amount || 0,
+      debitAmount: 0,
+      fineWeight: fineGold,
+      inFineWeight: fineGold,
+      performedBy: saved.createdBy || "System Admin",
+      notes: `Purchase Order #${saved.no} created for ${saved.supplier}`,
+      remarks: `Total: ₹${saved.amount || 0}, Metal Weight: ${saved.weight || 0}g`,
+    });
+
+    if (paidCash > 0) {
+      const settledFineGold = billAmt > 0 ? (paidCash / billAmt) * fineGold : 0;
+      await LedgerService.recordTransaction({
+        tenantId: saved.tenantId || "default-tenant",
+        module: "SUPPLIER",
+        subModule: "PURCHASE_PAYMENT",
+        transactionType: "PAYMENT",
+        transactionDate: saved.date ? new Date(saved.date) : new Date(),
+        referenceType: "PURCHASE_ORDER",
+        referenceId: String(saved._id),
+        referenceNumber: `PAY-${saved.no}`,
+        partyType: "Supplier",
+        partyId: saved.supplier,
+        partyName: saved.supplier || "Supplier",
+        totalAmount: paidCash,
+        creditAmount: 0,
+        debitAmount: paidCash,
+        fineWeight: parseFloat(settledFineGold.toFixed(3)),
+        outFineWeight: parseFloat(settledFineGold.toFixed(3)),
+        performedBy: saved.createdBy || "System Admin",
+        notes: `Payment settlement (${payMode}) for Purchase #${saved.no}`,
+        remarks: `Paid ₹${paidCash} via ${payMode}`,
+      });
+    }
+
+    // 5. Recalculate Supplier balance
+    const cleanSupp = saved.supplier.trim();
+    const suppDoc = await Supplier.findOne({
+      $or: [
+        { name: { $regex: new RegExp(`^${cleanSupp.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i") } },
+        { firmName: { $regex: new RegExp(`^${cleanSupp.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i") } },
+        { code: cleanSupp },
+      ],
+    });
+
+    if (suppDoc) {
+      await recalculateSupplierTotals(suppDoc.name, String(suppDoc._id));
+    }
+  } catch (err) {
+    console.error("[syncPurchaseOrderLedger Error]", err);
+  }
+};
+
 export const updatePurchaseOrder = async (req: Request, res: Response): Promise<void> => {
   try {
     const id = String(req.params.id);
+    const payload = { ...req.body };
+
+    const billAmt = Number(payload.amount);
+    if (!isNaN(billAmt)) {
+      const paidCash = Number(payload.paidAmount !== undefined ? payload.paidAmount : (payload.paymentDetails?.paidAmount ?? 0)) || 0;
+      const pendingAmt = Math.max(0, billAmt - paidCash);
+      const payMode = payload.paymentMode || payload.paymentDetails?.paymentMode || "CASH";
+      const paymentStatus = paidCash >= billAmt && billAmt > 0 ? "PAID" : paidCash > 0 ? "PARTIAL" : "UNPAID";
+
+      payload.paidAmount = paidCash;
+      payload.pendingAmount = pendingAmt;
+      payload.paymentStatus = paymentStatus;
+      payload.paymentMode = payMode;
+      if (payload.paymentDetails) {
+        payload.paymentDetails.paidAmount = paidCash;
+        payload.paymentDetails.paymentMode = payMode;
+      } else {
+        payload.paymentDetails = {
+          paidAmount: paidCash,
+          paymentMode: payMode,
+          paymentAccount: payload.paymentAccount || payMode,
+          paymentRemarks: payload.paymentRemarks || (paidCash >= billAmt ? "Full Payment Settlement" : "Unpaid / Pending"),
+        };
+      }
+    }
+
     let updated = null;
     if (id.match(/^[0-9a-fA-F]{24}$/)) {
-      updated = await PurchaseOrder.findByIdAndUpdate(id, req.body, { new: true });
+      updated = await PurchaseOrder.findByIdAndUpdate(id, payload, { new: true });
     }
     if (!updated) {
-      updated = await PurchaseOrder.findOneAndUpdate({ no: id }, req.body, { new: true });
+      updated = await PurchaseOrder.findOneAndUpdate({ no: id }, payload, { new: true });
     }
     if (updated) {
       await syncPurchaseOrderStockAndSupplier(updated);
+      await syncPurchaseOrderLedger(updated);
     }
     res.json(updated);
   } catch (error) {
@@ -391,7 +493,7 @@ export const deletePurchaseOrder = async (req: Request, res: Response): Promise<
 
       // 3. Delete Ledger Entries for this purchase voucher
       await LedgerEntry.deleteMany({
-        $or: [{ voucher: poNo }, { vno: poNo }],
+        $or: [{ voucher: poNo }, { vno: poNo }, { voucher: `PAY-${poNo}` }, { referenceNo: poNo }],
       });
 
       await UniversalLedgerEntry.deleteMany({
@@ -399,6 +501,7 @@ export const deletePurchaseOrder = async (req: Request, res: Response): Promise<
           { referenceId: String(deleted._id) },
           { referenceId: poNo },
           { referenceNumber: poNo },
+          { referenceNumber: `PAY-${poNo}` },
         ],
       });
 

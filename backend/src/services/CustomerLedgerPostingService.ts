@@ -166,6 +166,17 @@ export class CustomerLedgerPostingService {
     let totalDiya = 0;
 
     for (const e of entries) {
+      // Exclude cancelled and reversed transactions from balance & turnover stats
+      if (
+        e.isCancelled ||
+        e.isReversed ||
+        e.sourceType === "REVERSAL" ||
+        e.reversalOfTransactionId ||
+        (e.voucherType || "").toLowerCase() === "reversal"
+      ) {
+        continue;
+      }
+
       const dr = Number(e.debit) || 0;
       const cr = Number(e.credit) || 0;
       totalCashDr += dr;
@@ -1117,6 +1128,10 @@ export class CustomerLedgerPostingService {
     const immediatePaid = Math.round((Number(invoice.cashAmount || 0) + Number(invoice.onlineAmount || 0)) * 100) / 100;
     if (immediatePaid > 0) {
       const pVNo = await this.generateVoucherNumber("JAM");
+      const isBank = invoice.onlineAmount > 0 && String(invoice.onlineType || "").toUpperCase().includes("BANK");
+      const isUpi = invoice.onlineAmount > 0 && !isBank;
+      const payMode = isBank ? "Bank" : isUpi ? "UPI" : "Cash";
+
       const payEntry = new LedgerEntry({
         voucher: pVNo,
         vno: pVNo,
@@ -1124,7 +1139,7 @@ export class CustomerLedgerPostingService {
         party: customer ? customer.name : partyName,
         partyId: customer ? String(customer._id) : "",
         account: customer ? customer.name : partyName,
-        particulars: `Payment received against Sales Bill #${invNo} via ${invoice.onlineType || "Cash / Counter"}`,
+        particulars: `Payment received against Sales Bill #${invNo} via ${payMode}`,
         debit: 0,
         credit: immediatePaid,
         goldDebit: 0,
@@ -1132,6 +1147,7 @@ export class CustomerLedgerPostingService {
         silverDebit: 0,
         silverCredit: 0,
         voucherType: "Jama",
+        paymentMode: payMode,
         sourceType: "CASH_RECEIPT",
         sourceId: String(invoice._id || invNo),
         linkedInvoiceId: String(invoice._id || ""),
@@ -1140,6 +1156,38 @@ export class CustomerLedgerPostingService {
         createdBy: invoice.createdBy || "System Admin",
       });
       await payEntry.save();
+    }
+
+    // If Old Gold / Metal return was received against the bill, record Metal Jama
+    const oldGoldAmount = Math.round(Number(invoice.oldGold || 0) * 100) / 100;
+    if (oldGoldAmount > 0 && Array.isArray(invoice.metalReceipts) && invoice.metalReceipts.length > 0) {
+      for (const mRec of invoice.metalReceipts) {
+        const mFine = Number(mRec.fineWeight || mRec.fineGold || 0);
+        const mRate = Number(mRec.rate || 0);
+        const mVal = mFine > 0 && mRate > 0 ? Math.round(mFine * mRate) : oldGoldAmount;
+        const ogVNo = await this.generateVoucherNumber("OG-JAM");
+        await LedgerEntry.create({
+          voucher: ogVNo,
+          vno: ogVNo,
+          date: vDate,
+          party: customer ? customer.name : partyName,
+          partyId: customer ? String(customer._id) : "",
+          account: customer ? customer.name : partyName,
+          particulars: `Old Gold received against Sales Bill #${invNo} (${mFine}g @ ₹${mRate}/g)`,
+          debit: 0,
+          credit: mVal,
+          goldDebit: 0,
+          goldCredit: mFine,
+          goldBalance: 0,
+          goldBalanceType: "Gold Settled",
+          voucherType: "Gold Jama",
+          sourceType: "GOLD_RECEIPT",
+          sourceId: String(invoice._id || invNo),
+          linkedInvoiceId: String(invoice._id || ""),
+          linkedInvoiceNo: invNo,
+          createdBy: invoice.createdBy || "System Admin",
+        });
+      }
     }
 
     await this.recalculateTotals(partyName, customer ? String(customer._id) : undefined);

@@ -6,7 +6,6 @@ import LedgerEntry from "../models/LedgerEntry";
 import Jobwork from "../models/Jobwork";
 import KarigarMetalLedger from "../models/KarigarMetalLedger";
 import InventoryLot from "../models/InventoryLot";
-import MetalRate from "../models/MetalRate";
 import { InventoryService } from "../services/InventoryService";
 import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
 
@@ -83,233 +82,6 @@ export const computeKarigarLiveBalance = (karigar: any, vouchers: any[], jobwork
     });
   });
 
-  // 2. Process Multi-Stage Production Jobworks
-  const myJobworks = jobworks.filter((job) =>
-    (job.karigarId === kId || job.karigarId === kCode || job.karigarName === kName) ||
-    (job.karigar2Id === kId || job.karigar2Name === kName) ||
-    (job.karigar3Id === kId || job.karigar3Name === kName)
-  );
-
-
-  myJobworks.forEach((job) => {
-    const isKarigar1 = (job.karigarId === kId || job.karigarId === kCode || job.karigarName === kName);
-    const isKarigar2 = (job.karigar2Id === kId || job.karigar2Name === kName);
-    const isKarigar3 = (job.karigar3Id === kId || job.karigar3Name === kName);
-
-    // initialIssuedGross is the raw gross weight issued from inventory (e.g. 100g)
-    const initialIssuedGross = Number(job.pureGoldIssued || job.grossWeight || job.fineGoldIssued || 0);
-    const targetTouch = job.touchPurity || (job.targetPurity ? parsePurityValue(job.targetPurity, job.itemName) : ((job.itemName || "").toLowerCase().includes("fine") ? 99.5 : 91.6));
-
-    // CRITICAL: initialIssuedFine must be the fine gold content (e.g. 100g × 99.5% = 99.5g fine or × 91.6% = 91.6g fine).
-    // Using raw gross weight (100g) as fine weight caused Karigar 1's balance to be off by 0.5g / 0.1g.
-    const initialIssuedFine = Number(job.fineGoldIssued) > 0
-      ? Number(job.fineGoldIssued)
-      : (initialIssuedGross > 0 ? parseFloat(((initialIssuedGross * targetTouch) / 100).toFixed(3)) : 0);
-
-    // Stage 1 Output (from Karigar 1)
-    const stg1Added = Number(job.stage1MetalAdded) || 0;
-    const stg1Net = stg1Added !== 0 ? initialIssuedGross + stg1Added : (job.grossWeight || initialIssuedGross);
-    const stg1Touch = job.stage1Touch || targetTouch;
-    const stg1OutputFine = stg1Net > 0 ? parseFloat(((stg1Net * stg1Touch) / 100).toFixed(3)) : initialIssuedFine;
-
-    // Stage 2 Output (from Karigar 2)
-    const stg2Added = Number(job.stage2MetalAdded) || 0;
-    const stg2Net = stg2Added !== 0 ? stg1Net + stg2Added : stg1Net;
-    const stg2Touch = job.stage2Touch || targetTouch;
-    const stg2OutputFine = stg2Net > 0 ? parseFloat(((stg2Net * stg2Touch) / 100).toFixed(3)) : stg1OutputFine;
-
-    // Stage 3 Output (from Karigar 3 - Vault restock or return)
-    const stg3Net = job.netWeight || (job.stage3MetalAdded !== undefined ? stg2Net + Number(job.stage3MetalAdded) : stg2Net);
-    const stg3Touch = job.stage3Touch || targetTouch;
-    const stg3OutputFine = (stg3Net > 0 && stg3Touch > 0) ? parseFloat(((stg3Net * stg3Touch) / 100).toFixed(3)) : (job.fineGoldReturned || stg2OutputFine);
-
-    const jobDate = job.issueDate || ((job as any).createdAt ? new Date((job as any).createdAt).toISOString().split("T")[0] : new Date().toISOString().split("T")[0]);
-    const returnDate = job.returnDate || jobDate;
-
-    // 1. KARIGAR 1 (Casting)
-    if (isKarigar1) {
-      if (initialIssuedFine > 0) {
-        totalIssuedGross += initialIssuedGross;
-        totalIssuedNet += initialIssuedGross;
-        totalIssuedFine += initialIssuedFine;
-
-        const effectiveTouch = initialIssuedGross > 0
-          ? parseFloat(((initialIssuedFine / initialIssuedGross) * 100).toFixed(2))
-          : targetTouch;
-
-        registerRows.push({
-          date: jobDate,
-          type: "I",
-          refNo: job.jobNo,
-          party: job.karigarName,
-          itemName: job.itemName,
-          stamp: job.targetPurity || "24K",
-          tagNo: job.sourceLotId || "",
-          remarks: job.karigar1Instruction || `Jobwork Initial Pure Gold Issue #${job.jobNo}`,
-          pc: job.pieces || 1,
-          grWt: initialIssuedGross,
-          less: 0,
-          wt: initialIssuedGross,
-          diaWt: 0,
-          tunch: effectiveTouch,
-          wstg: 0,
-          lbr: 0,
-          fine: initialIssuedFine,
-          total: 0,
-        });
-      }
-
-      const hasNextStage = !!(job.karigar2Id || job.karigar2Name || job.karigar3Id || job.karigar3Name || job.status === "Completed & Restocked");
-      if (stg1OutputFine > 0 && hasNextStage) {
-        totalReceivedGross += stg1Net;
-        totalReceivedNet += stg1Net;
-        totalReceivedFine += stg1OutputFine;
-
-        registerRows.push({
-          date: returnDate,
-          type: "R",
-          refNo: job.jobNo,
-          party: job.karigarName,
-          itemName: job.itemName,
-          stamp: `${stg1Touch}%`,
-          tagNo: job.savedLotId || "",
-          remarks: `Stage 1 Handover (${stg1Net}g @ ${stg1Touch}%) to ${job.karigar2Name || 'Next Karigar'}`,
-          pc: -(job.pieces || 1),
-          grWt: -stg1Net,
-          less: 0,
-          wt: -stg1Net,
-          diaWt: 0,
-          tunch: stg1Touch,
-          wstg: 0,
-          lbr: job.stage1Labour || 0,
-          fine: -stg1OutputFine,
-          total: 0,
-        });
-      }
-    }
-
-    // 2. KARIGAR 2 (Setting)
-    if (isKarigar2) {
-      if (stg1OutputFine > 0) {
-        totalIssuedGross += stg1Net;
-        totalIssuedNet += stg1Net;
-        totalIssuedFine += stg1OutputFine;
-
-        registerRows.push({
-          date: jobDate,
-          type: "I",
-          refNo: job.jobNo,
-          party: job.karigar2Name,
-          itemName: job.itemName,
-          stamp: `${stg1Touch}%`,
-          tagNo: "",
-          remarks: `Stage 2 Received (${stg1Net}g @ ${stg1Touch}%) from ${job.karigarName || 'Karigar 1'}`,
-          pc: job.pieces || 1,
-          grWt: stg1Net,
-          less: 0,
-          wt: stg1Net,
-          diaWt: 0,
-          tunch: stg1Touch,
-          wstg: 0,
-          lbr: 0,
-          fine: stg1OutputFine,
-          total: 0,
-        });
-      }
-
-      const hasNextStage = !!(job.karigar3Id || job.karigar3Name || job.status === "Completed & Restocked");
-      if (stg2OutputFine > 0 && hasNextStage) {
-        totalReceivedGross += stg2Net;
-        totalReceivedNet += stg2Net;
-        totalReceivedFine += stg2OutputFine;
-
-        registerRows.push({
-          date: returnDate,
-          type: "R",
-          refNo: job.jobNo,
-          party: job.karigar2Name,
-          itemName: job.itemName,
-          stamp: `${stg2Touch}%`,
-          tagNo: job.savedLotId || "",
-          remarks: `Stage 2 Handover (${stg2Net}g @ ${stg2Touch}%) to ${job.karigar3Name || 'Next Karigar'}`,
-          pc: -(job.pieces || 1),
-          grWt: -stg2Net,
-          less: 0,
-          wt: -stg2Net,
-          diaWt: 0,
-          tunch: stg2Touch,
-          wstg: 0,
-          lbr: job.stage2Labour || 0,
-          fine: -stg2OutputFine,
-          total: 0,
-        });
-      }
-    }
-
-    // 3. KARIGAR 3 (Polishing & Restock)
-    if (isKarigar3) {
-      const hasKarigar2 = !!(job.karigar2Id || job.karigar2Name);
-      const hasKarigar1 = !!(job.karigarId || job.karigarName);
-      const incomingFine = hasKarigar2 ? stg2OutputFine : (hasKarigar1 ? stg1OutputFine : initialIssuedFine);
-      const incomingNet = hasKarigar2 ? stg2Net : (hasKarigar1 ? stg1Net : initialIssuedFine);
-      const incomingTouch = hasKarigar2 ? stg2Touch : (hasKarigar1 ? stg1Touch : 100);
-
-      if (incomingFine > 0) {
-        totalIssuedGross += incomingNet;
-        totalIssuedNet += incomingNet;
-        totalIssuedFine += incomingFine;
-
-        registerRows.push({
-          date: jobDate,
-          type: "I",
-          refNo: job.jobNo,
-          party: job.karigar3Name,
-          itemName: job.itemName,
-          stamp: `${incomingTouch}%`,
-          tagNo: "",
-          remarks: `Stage 3 Received (${incomingNet}g @ ${incomingTouch}%) from ${job.karigar2Name || job.karigarName || 'Karigar 2'}`,
-          pc: job.pieces || 1,
-          grWt: incomingNet,
-          less: 0,
-          wt: incomingNet,
-          diaWt: 0,
-          tunch: incomingTouch,
-          wstg: 0,
-          lbr: 0,
-          fine: incomingFine,
-          total: 0,
-        });
-      }
-
-      if (stg3OutputFine > 0) {
-        totalReceivedGross += stg3Net;
-        totalReceivedNet += stg3Net;
-        totalReceivedFine += stg3OutputFine;
-
-        registerRows.push({
-          date: returnDate,
-          type: "R",
-          refNo: job.jobNo,
-          party: job.karigar3Name,
-          itemName: job.itemName,
-          stamp: `${stg3Touch}%`,
-          tagNo: job.savedLotId || "",
-          remarks: job.status === "Completed & Restocked" ? "Finished item restocked to inventory vault" : `Stage 3 Return (${stg3Net}g @ ${stg3Touch}%)`,
-          pc: -(job.pieces || 1),
-          grWt: -stg3Net,
-          less: 0,
-          wt: -stg3Net,
-          diaWt: 0,
-          tunch: stg3Touch,
-          wstg: job.wastage || 0,
-          lbr: job.stage3Labour || job.labourPercentage || 0,
-          fine: -stg3OutputFine,
-          total: 0,
-        });
-      }
-    }
-  });
-
   const openingFine = karigar.openingFineGold || 0;
   const netCalculatedFineBalance = openingFine + (totalIssuedFine - totalReceivedFine);
 
@@ -364,6 +136,48 @@ export const createKarigar = async (req: Request, res: Response): Promise<void> 
     if (!req.body.cashBalance && req.body.openingCash) {
       req.body.cashBalance = Number(req.body.openingCash) || 0;
     }
+
+    // Auto-generate or validate unique sequential Karigar code
+    const isSub = !!req.body.isSubSupplier;
+    const prefix = isSub ? "SUB-" : "KRG-";
+
+    if (!req.body.code || String(req.body.code).trim() === "") {
+      const allKarigars = await Karigar.find().select("code").lean();
+      let maxNum = 100;
+      allKarigars.forEach((k: any) => {
+        if (k.code) {
+          const match = String(k.code).match(/(\d+)/);
+          if (match && match[1]) {
+            const num = parseInt(match[1], 10);
+            if (num > maxNum) maxNum = num;
+          }
+        }
+      });
+      req.body.code = `${prefix}${maxNum + 1}`;
+    } else {
+      req.body.code = String(req.body.code).trim().toUpperCase();
+      const existing = await Karigar.findOne({ code: req.body.code }).lean();
+      if (existing) {
+        const allKarigars = await Karigar.find().select("code").lean();
+        let maxNum = 100;
+        allKarigars.forEach((k: any) => {
+          if (k.code) {
+            const match = String(k.code).match(/(\d+)/);
+            if (match && match[1]) {
+              const num = parseInt(match[1], 10);
+              if (num > maxNum) maxNum = num;
+            }
+          }
+        });
+        req.body.code = `${prefix}${maxNum + 1}`;
+      }
+    }
+
+    if (!req.body.username || req.body.username === "N/A") {
+      const cleanName = (req.body.name || "karigar").toLowerCase().replace(/[^a-z0-9]/g, "");
+      req.body.username = `${cleanName}_${req.body.code.toLowerCase()}`;
+    }
+
     const karigar = new Karigar(req.body);
     const saved = await karigar.save();
     res.status(201).json(saved);

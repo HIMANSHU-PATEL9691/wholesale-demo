@@ -4,7 +4,6 @@ import Karigar from "../models/Karigar";
 import LedgerEntry from "../models/LedgerEntry";
 import InventoryLot from "../models/InventoryLot";
 import KarigarMetalLedger from "../models/KarigarMetalLedger";
-import MetalRate from "../models/MetalRate";
 import StockMovement from "../models/StockMovement";
 import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
 import KarigarVoucher from "../models/KarigarVoucher";
@@ -1200,7 +1199,7 @@ export const issueMetalFromInventory = async (req: Request, res: Response): Prom
     }
 
     const wtToDeduct = Number(weightIssued) || 0;
-    const pcsToDeduct = Number(piecesIssued) || 0;
+    let pcsToDeduct = Number(piecesIssued) || 0;
 
     // Check available stock by net weight
     const currentNet = lot.currentNetWeight !== undefined && lot.currentNetWeight !== null ? Number(lot.currentNetWeight) : Number(lot.weight || 0);
@@ -1209,6 +1208,10 @@ export const issueMetalFromInventory = async (req: Request, res: Response): Prom
         error: `Insufficient stock in lot ${lot.lot}. Available: ${currentNet}g, Requested: ${wtToDeduct}g`,
       });
       return;
+    }
+
+    if (wtToDeduct < currentNet && pcsToDeduct >= (lot.pieces || 1)) {
+      pcsToDeduct = 0;
     }
 
     // 2. Record Stock Movement (InventoryService handles stock deduction atomically)

@@ -109,7 +109,9 @@ export class LedgerService {
       }).sort({ transactionDate: -1, createdAt: -1 });
 
       if (lastPartyEntry) {
-        prevBalAmt = lastPartyEntry.balanceAmount || 0;
+        const isCr = lastPartyEntry.balanceType === "Dena Hai" || String(lastPartyEntry.balanceType).includes("Dena") || String(lastPartyEntry.balanceType).includes("Cr");
+        const rawAmt = Math.abs(lastPartyEntry.balanceAmount || 0);
+        prevBalAmt = isCr ? -rawAmt : rawAmt;
         prevBalFine = lastPartyEntry.balanceFineWeight || 0;
       }
     }
@@ -383,8 +385,8 @@ export class LedgerService {
       if (params.targetId) suppQuery._id = params.targetId;
       const suppliers = await Supplier.find(suppQuery);
 
-      let totalLivePayable = 0;
-      for (const s of suppliers) totalLivePayable += s.outstanding || 0;
+      let totalLiveDebitMinusCredit = 0;
+      for (const s of suppliers) totalLiveDebitMinusCredit += s.outstanding || 0;
 
       const ledgerEntries = await UniversalLedgerEntry.find({
         tenantId,
@@ -393,21 +395,21 @@ export class LedgerService {
         ...(params.targetId ? { partyId: params.targetId } : {}),
       });
 
-      let totalLedgerCreditMinusDebit = 0;
+      let totalLedgerDebitMinusCredit = 0;
       for (const le of ledgerEntries) {
-        totalLedgerCreditMinusDebit += (le.creditAmount || 0) - (le.debitAmount || 0);
+        totalLedgerDebitMinusCredit += (le.debitAmount || 0) - (le.creditAmount || 0);
       }
 
-      const diff = Math.round((totalLivePayable - totalLedgerCreditMinusDebit) * 100) / 100;
+      const diff = Math.round((totalLiveDebitMinusCredit - totalLedgerDebitMinusCredit) * 100) / 100;
       return {
         reconciled: Math.abs(diff) < 0.01,
         module: "SUPPLIER",
-        liveBalance: Math.round(totalLivePayable * 100) / 100,
-        ledgerBalance: Math.round(totalLedgerCreditMinusDebit * 100) / 100,
+        liveBalance: Math.round(totalLiveDebitMinusCredit * 100) / 100,
+        ledgerBalance: Math.round(totalLedgerDebitMinusCredit * 100) / 100,
         variance: diff,
         details: Math.abs(diff) < 0.01
-          ? "Supplier payables 100% reconciled with Universal Ledger."
-          : `Variance detected: Supplier Live Total is ₹${totalLivePayable} vs Ledger ₹${totalLedgerCreditMinusDebit}.`,
+          ? "Supplier balances 100% reconciled with Universal Ledger."
+          : `Variance detected: Supplier Live Total is ₹${totalLiveDebitMinusCredit} vs Ledger ₹${totalLedgerDebitMinusCredit}.`,
       };
     }
 

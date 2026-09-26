@@ -5,6 +5,7 @@ import {
   createReceiveVoucher,
   getKarigarRegisterReport,
   deleteVoucher,
+  createMultiKarigarProductionSettle,
 } from "../controllers/karigarVoucherController";
 
 const router = Router();
@@ -12,6 +13,7 @@ const router = Router();
 router.get("/", getVouchers);
 router.post("/issue", createIssueVoucher);
 router.post("/receive", createReceiveVoucher);
+router.post("/multi-karigar-settle", createMultiKarigarProductionSettle);
 router.get("/register-report", getKarigarRegisterReport);
 router.delete("/:id", deleteVoucher);
 

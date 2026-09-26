@@ -167,11 +167,17 @@ export class InventoryService {
         item.lastPurchaseDate = date;
       }
     } else if (isOutbound) {
-      item.pieces = Math.max(0, (item.pieces || 0) - quantityOut);
       item.currentGrossWeight = Math.max(0, Number((curGross - grossWeightOut).toFixed(3)));
       item.currentNetWeight = Math.max(0, Number((curNet - netWeightOut).toFixed(3)));
       item.weight = item.currentNetWeight;
       item.grossWeight = item.currentGrossWeight;
+
+      let remPcs = Math.max(0, (item.pieces || 0) - quantityOut);
+      if (item.currentNetWeight <= 0) {
+        remPcs = 0;
+      }
+      item.pieces = remPcs;
+
       item.currentStockValue = Math.max(0, (item.currentStockValue || 0) - totalVal);
       if (params.movementType === "SALE") {
         item.lastSaleDate = date;
@@ -179,7 +185,7 @@ export class InventoryService {
     }
 
     const effTunch = (Number(item.tunch) || 91.6) + (Number(item.wstg) || 0);
-    if (item.pieces <= 0 || item.currentNetWeight <= 0) {
+    if (item.currentNetWeight <= 0 && item.currentGrossWeight <= 0) {
       item.pieces = 0;
       item.availableQuantity = 0;
       item.currentGrossWeight = 0;
@@ -196,7 +202,9 @@ export class InventoryService {
       if (item.ratePerGram && item.ratePerGram > 0) {
         item.currentStockValue = Math.round(item.currentNetWeight * item.ratePerGram);
       }
-      item.status = item.pieces <= (item.reorderLevel || 2) || item.currentNetWeight <= 50 ? "Low Stock" : "In Stock";
+      const isLowPieces = item.pieces > 0 && item.pieces <= (item.reorderLevel || 2);
+      const isLowWeight = (item.minimumStock || 0) > 0 && item.currentNetWeight <= item.minimumStock;
+      item.status = isLowPieces || isLowWeight ? "Low Stock" : "In Stock";
     }
     await item.save();
 
@@ -544,15 +552,23 @@ export class InventoryService {
         }
       }
 
-      item.pieces = Math.max(0, currentQty);
       item.currentGrossWeight = Math.max(0, Number(currentGrossWt.toFixed(3)));
       item.currentNetWeight = Math.max(0, Number(currentNetWt.toFixed(3)));
       item.weight = item.currentNetWeight;
       item.grossWeight = item.currentGrossWeight;
+
+      let remPcs = Math.max(0, currentQty);
+      if (item.currentNetWeight > 0 && remPcs < 1) {
+        remPcs = 1;
+      } else if (item.currentNetWeight <= 0) {
+        remPcs = 0;
+      }
+      item.pieces = remPcs;
+
       item.currentStockValue = Math.max(0, currentVal);
       const effTunch = (Number(item.tunch) || 91.6) + (Number(item.wstg) || 0);
 
-      if (item.pieces <= 0 || item.currentNetWeight <= 0) {
+      if (item.currentNetWeight <= 0 && item.currentGrossWeight <= 0) {
         item.pieces = 0;
         item.availableQuantity = 0;
         item.currentGrossWeight = 0;

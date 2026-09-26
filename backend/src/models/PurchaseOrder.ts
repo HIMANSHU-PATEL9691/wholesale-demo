@@ -91,6 +91,10 @@ export interface IPurchaseOrder extends Document {
   closingBalance?: number;
 
   // Payment Details
+  paidAmount?: number;
+  pendingAmount?: number;
+  paymentStatus?: "PAID" | "PARTIAL" | "UNPAID";
+  paymentMode?: string;
   paymentDetails?: {
     paidAmount?: number;
     paymentMode?: string;
@@ -188,6 +192,10 @@ const PurchaseOrderSchema: Schema = new Schema(
     },
     previousBalance: { type: Number, default: 0 },
     closingBalance: { type: Number, default: 0 },
+    paidAmount: { type: Number, default: 0 },
+    pendingAmount: { type: Number, default: 0 },
+    paymentStatus: { type: String, enum: ["PAID", "PARTIAL", "UNPAID"], default: "UNPAID" },
+    paymentMode: { type: String, default: "CASH" },
     paymentDetails: {
       paidAmount: { type: Number, default: 0 },
       paymentMode: { type: String, default: "CASH" },

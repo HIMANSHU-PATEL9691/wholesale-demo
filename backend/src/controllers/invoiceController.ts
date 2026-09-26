@@ -390,12 +390,38 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
           ],
         });
 
-        // 3. Delete all associated financial & universal ledger entries for this invoice
-        await LedgerEntry.deleteMany({
+        // 3. Find and delete all associated financial & universal ledger entries and linked receipts for this invoice
+        const invoiceLedgerEntries = await LedgerEntry.find({
           $or: [
             { voucher: regex },
             { vno: regex },
             { particulars: regex },
+            { sourceId: String(deleted._id) },
+            { sourceId: invNo },
+            { linkedInvoiceId: String(deleted._id) },
+            { linkedInvoiceNo: invNo },
+            { allocatedInvoiceIds: String(deleted._id) },
+            { allocatedInvoiceIds: invNo },
+          ],
+        });
+
+        const entryIds = invoiceLedgerEntries.map((e) => String(e._id));
+        const voucherCodes = invoiceLedgerEntries.map((e) => e.voucher).filter(Boolean);
+
+        await LedgerEntry.deleteMany({
+          $or: [
+            { _id: { $in: entryIds } },
+            { reversalOfTransactionId: { $in: entryIds } },
+            { sourceId: { $in: entryIds } },
+            { voucher: regex },
+            { vno: regex },
+            { particulars: regex },
+            { sourceId: String(deleted._id) },
+            { sourceId: invNo },
+            { linkedInvoiceId: String(deleted._id) },
+            { linkedInvoiceNo: invNo },
+            { allocatedInvoiceIds: String(deleted._id) },
+            { allocatedInvoiceIds: invNo },
           ],
         });
 
@@ -406,13 +432,15 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
             { referenceId: regex },
             { referenceNumber: invNo },
             { referenceNumber: regex },
+            { referenceId: { $in: entryIds } },
+            { referenceNumber: { $in: voucherCodes } },
           ],
         });
       }
 
       // 4. Re-sync customer outstanding, gold balance, and invoices
       if (partyName) {
-        await recalculateCustomerTotals(partyName);
+        await recalculateCustomerTotals(partyName, (deleted as any).partyId ? String((deleted as any).partyId) : undefined);
       }
     }
 

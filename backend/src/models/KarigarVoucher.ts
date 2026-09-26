@@ -1,8 +1,10 @@
 import mongoose, { Schema, Document } from "mongoose";
 
 export interface IKarigarVoucherItem {
+  sourceLotId?: string;
   tagNo?: string;
   itemName: string;
+  category?: string;
   pieces?: number;
   remarks?: string;
   stamp?: string;
@@ -51,8 +53,10 @@ export interface IKarigarVoucher extends Document {
 }
 
 const KarigarVoucherItemSchema = new Schema({
+  sourceLotId: { type: String, default: "" },
   tagNo: { type: String, default: "" },
   itemName: { type: String, required: true },
+  category: { type: String, default: "Gold Jewellery" },
   pieces: { type: Number, default: 0 },
   remarks: { type: String, default: "" },
   stamp: { type: String, default: "" },
