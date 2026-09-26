@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import { FileText, Plus, Trash2, Printer, Share2, Check, Eye, X, Boxes, Sparkles, User, MapPin, Phone, FileCheck, Search, UserPlus, Pencil, Calculator, Calendar, CreditCard, CheckCircle2, Receipt, BadgeDollarSign, Package } from "lucide-react";
+import { FileText, Plus, Trash2, Printer, Share2, Check, Eye, X, Boxes, Sparkles, User, MapPin, Phone, FileCheck, Search, UserPlus, Pencil, Calculator, Calendar, CreditCard, CheckCircle2, Receipt, BadgeDollarSign, Package, AlertCircle } from "lucide-react";
 
 import { PageHeader, Panel, StatCard, StatusPill } from "@/components/erp/ui";
 import { Button } from "@/components/ui/button";
@@ -360,7 +360,7 @@ export function BillingPage() {
 
   // Dynamic Line Items State
   const [lineItems, setLineItems] = useState<WholesaleBillItem[]>([
-    { id: "1", type: "S", description: "", netWt: 0, touch: 92, labour: 0, rate: 9000, fineGold: 0, amount: 0 },
+    { id: "1", type: "S", description: "", stamp: "22K", netWt: 0, touch: 91.6, labour: 0, rate: 9000, fineGold: 0, amount: 0 },
   ]);
 
   // Payment Summary State
@@ -875,19 +875,38 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
           <div class="footer-page">
             <span>Thank you for your business! Ankit Jewellers — B2B Jewellery Manufacturers.</span>
           </div>
-          <script>
-            window.onload = function() { window.print(); };
-          </script>
         </body>
       </html>
     `;
 
-    const printWindow = window.open("", "_blank");
-    if (printWindow) {
-      printWindow.document.write(content);
-      printWindow.document.close();
-    } else {
-      window.print();
+    // Print invoice directly on the current page via invisible iframe without opening a new tab
+    let iframe = document.getElementById("print-invoice-frame") as HTMLIFrameElement | null;
+    if (!iframe) {
+      iframe = document.createElement("iframe");
+      iframe.id = "print-invoice-frame";
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "none";
+      iframe.style.visibility = "hidden";
+      document.body.appendChild(iframe);
+    }
+
+    const doc = iframe.contentWindow?.document;
+    if (doc && iframe.contentWindow) {
+      doc.open();
+      doc.write(content);
+      doc.close();
+      setTimeout(() => {
+        try {
+          iframe?.contentWindow?.focus();
+          iframe?.contentWindow?.print();
+        } catch (e) {
+          console.error("Print error:", e);
+        }
+      }, 300);
     }
   };
 
@@ -932,7 +951,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       type: "S",
       itemName: "",
       description: "",
-      stamp: "916",
+      stamp: "22K",
       remark: "",
       unit: "Gms",
       pieces: 1,
@@ -968,6 +987,15 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
           const g = Number(updated.grossWeight) || 0;
           const l = Number(updated.lessWeight) || 0;
           updated.netWt = Math.max(0, Number((g - l).toFixed(3)));
+        }
+
+        // Auto-update standard Touch when Stamp is changed
+        if (field === "stamp") {
+          const s = String(value).toUpperCase().trim();
+          if (s === "18K" || s === "18") updated.touch = 75.0;
+          else if (s === "20K" || s === "20") updated.touch = 83.5;
+          else if (s === "22K" || s === "22" || s === "916") updated.touch = 91.6;
+          else if (s === "24K" || s === "24" || s === "999") updated.touch = 99.9;
         }
 
         // Calculate Fine Metal & Line Total
@@ -1024,6 +1052,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
     // Arrow Up
     if (e.key === "ArrowUp") {
+      if (e.target instanceof HTMLSelectElement) return;
       e.preventDefault();
       if (rIdx > 0) {
         focusSaleCell(rIdx - 1, cIdx);
@@ -1033,6 +1062,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
     // Arrow Down
     if (e.key === "ArrowDown") {
+      if (e.target instanceof HTMLSelectElement) return;
       e.preventDefault();
       if (rIdx < lineItems.length - 1) {
         focusSaleCell(rIdx + 1, cIdx);
@@ -1808,8 +1838,8 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
       {/* MMI ERP SALE Voucher Modal Dialog (Exact Match to Reference Screenshot) */}
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-        <DialogContent className="max-w-[98vw] xl:max-w-[1580px] w-full border-slate-300 dark:border-slate-800 shadow-2xl max-h-[98vh] h-[98vh] flex flex-col p-2.5 sm:p-3 rounded-2xl bg-white dark:bg-slate-950 overflow-hidden">
-          <form onSubmit={handleSaveWholesaleBill} className="flex flex-col h-full justify-between space-y-2 overflow-hidden">
+        <DialogContent className="max-w-[98vw] xl:max-w-[1580px] w-full border-slate-300 dark:border-slate-800 shadow-2xl max-h-[92vh] overflow-y-auto p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-950 scrollbar-thin">
+          <form onSubmit={handleSaveWholesaleBill} className="space-y-3">
             {/* Header Title & Top Navigation Buttons Bar */}
             <div className="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2 gap-2 shrink-0 pr-8">
               <div className="flex items-center gap-2.5">
@@ -1833,15 +1863,6 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <Button type="button" size="sm" variant="outline" className="h-7 text-xs font-bold border-slate-200 dark:border-slate-700 px-2.5 rounded-lg gap-1" onClick={() => setIsQuickCustomerOpen(true)}>
                   <UserPlus className="size-3.5 text-amber-600" /> New Customer
-                </Button>
-                <Button type="button" size="sm" variant="outline" className="h-7 text-xs font-bold border-slate-200 dark:border-slate-700 px-2.5 rounded-lg gap-1" onClick={() => setIsSearchOpen(true)}>
-                  <Search className="size-3.5 text-slate-500" /> Search Bills
-                </Button>
-                <Button type="button" size="sm" variant="ghost" className="h-7 text-xs font-semibold text-muted-foreground px-2" onClick={() => toast.info("Previous Year Vouchers")}>
-                  Prev. Y
-                </Button>
-                <Button type="button" size="sm" variant="ghost" className="h-7 text-xs font-semibold text-muted-foreground px-2" onClick={() => toast.info("Next Voucher")}>
-                  Next
                 </Button>
               </div>
             </div>
@@ -1994,29 +2015,6 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                 </div>
               </div>
 
-              {/* Row 2: Narration & Options Checkboxes */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center pt-1 border-t border-slate-200/60 dark:border-slate-800/60">
-                <div className="sm:col-span-10 space-y-1">
-                  <Input
-                    placeholder="Invoice remarks / payment terms / delivery notes..."
-                    value={formNarration}
-                    onChange={(e) => setFormNarration(e.target.value)}
-                    className="h-7.5 text-xs bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 rounded-lg placeholder:text-muted-foreground/60"
-                  />
-                </div>
-
-                <div className="sm:col-span-2 flex justify-end">
-                  <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 cursor-pointer text-xs font-bold text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={formFinalVoucher}
-                      onChange={(e) => setFormFinalVoucher(e.target.checked)}
-                      className="size-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-                    />
-                    Final Voucher
-                  </label>
-                </div>
-              </div>
             </div>
 
             {/* Voucher Items Grid */}
@@ -2169,17 +2167,37 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                           </div>
                         </TableCell>
 
-                        {/* Stamp */}
+                        {/* Stamp Dropdown: 18K, 20K, 22K, 24K */}
                         <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
-                          <input
+                          <select
                             data-so-r={index}
                             data-so-c={2}
-                            placeholder="22K"
-                            value={item.stamp || "22K"}
+                            value={
+                              ["18K", "20K", "22K", "24K"].includes(String(item.stamp || "").toUpperCase())
+                                ? String(item.stamp || "").toUpperCase()
+                                : item.stamp === "18"
+                                ? "18K"
+                                : item.stamp === "20"
+                                ? "20K"
+                                : item.stamp === "22" || item.stamp === "916"
+                                ? "22K"
+                                : item.stamp === "24"
+                                ? "24K"
+                                : item.stamp || "22K"
+                            }
                             onChange={(e) => updateLineItem(item.id, "stamp", e.target.value)}
                             onKeyDown={(e) => handleKeyDownGrid(e, index, 2)}
-                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-slate-100 dark:focus:bg-slate-800 text-center"
-                          />
+                            className="w-full h-7 px-1 text-xs font-bold bg-transparent border-0 rounded-none focus:bg-slate-100 dark:focus:bg-slate-800 text-center cursor-pointer text-slate-800 dark:text-slate-100"
+                          >
+                            <option value="18K">18K</option>
+                            <option value="20K">20K</option>
+                            <option value="22K">22K</option>
+                            <option value="24K">24K</option>
+                            {item.stamp &&
+                              !["18K", "20K", "22K", "24K", "18", "20", "22", "24", "916"].includes(
+                                String(item.stamp).toUpperCase()
+                              ) && <option value={item.stamp}>{item.stamp}</option>}
+                          </select>
                         </TableCell>
 
                         {/* Remarks */}
@@ -2414,72 +2432,74 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
               </div>
             </div>
 
-            {/* Bottom Section: Sundry Adjustments & Executive Billing Summary */}
+            {/* Bottom Section: Sundry Adjustments, Payment Settlement & Executive Billing Summary */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 shrink-0 text-xs">
-              {/* Left: Sundry Adjustments Card */}
-              <div className="lg:col-span-5 bg-slate-50/80 dark:bg-slate-900/60 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2 shadow-2xs">
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
-                  <span className="font-extrabold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5">
-                    <Receipt className="size-3.5 text-amber-600" />
-                    Sundry Adjustments
-                  </span>
-                  <span className="text-[10px] text-muted-foreground font-medium">Charges, discounts & rounding</span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <Label className="text-[10px] font-semibold text-muted-foreground">ADD Charges (+)</Label>
-                    <div className="relative mt-0.5">
-                      <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground font-bold">₹</span>
-                      <Input
-                        type="number"
-                        value={addSundryAmount || ""}
-                        onChange={(e) => setAddSundryAmount(Number(e.target.value))}
-                        className="h-7 text-xs text-right font-bold pl-5 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 rounded-lg"
-                        placeholder="0.00"
-                      />
-                    </div>
+              {/* Card 1: Sundry Adjustments Card */}
+              <div className="lg:col-span-4 bg-slate-50/80 dark:bg-slate-900/60 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2 shadow-2xs flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                    <span className="font-extrabold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                      <Receipt className="size-3.5 text-amber-600" />
+                      Sundry Adjustments
+                    </span>
+                    <span className="text-[10px] text-muted-foreground font-medium">Charges & discounts</span>
                   </div>
 
-                  <div>
-                    <Label className="text-[10px] font-semibold text-muted-foreground">LESS Discount (-)</Label>
-                    <div className="relative mt-0.5">
-                      <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-rose-500 font-bold">₹</span>
-                      <Input
-                        type="number"
-                        value={lessSundryAmount || ""}
-                        onChange={(e) => setLessSundryAmount(Number(e.target.value))}
-                        className="h-7 text-xs text-right font-bold text-rose-600 pl-5 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 rounded-lg"
-                        placeholder="0.00"
-                      />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label className="text-[10px] font-semibold text-muted-foreground">ADD Charges (+)</Label>
+                      <div className="relative mt-0.5">
+                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground font-bold">₹</span>
+                        <Input
+                          type="number"
+                          value={addSundryAmount || ""}
+                          onChange={(e) => setAddSundryAmount(Number(e.target.value))}
+                          className="h-7 text-xs text-right font-bold pl-5 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 rounded-lg"
+                          placeholder="0.00"
+                        />
+                      </div>
                     </div>
-                  </div>
 
-                  <div>
-                    <Label className="text-[10px] font-semibold text-muted-foreground">RATE DIFF (±)</Label>
-                    <div className="relative mt-0.5">
-                      <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground font-bold">₹</span>
-                      <Input
-                        type="number"
-                        value={rateDiffSundryAmount || ""}
-                        onChange={(e) => setRateDiffSundryAmount(Number(e.target.value))}
-                        className="h-7 text-xs text-right font-bold pl-5 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 rounded-lg"
-                        placeholder="0.00"
-                      />
+                    <div>
+                      <Label className="text-[10px] font-semibold text-muted-foreground">LESS Discount (-)</Label>
+                      <div className="relative mt-0.5">
+                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-rose-500 font-bold">₹</span>
+                        <Input
+                          type="number"
+                          value={lessSundryAmount || ""}
+                          onChange={(e) => setLessSundryAmount(Number(e.target.value))}
+                          className="h-7 text-xs text-right font-bold text-rose-600 pl-5 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 rounded-lg"
+                          placeholder="0.00"
+                        />
+                      </div>
                     </div>
-                  </div>
 
-                  <div>
-                    <Label className="text-[10px] font-semibold text-muted-foreground">ROUND OFF (±)</Label>
-                    <div className="relative mt-0.5">
-                      <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground font-bold">₹</span>
-                      <Input
-                        type="number"
-                        value={roundOffSundryAmount || ""}
-                        onChange={(e) => setRoundOffSundryAmount(Number(e.target.value))}
-                        className="h-7 text-xs text-right font-bold pl-5 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 rounded-lg"
-                        placeholder="0.00"
-                      />
+                    <div>
+                      <Label className="text-[10px] font-semibold text-muted-foreground">RATE DIFF (±)</Label>
+                      <div className="relative mt-0.5">
+                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground font-bold">₹</span>
+                        <Input
+                          type="number"
+                          value={rateDiffSundryAmount || ""}
+                          onChange={(e) => setRateDiffSundryAmount(Number(e.target.value))}
+                          className="h-7 text-xs text-right font-bold pl-5 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 rounded-lg"
+                          placeholder="0.00"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <Label className="text-[10px] font-semibold text-muted-foreground">ROUND OFF (±)</Label>
+                      <div className="relative mt-0.5">
+                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground font-bold">₹</span>
+                        <Input
+                          type="number"
+                          value={roundOffSundryAmount || ""}
+                          onChange={(e) => setRoundOffSundryAmount(Number(e.target.value))}
+                          className="h-7 text-xs text-right font-bold pl-5 bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700 rounded-lg"
+                          placeholder="0.00"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -2487,7 +2507,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                 {/* Party Khata status banner */}
                 {formParty && (
                   <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px]">
-                    <span className="text-muted-foreground font-medium">Party Khata Balance:</span>
+                    <span className="text-muted-foreground font-medium">Party Khata:</span>
                     <span className="font-bold text-slate-800 dark:text-slate-200">
                       {inr(selectedCustomerKhata.cashAmount)}
                       <span className="text-muted-foreground font-normal"> · </span>
@@ -2497,55 +2517,167 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                 )}
               </div>
 
-              {/* Right: Financial Summary & Net Balance Breakdown */}
-              <div className="lg:col-span-7 bg-slate-50/80 dark:bg-slate-900/60 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5 shadow-2xs flex flex-col justify-between">
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="bg-white dark:bg-slate-950 p-2 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
-                    <span className="text-[10px] text-muted-foreground font-semibold block uppercase tracking-wider">Gross Wt</span>
+              {/* Card 2: Payment Received / Settlement Dock */}
+              <div className="lg:col-span-4 bg-emerald-50/60 dark:bg-emerald-950/20 p-2.5 rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 space-y-2 shadow-2xs flex flex-col justify-between">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between border-b border-emerald-200 dark:border-emerald-800/60 pb-1.5">
+                    <span className="font-extrabold text-emerald-900 dark:text-emerald-300 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                      <CreditCard className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                      Payment Collection (Jama)
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-5 text-[10px] px-1.5 font-bold border-emerald-300 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+                        onClick={() => {
+                          setCashAmountInput(String(grandTotal));
+                          setOnlineAmountInput("0");
+                        }}
+                      >
+                        Pay Full
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-5 text-[10px] px-1.5 font-bold text-muted-foreground hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+                        onClick={() => {
+                          setCashAmountInput("0");
+                          setOnlineAmountInput("0");
+                        }}
+                      >
+                        Clear
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label className="text-[10px] font-bold text-emerald-950 dark:text-emerald-200 flex items-center justify-between">
+                        <span>Cash Payment</span>
+                      </Label>
+                      <div className="relative mt-0.5">
+                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-emerald-700 dark:text-emerald-400 font-bold">₹</span>
+                        <Input
+                          type="number"
+                          value={cashAmountInput === "0" ? "" : cashAmountInput}
+                          onChange={(e) => setCashAmountInput(e.target.value)}
+                          className={`h-7 text-xs text-right font-extrabold pl-5 bg-white dark:bg-slate-950 rounded-lg ${
+                            totalPaid > grandTotal && grandTotal > 0
+                              ? "border-2 border-rose-500 text-rose-600 focus-visible:ring-rose-500"
+                              : "border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100"
+                          }`}
+                          placeholder="0"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between items-center">
+                        <Label className="text-[10px] font-bold text-emerald-950 dark:text-emerald-200">Online/Bank</Label>
+                        <select
+                          value={onlineType}
+                          onChange={(e) => setOnlineType(e.target.value)}
+                          className="text-[9px] font-bold bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-800 rounded px-1 py-0.2 text-emerald-900 dark:text-emerald-200 cursor-pointer"
+                        >
+                          <option value="UPI">UPI</option>
+                          <option value="GPay">GPay/PhonePe</option>
+                          <option value="Bank">Bank/NEFT</option>
+                          <option value="Card">Card/POS</option>
+                          <option value="Cheque">Cheque</option>
+                        </select>
+                      </div>
+                      <div className="relative mt-0.5">
+                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-emerald-700 dark:text-emerald-400 font-bold">₹</span>
+                        <Input
+                          type="number"
+                          value={onlineAmountInput === "0" ? "" : onlineAmountInput}
+                          onChange={(e) => setOnlineAmountInput(e.target.value)}
+                          className={`h-7 text-xs text-right font-extrabold pl-5 bg-white dark:bg-slate-950 rounded-lg ${
+                            totalPaid > grandTotal && grandTotal > 0
+                              ? "border-2 border-rose-500 text-rose-600 focus-visible:ring-rose-500"
+                              : "border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100"
+                          }`}
+                          placeholder="0"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Over-payment warning banner */}
+                  {totalPaid > grandTotal && grandTotal > 0 && (
+                    <div className="bg-rose-100 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-800 rounded-lg p-1.5 text-[10px] font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5 animate-pulse">
+                      <AlertCircle className="size-3.5 shrink-0 text-rose-600" />
+                      <span>Check the amount! Payment ({inr(totalPaid)}) cannot exceed Net Total ({inr(grandTotal)}).</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Payment Summary & Status Badge */}
+                <div className="pt-1.5 border-t border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between text-[11px]">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-muted-foreground font-semibold">Total Paid:</span>
+                    <strong className="text-emerald-700 dark:text-emerald-400 font-black">{inr(totalPaid)}</strong>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-muted-foreground font-semibold">Due:</span>
+                    <strong className={`font-black ${balanceDue > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                      {inr(Math.max(0, balanceDue))}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: Financial Summary & Net Balance Breakdown */}
+              <div className="lg:col-span-4 bg-slate-50/80 dark:bg-slate-900/60 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2 shadow-2xs flex flex-col justify-between">
+                <div className="grid grid-cols-3 gap-1.5 text-center">
+                  <div className="bg-white dark:bg-slate-950 p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <span className="text-[9px] text-muted-foreground font-semibold block uppercase tracking-wider">Gross Wt</span>
                     <span className="text-xs font-black text-foreground">{totalSalesGrossWt.toFixed(3)} g</span>
                   </div>
-                  <div className="bg-white dark:bg-slate-950 p-2 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
-                    <span className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold block uppercase tracking-wider">Pure Fine Gold</span>
+                  <div className="bg-white dark:bg-slate-950 p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <span className="text-[9px] text-blue-600 dark:text-blue-400 font-semibold block uppercase tracking-wider">Fine Gold</span>
                     <span className="text-xs font-black text-blue-600 dark:text-blue-400 font-mono">{totalSalesFineGold.toFixed(3)} g</span>
                   </div>
-                  <div className="bg-white dark:bg-slate-950 p-2 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
-                    <span className="text-[10px] text-muted-foreground font-semibold block uppercase tracking-wider">Invoice Subtotal</span>
+                  <div className="bg-white dark:bg-slate-950 p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
+                    <span className="text-[9px] text-muted-foreground font-semibold block uppercase tracking-wider">Invoice Total</span>
                     <span className="text-xs font-black text-foreground">{inr(grandTotal)}</span>
                   </div>
                 </div>
 
                 {/* Grand Net Balance Card */}
-                <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-3 rounded-xl border border-slate-700/80 text-white shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-2.5 rounded-xl border border-slate-700/80 text-white shadow-sm flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-[10px] uppercase font-black tracking-widest text-amber-400 flex items-center gap-1.5">
-                      <BadgeDollarSign className="size-3.5 text-amber-400" />
-                      Net Settlement Balance
+                    <div className="text-[9px] uppercase font-black tracking-widest text-amber-400 flex items-center gap-1">
+                      <BadgeDollarSign className="size-3 text-amber-400" />
+                      Net Settlement
                     </div>
-                    <div className="text-[10px] text-slate-300 font-normal mt-0.5">
-                      Combined invoice total & previous party ledger
+                    <div className="text-[9px] text-slate-300 font-normal mt-0.5">
+                      Invoice + Ledger
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 text-right">
+                  <div className="flex items-center gap-3 text-right">
                     <div>
-                      <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Pure Metal Due</span>
-                      <span className="text-sm font-black text-amber-300 font-mono">
+                      <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Metal Due</span>
+                      <span className="text-xs font-black text-amber-300 font-mono">
                         {(selectedCustomerKhata.goldFine + (totalSalesFineGold - totalReturnFineGold)).toFixed(3)} g
                       </span>
                     </div>
-                    <div className="border-l border-slate-700 pl-4">
-                      <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Net Amount Due</span>
-                      <span className="text-lg font-black text-emerald-400">
-                        {inr(selectedCustomerKhata.cashAmount + grandTotal)}
+                    <div className="border-l border-slate-700 pl-3">
+                      <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Amount Due</span>
+                      <span className="text-base font-black text-emerald-400">
+                        {inr(selectedCustomerKhata.cashAmount + grandTotal - totalPaid)}
                       </span>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
-
             {/* Bottom Toolbar Buttons */}
-            <div className="border-t border-slate-200 dark:border-slate-800 pt-2 mt-0.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="sticky bottom-0 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md pt-2.5 pb-1 border-t border-slate-200 dark:border-slate-800 mt-3 flex flex-wrap items-center justify-between gap-2 z-20 shadow-md">
               <div className="text-[11px] text-muted-foreground font-medium flex items-center gap-1.5">
                 <span className="size-1.5 rounded-full bg-emerald-500 inline-block"></span>
                 <span>Keyboard: <b>Tab</b> to advance cells, <b>Ins</b> or <b>Enter</b> to add new item row</span>

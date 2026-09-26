@@ -183,24 +183,56 @@ export function CashbookPage() {
     const list: ICashbookEntry[] = [];
 
     ledgerEntries.forEach((e) => {
-      // Never show cancelled entries
-      if (e.isCancelled) return;
+      // Never show cancelled or reversed entries in active cashbook!
+      if (e.isCancelled || e.isReversed) return;
+      if (e.sourceType === "REVERSAL" || e.reversalOfTransactionId) return;
+
+      const vType = (e.voucherType || "").trim();
+      const vTypeLower = vType.toLowerCase();
+      if (vTypeLower === "reversal") return;
+
+      // Exclude credit invoices, purchase bills, and pure metal entries from cashbook!
+      // They are credit documents or stock movements, not cash/bank liquidity movements.
+      if (
+        vTypeLower === "purchase" ||
+        vTypeLower.includes("purchase") ||
+        vTypeLower === "credit sale" ||
+        vTypeLower.includes("credit sale") ||
+        e.sourceType === "PURCHASE" ||
+        (e.sourceType === "SALE" && !vTypeLower.includes("cash")) ||
+        vTypeLower.includes("gold jama") ||
+        vTypeLower.includes("gold diya") ||
+        vTypeLower.includes("silver jama") ||
+        vTypeLower.includes("silver diya")
+      ) {
+        return;
+      }
 
       const isTransfer =
-        e.voucherType === "Transfer" ||
-        e.voucherType === "CONTRA" ||
+        vTypeLower === "transfer" ||
+        vTypeLower === "contra" ||
         (e.particulars && e.particulars.toLowerCase().includes("fund transfer"));
       const isJama =
-        e.voucherType === "Jama" ||
-        e.voucherType?.includes("Jama") ||
+        vTypeLower === "jama" ||
+        vTypeLower.includes("jama") ||
         e.type === "Receipt" ||
-        (e.credit > 0 && !e.debit);
+        vTypeLower === "receipt" ||
+        vTypeLower === "cash sale" ||
+        e.sourceType === "CASH_RECEIPT" ||
+        e.sourceType === "SUPPLIER_RECEIPT";
       const isDiya =
-        e.voucherType === "Diya" ||
-        e.voucherType?.includes("Diya") ||
+        vTypeLower === "diya" ||
+        vTypeLower.includes("diya") ||
         e.type === "Payment" ||
-        (e.debit > 0 && !e.credit);
-      const isExpense = e.voucherType === "Expense" || e.voucherType?.includes("Expense");
+        vTypeLower === "payment" ||
+        e.sourceType === "PAYMENT_SETTLEMENT" ||
+        e.sourceType === "SUPPLIER_PAYMENT" ||
+        e.sourceType === "CASH_PAYOUT";
+      const isExpense = vTypeLower === "expense" || vTypeLower.includes("expense");
+
+      if (!isTransfer && !isJama && !isDiya && !isExpense) {
+        return;
+      }
 
       const mode = (e.paymentMode || "Cash").toUpperCase();
       const accField = (e.account || "").toUpperCase();

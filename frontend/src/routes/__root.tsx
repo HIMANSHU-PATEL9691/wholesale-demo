@@ -7,7 +7,6 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { Button } from "@/components/ui/button";
-import { getMetalRatesApi } from "@/lib/api";
 import { SoftwareTourModal } from "@/components/software-tour-modal";
 
 export function RootLayout() {
@@ -52,21 +51,8 @@ function TopBar({ currentUser }: { currentUser: any }) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [isShortcutsHelpOpen, setIsShortcutsHelpOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
-  const [liveRates, setLiveRates] = useState<any[]>([
-    { metal: "Gold 24K", rate: 78500, unit: "10g" },
-    { metal: "Gold 22K (916)", rate: 72400, unit: "10g" },
-    { metal: "Gold 18K (750)", rate: 59800, unit: "10g" },
-    { metal: "Silver 99.9", rate: 94500, unit: "1kg" },
-  ]);
-  const [editingRate, setEditingRate] = useState(false);
-  const [gold24kInput, setGold24kInput] = useState(78500);
-  const [silverInput, setSilverInput] = useState(94500);
 
   useEffect(() => {
-    getMetalRatesApi().then((data) => {
-      if (data && data.length > 0) setLiveRates(data.slice(0, 4));
-    });
-
     const handleKeyDown = (e: KeyboardEvent) => {
       // Ignore shortcut keys if user is typing inside an input/textarea UNLESS it's Ctrl+K, Esc, Ctrl+S, or Ctrl+Enter
       const target = e.target as HTMLElement;
@@ -145,7 +131,6 @@ function TopBar({ currentUser }: { currentUser: any }) {
           else if (path.includes("/karigars")) { triggerFormOpen("/karigars", "new_jobwork"); }
           else if (path.includes("/accounts")) { triggerFormOpen("/accounts", "new_voucher"); }
           else if (path.includes("/expenses")) { triggerFormOpen("/expenses", "new_expense"); }
-          else if (path.includes("/notifications")) { triggerFormOpen("/notifications", "new_announcement"); }
           else if (path === "/") { triggerFormOpen("/billing?new=1", "new_invoice"); }
         }
       }
@@ -155,17 +140,6 @@ function TopBar({ currentUser }: { currentUser: any }) {
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [navigate]);
 
-  const handleUpdateRates = (e: React.FormEvent) => {
-    e.preventDefault();
-    setLiveRates([
-      { metal: "Gold 24K", rate: Number(gold24kInput), unit: "10g" },
-      { metal: "Gold 22K (916)", rate: Math.round(Number(gold24kInput) * 0.916), unit: "10g" },
-      { metal: "Gold 18K (750)", rate: Math.round(Number(gold24kInput) * 0.75), unit: "10g" },
-      { metal: "Silver 99.9", rate: Number(silverInput), unit: "1kg" },
-    ]);
-    setEditingRate(false);
-    toast.success("Live Gold & Silver rates updated successfully!");
-  };
 
   const initials = currentUser?.name
     ? currentUser.name
@@ -230,25 +204,6 @@ function TopBar({ currentUser }: { currentUser: any }) {
             <span className="font-mono text-[10px] bg-muted px-1 rounded text-muted-foreground">Alt+H</span>
           </button>
 
-          {/* Interactive Live Rates Ticker Button */}
-          <button
-            type="button"
-            onClick={() => setEditingRate(true)}
-            title="Click to update live market rates"
-            className="hidden sm:flex items-center gap-2 shrink-0 rounded-full border border-amber-400/60 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1 text-xs shadow-2xs cursor-pointer transition-all duration-200 whitespace-nowrap"
-          >
-            <span className="h-2 w-2 rounded-full bg-amber-500 animate-ping shrink-0" />
-            <span className="text-[10px] font-black text-amber-700 dark:text-amber-400 uppercase tracking-wider shrink-0">LIVE</span>
-            <div className="flex items-center gap-2 text-[11px] font-bold text-foreground overflow-hidden max-w-[320px] lg:max-w-none">
-              {liveRates.slice(0, 2).map((r) => (
-                <span key={r.metal || r._id} className="num whitespace-nowrap">
-                  <span className="text-muted-foreground font-medium">{r.metal}:</span>{" "}
-                  <span className="font-bold text-amber-800 dark:text-amber-300">₹{(r.rate || 0).toLocaleString("en-IN")}</span>
-                </span>
-              ))}
-            </div>
-            <span className="text-[10px] font-extrabold text-amber-600 underline ml-0.5 shrink-0">Edit</span>
-          </button>
 
           <Link
             to="/notifications"
@@ -261,65 +216,6 @@ function TopBar({ currentUser }: { currentUser: any }) {
         </div>
       </header>
 
-      {/* MMI Live Rate Edit Modal */}
-      {editingRate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md rounded-2xl border border-amber-500/30 bg-card p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div className="flex items-center gap-2">
-                <span className="text-xl">✨</span>
-                <h3 className="font-display text-lg font-bold text-foreground">Update Jewellarify Live Bullion Rates</h3>
-              </div>
-              <button
-                onClick={() => setEditingRate(false)}
-                className="text-muted-foreground hover:text-foreground text-sm font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleUpdateRates} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-muted-foreground uppercase mb-1">
-                  Gold 24K Rate (₹ per 10 grams)
-                </label>
-                <input
-                  type="number"
-                  value={gold24kInput}
-                  onChange={(e) => setGold24kInput(Number(e.target.value))}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  required
-                />
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  22K (916) will auto-calculate at 91.6% (₹{Math.round(gold24kInput * 0.916).toLocaleString("en-IN")})
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-muted-foreground uppercase mb-1">
-                  Silver 99.9 Rate (₹ per 1 kg)
-                </label>
-                <input
-                  type="number"
-                  value={silverInput}
-                  onChange={(e) => setSilverInput(Number(e.target.value))}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  required
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => setEditingRate(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" size="sm" className="bg-amber-600 hover:bg-amber-700 text-white font-bold">
-                  Save & Update Ticker
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* Keyboard Shortcuts Cheat Sheet Modal */}
       {isShortcutsHelpOpen && (

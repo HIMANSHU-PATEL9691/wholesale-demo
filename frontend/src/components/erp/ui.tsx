@@ -29,11 +29,6 @@ export function PageHeader({
         <h1 className="font-sans text-xl md:text-2xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
           {title}
         </h1>
-        {description ? (
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {description}
-          </p>
-        ) : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
@@ -87,8 +82,11 @@ export function StatCard({
       <p className="num mt-2 text-xl md:text-2xl leading-none font-black text-slate-900 dark:text-slate-50 tracking-tight group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
         {value}
       </p>
-      <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground font-medium">
-        {typeof delta === "number" ? (
+      {sub ? (
+        <p className="mt-1.5 text-[11px] font-medium text-muted-foreground truncate">{sub}</p>
+      ) : null}
+      {typeof delta === "number" ? (
+        <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground font-medium">
           <span
             className={cn(
               "num inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[10px] font-extrabold shadow-2xs",
@@ -99,9 +97,8 @@ export function StatCard({
           >
             {delta >= 0 ? "↑" : "↓"} {Math.abs(delta).toFixed(1)}%
           </span>
-        ) : null}
-        {sub ? <span className="truncate text-[10px] text-muted-foreground/90 font-medium">{sub}</span> : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -126,7 +123,6 @@ export function Panel({
           <h2 className="text-xs md:text-sm font-bold tracking-tight text-foreground flex items-center gap-1.5">
             {title}
           </h2>
-          {subtitle ? <p className="text-[11px] text-muted-foreground mt-0.5 leading-normal">{subtitle}</p> : null}
         </div>
         {action}
       </div>

@@ -12,6 +12,22 @@ export function clearApiCache() {
   apiCache.clear();
 }
 
+/** DELETE wrapper that THROWS on non-OK responses so callers can catch real errors */
+export async function deleteApi(endpoint: string): Promise<any> {
+  apiCache.clear(); // invalidate cache on writes
+  const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+  });
+  let body: any = null;
+  try { body = await res.json(); } catch { /* ignore non-json body */ }
+  if (!res.ok) {
+    const msg = body?.error || body?.message || `Server error ${res.status}: ${res.statusText}`;
+    throw new Error(msg);
+  }
+  return body;
+}
+
 export async function fetchApi<T>(endpoint: string, options?: RequestInit): Promise<T | null> {
   const method = (options?.method || "GET").toUpperCase();
 
@@ -97,6 +113,12 @@ export async function updateSupplierApi(id: string, supplier: any) {
 export async function deleteSupplierApi(id: string) {
   return fetchApi<any>(`/suppliers/${id}`, { method: "DELETE" });
 }
+export async function recordSupplierSettlementApi(payload: any) {
+  return fetchApi<any>("/suppliers/settlement", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
 
 // Metal Rates API
 export async function getMetalRatesApi() {
@@ -126,7 +148,7 @@ export async function updatePurchaseOrderApi(id: string, order: any) {
   });
 }
 export async function deletePurchaseOrderApi(id: string) {
-  return fetchApi<any>(`/orders/purchase/${id}`, { method: "DELETE" });
+  return deleteApi(`/orders/purchase/${id}`);
 }
 
 // Invoices API
@@ -342,7 +364,7 @@ export async function cancelLedgerEntryApi(id: string, reason: string, cancelled
   });
 }
 export async function deleteLedgerEntryApi(id: string) {
-  return fetchApi<any>(`/ledger/${id}`, { method: "DELETE" });
+  return deleteApi(`/ledger/${id}`);
 }
 export async function getCustomerStatementApi(partyName: string, partyId?: string, startDate?: string, endDate?: string) {
   const params = new URLSearchParams({ partyName });
@@ -508,6 +530,13 @@ export async function createKarigarReceiveVoucherApi(voucher: any) {
   return fetchApi<any>("/karigar-vouchers/receive", {
     method: "POST",
     body: JSON.stringify(voucher),
+  });
+}
+
+export async function createMultiKarigarProductionSettleApi(payload: any) {
+  return fetchApi<any>("/karigar-vouchers/multi-karigar-settle", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 

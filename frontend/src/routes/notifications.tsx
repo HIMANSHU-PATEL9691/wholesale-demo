@@ -14,25 +14,13 @@ import {
   Plus,
   Search,
   Filter,
-  Megaphone,
-  TrendingUp,
-  Sparkles,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -49,7 +37,6 @@ import {
   getJobworksApi,
   getNotificationsApi,
   getMetalRatesApi,
-  createNotificationApi,
   deleteNotificationApi,
 } from "@/lib/api";
 import { inr } from "@/lib/erp-data";
@@ -76,36 +63,7 @@ export function NotificationsPage() {
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [loading, setLoading] = useState(true);
 
-  // New Announcement Modal State
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newMessage, setNewMessage] = useState("");
-  const [newCategory, setNewCategory] = useState<NotificationItem["category"]>("System");
-  const [newPriority, setNewPriority] = useState<NotificationItem["priority"]>("Normal");
 
-  useEffect(() => {
-    const handleCustomOpen = (e: any) => {
-      if (e.detail === "new_announcement" || e.detail === "new_notification") {
-        setIsModalOpen(true);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === "Insert") {
-        const activeModal = document.querySelector('[role="dialog"]');
-        if (!activeModal) {
-          if (e.target && (e.target as HTMLElement).tagName === "TEXTAREA") return;
-          e.preventDefault();
-          setIsModalOpen(true);
-        }
-      }
-    };
-    window.addEventListener("open-app-form", handleCustomOpen);
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("open-app-form", handleCustomOpen);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
 
   const fetchLiveAlerts = async () => {
     setLoading(true);
@@ -264,35 +222,7 @@ export function NotificationsPage() {
     toast.success("Cleared read notifications");
   };
 
-  const handleCreateAnnouncement = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim() || !newMessage.trim()) {
-      toast.error("Please enter both title and message");
-      return;
-    }
 
-    const payload = {
-      title: newTitle.trim(),
-      message: newMessage.trim(),
-      category: newCategory,
-      priority: newPriority,
-      tone: newPriority === "High" ? "destructive" : "default",
-    };
-
-    const res = await createNotificationApi(payload);
-    const created = res || {
-      id: `n-${Date.now()}`,
-      ...payload,
-      time: "Just now",
-      read: false,
-    };
-
-    setList([created, ...list]);
-    toast.success("System announcement broadcasted successfully!");
-    setNewTitle("");
-    setNewMessage("");
-    setIsModalOpen(false);
-  };
 
   const filteredList = list.filter((n) => {
     const matchesTab =
@@ -355,52 +285,7 @@ export function NotificationsPage() {
     <div className="mx-auto max-w-[1600px] space-y-6">
       <PageHeader
         title="Notifications & System Alerts"
-        actions={
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={() => setIsModalOpen(true)}
-              size="sm"
-              className="gap-1.5 font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs rounded-xl text-xs"
-            >
-              <Megaphone className="size-3.5" /> Broadcast Announcement
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleMarkAllRead}
-              className="gap-1 text-xs font-semibold rounded-xl"
-              disabled={unreadCount === 0}
-            >
-              <CheckCheck className="size-3.5" /> Mark All Read
-            </Button>
-          </div>
-        }
       />
-
-      {/* Bullion Market Live Rates Banner */}
-      {metalRates.length > 0 && (
-        <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-amber-600/5 to-background p-4 flex flex-wrap items-center justify-between gap-4 shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="size-8.5 rounded-xl bg-amber-600 text-white flex items-center justify-center font-bold shadow-xs">
-              <TrendingUp className="size-4.5" />
-            </div>
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                Live Bullion Market Rates (Rajkot Spot)
-              </p>
-              <p className="text-[11px] text-muted-foreground font-medium">Auto-updated market rates for wholesale settlement</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-4 text-xs font-bold">
-            {metalRates.map((mr: any) => (
-              <div key={mr.metal || mr._id} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-card border border-border">
-                <span className="text-muted-foreground">{mr.metal}:</span>
-                <span className="text-amber-700 dark:text-amber-300">{inr(mr.rate || 0)} /g</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Summary StatCards */}
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -579,87 +464,7 @@ export function NotificationsPage() {
         </TabsContent>
       </Tabs>
 
-      {/* Modal: Create System Announcement */}
-      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent className="sm:max-w-md border-amber-300 shadow-2xl">
-          <form onSubmit={handleCreateAnnouncement}>
-            <DialogHeader className="border-b border-border pb-3">
-              <DialogTitle className="flex items-center gap-2 text-base font-bold text-amber-900 dark:text-amber-300">
-                <div className="flex size-7 items-center justify-center rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
-                  <Megaphone className="size-4" />
-                </div>
-                Broadcast ERP System Announcement
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Publish a custom system notification to alert all staff and managers.
-              </DialogDescription>
-            </DialogHeader>
 
-            <div className="grid gap-3.5 py-3 text-xs">
-              <div className="grid gap-1">
-                <Label className="font-semibold text-foreground">Announcement Title *</Label>
-                <Input
-                  placeholder="e.g. Vault Stock Maintenance Scheduled"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  className="bg-background font-medium"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="grid gap-1">
-                  <Label className="font-semibold text-foreground">Category</Label>
-                  <Select value={newCategory} onValueChange={(val: any) => setNewCategory(val)}>
-                    <SelectTrigger className="bg-background">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="System">System & Ops</SelectItem>
-                      <SelectItem value="Rate">Gold & Silver Rates</SelectItem>
-                      <SelectItem value="Credit">Credit / Dues</SelectItem>
-                      <SelectItem value="Stock">Stock & Vault</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="grid gap-1">
-                  <Label className="font-semibold text-foreground">Priority Level</Label>
-                  <Select value={newPriority} onValueChange={(val: any) => setNewPriority(val)}>
-                    <SelectTrigger className="bg-background">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Normal">Normal Priority</SelectItem>
-                      <SelectItem value="High">High Priority</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="grid gap-1">
-                <Label className="font-semibold text-foreground">Notification Message / Details *</Label>
-                <Input
-                  placeholder="Enter detailed notification body text..."
-                  value={newMessage}
-                  onChange={(e) => setNewMessage(e.target.value)}
-                  className="bg-background font-medium"
-                  required
-                />
-              </div>
-            </div>
-
-            <DialogFooter className="border-t border-border pt-3">
-              <Button type="button" variant="outline" size="sm" onClick={() => setIsModalOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" className="gap-1.5 font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-xs">
-                <Sparkles className="size-4" /> Publish Notification
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

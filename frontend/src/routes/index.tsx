@@ -29,6 +29,7 @@ import {
   getCustomersApi,
   getKarigarVouchersApi,
   getLotsApi,
+  getSuppliersApi,
 } from "@/lib/api";
 import { inr } from "@/lib/erp-data";
 import { Button } from "@/components/ui/button";
@@ -54,12 +55,13 @@ export function Dashboard() {
   const [customers, setCustomers] = useState<any[]>([]);
   const [karigars, setKarigars] = useState<any[]>([]);
   const [lots, setLots] = useState<any[]>([]);
+  const [suppliers, setSuppliers] = useState<any[]>([]);
 
   // Fetch data
   const refreshData = useCallback(async () => {
     setLoading(true);
     try {
-      const [inv, pur, led, kv, cust, kar, lt] = await Promise.all([
+      const [inv, pur, led, kv, cust, kar, lt, sup] = await Promise.all([
         getInvoicesApi(),
         getPurchaseOrdersApi(),
         getLedgerEntriesApi(),
@@ -67,6 +69,7 @@ export function Dashboard() {
         getCustomersApi(),
         getKarigarsApi(),
         getLotsApi(),
+        getSuppliersApi(),
       ]);
 
       setInvoices(inv || []);
@@ -76,6 +79,7 @@ export function Dashboard() {
       setCustomers(cust || []);
       setKarigars(kar || []);
       setLots(lt || []);
+      setSuppliers(sup || []);
     } catch (err) {
       console.error("Error refreshing dashboard data:", err);
     } finally {
@@ -90,49 +94,90 @@ export function Dashboard() {
   // Filtered transactions & metrics for actual software features
   const dailyStats = useMemo(() => {
     // 1. Billing POS (Sales Invoices Today)
-    const dailySales = invoices.filter((i) => i.createdAt && i.createdAt.startsWith(selectedDate));
+    const dailySales = invoices.filter((i) => {
+      const d = i.date || (i.createdAt ? String(i.createdAt).slice(0, 10) : "");
+      return d.startsWith(selectedDate);
+    });
     const saleCount = dailySales.length;
-    const saleTotal = dailySales.reduce((sum, i) => sum + (i.totalAmount || i.grandTotal || 0), 0);
+    const saleTotal = dailySales.reduce(
+      (sum, i) => sum + Number(i.total || i.totalAmount || i.grandTotal || i.taxable || 0),
+      0
+    );
 
     // 2. Purchase Orders Today
-    const dailyPurchases = purchases.filter((p) => p.createdAt && p.createdAt.startsWith(selectedDate));
+    const dailyPurchases = purchases.filter((p) => {
+      const d = p.date || (p.createdAt ? String(p.createdAt).slice(0, 10) : "");
+      return d.startsWith(selectedDate);
+    });
     const purchaseCount = dailyPurchases.length;
-    const purchaseTotal = dailyPurchases.reduce((sum, p) => sum + (p.totalAmount || p.grandTotal || 0), 0);
+    const purchaseTotal = dailyPurchases.reduce(
+      (sum, p) => sum + Number(p.amount || p.totalAmount || p.grandTotal || p.total || 0),
+      0
+    );
 
     // 3 & 4. Karigars (Metal Issue & Goods Receive Today)
-    const dailyKv = karigarVouchers.filter(
-      (v) => (v.date && v.date.startsWith(selectedDate)) || (v.createdAt && v.createdAt.startsWith(selectedDate))
-    );
+    const dailyKv = karigarVouchers.filter((v) => {
+      const d = v.date || (v.createdAt ? String(v.createdAt).slice(0, 10) : "");
+      return d.startsWith(selectedDate);
+    });
     const issueVouchers = dailyKv.filter((v) => v.type === "ISSUE" || v.voucherType === "ISSUE");
     const receiveVouchers = dailyKv.filter((v) => v.type === "RECEIVE" || v.voucherType === "RECEIVE");
 
     const issueCount = issueVouchers.length;
-    const issueTotalGrams = issueVouchers.reduce((sum, v) => sum + (v.pureWeightGrams || v.issueWeight || 0), 0);
+    const issueTotalGrams = issueVouchers.reduce((sum, v) => sum + Number(v.pureWeightGrams || v.issueWeight || 0), 0);
 
     const receiveCount = receiveVouchers.length;
-    const receiveTotalGrams = receiveVouchers.reduce((sum, v) => sum + (v.pureWeightGrams || v.receiveWeight || 0), 0);
+    const receiveTotalGrams = receiveVouchers.reduce((sum, v) => sum + Number(v.pureWeightGrams || v.receiveWeight || 0), 0);
 
     // 5 & 6. Accounts Ledger (Jama / Cash In & Diya / Cash Out Today)
     const dailyJama = ledgerEntries.filter((e) => {
-      const dateMatch = e.createdAt && e.createdAt.startsWith(selectedDate);
-      return dateMatch && (e.voucherType === "Jama" || e.type === "Receipt" || e.creditAmount > 0);
+      if (e.isCancelled || e.isReversed) return false;
+      const d = e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : "");
+      const dateMatch = d.startsWith(selectedDate);
+      if (!dateMatch) return false;
+      const vType = (e.voucherType || e.type || "").toLowerCase();
+      const src = (e.sourceType || "").toUpperCase();
+      const vNo = String(e.voucher || e.vno || "");
+      if (src === "PURCHASE" || vType === "purchase" || src === "REVERSAL" || vType === "reversal") return false;
+      return (
+        vType === "jama" ||
+        vType === "receipt" ||
+        src === "CASH_RECEIPT" ||
+        vNo.startsWith("JAM") ||
+        (Number(e.credit || 0) > 0 && src !== "SALE" && !vType.includes("sale"))
+      );
     });
     const jamaCount = dailyJama.length;
-    const jamaTotal = dailyJama.reduce((sum, e) => sum + (e.creditAmount || e.amount || 0), 0);
+    const jamaTotal = dailyJama.reduce((sum, e) => sum + Number(e.credit || e.creditAmount || e.amount || 0), 0);
 
     const dailyDiya = ledgerEntries.filter((e) => {
-      const dateMatch = e.createdAt && e.createdAt.startsWith(selectedDate);
-      return dateMatch && (e.voucherType === "Diya" || e.type === "Payment" || e.debitAmount > 0);
+      if (e.isCancelled || e.isReversed) return false;
+      const d = e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : "");
+      const dateMatch = d.startsWith(selectedDate);
+      if (!dateMatch) return false;
+      const vType = (e.voucherType || e.type || "").toLowerCase();
+      const src = (e.sourceType || "").toUpperCase();
+      const vNo = String(e.voucher || e.vno || "");
+      if (src === "SALE" || vType.includes("sale") || src === "REVERSAL" || vType === "reversal") return false;
+      return (
+        vType === "diya" ||
+        vType === "payment" ||
+        src === "PAYMENT_SETTLEMENT" ||
+        vNo.startsWith("PAY") ||
+        (Number(e.debit || 0) > 0 && src !== "PURCHASE" && !vType.includes("purchase"))
+      );
     });
     const diyaCount = dailyDiya.length;
-    const diyaTotal = dailyDiya.reduce((sum, e) => sum + (e.debitAmount || e.amount || 0), 0);
+    const diyaTotal = dailyDiya.reduce((sum, e) => sum + Number(e.debit || e.debitAmount || e.amount || 0), 0);
 
     // 7. Store Expense Vouchers Today
-    const dailyExpenses = ledgerEntries.filter(
-      (e) => e.createdAt && e.createdAt.startsWith(selectedDate) && e.voucherType === "Expense"
-    );
+    const dailyExpenses = ledgerEntries.filter((e) => {
+      if (e.isCancelled || e.isReversed) return false;
+      const d = e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : "");
+      return d.startsWith(selectedDate) && ((e.voucherType || "").toLowerCase() === "expense" || (e.sourceType || "").toUpperCase() === "EXPENSE");
+    });
     const expenseCount = dailyExpenses.length;
-    const expenseTotal = dailyExpenses.reduce((sum, e) => sum + (e.amount || e.debitAmount || 0), 0);
+    const expenseTotal = dailyExpenses.reduce((sum, e) => sum + Number(e.amount || e.debit || e.debitAmount || 0), 0);
 
     // 8. Inventory Vault Stock (Low Stock Alert & Total Lots)
     const lowStockCount = lots.filter((l) => (l.quantity || 0) <= 2).length;
@@ -140,10 +185,10 @@ export function Dashboard() {
 
     // 9. Customers & Khata (Total & Outstanding Balances)
     const customerCount = customers.length;
-    const totalReceivables = customers.reduce((sum, c) => sum + (c.balance || c.currentBalance || 0), 0);
+    const totalReceivables = customers.reduce((sum, c) => sum + Math.max(0, Number(c.outstanding ?? c.balance ?? 0)), 0);
 
     // 10. Suppliers Directory
-    const supplierCount = 12; // Active suppliers registered
+    const supplierCount = suppliers.length;
 
     return {
       saleCount,
@@ -166,7 +211,180 @@ export function Dashboard() {
       totalReceivables,
       supplierCount,
     };
-  }, [invoices, purchases, ledgerEntries, karigarVouchers, lots, customers, selectedDate]);
+  }, [invoices, purchases, ledgerEntries, karigarVouchers, lots, customers, suppliers, selectedDate]);
+
+  // Overall Financial & Khata Metrics requested by user
+  const khataMetrics = useMemo(() => {
+    // 1. Purchase Total (kitne ka purchase kiya)
+    const totalPurchase = purchases.reduce(
+      (sum, p) => sum + Number(p.amount || p.totalAmount || p.grandTotal || p.total || p.totalPrice || 0),
+      0
+    );
+
+    // 2. Supplier Paid & Outstanding (supplier ko kitna diya & kitna lena/dena hai)
+    const supplierNames = new Set(suppliers.map((s) => (s.name || "").toLowerCase().trim()));
+    const supplierPaid = ledgerEntries
+      .filter((e) => {
+        if (e.isCancelled || e.isReversed) return false;
+        const type = (e.voucherType || e.type || "").toLowerCase();
+        const partyType = (e.partyType || "").toLowerCase();
+        const src = (e.sourceType || "").toUpperCase();
+        const party = (e.party || "").toLowerCase().trim();
+        return (
+          partyType === "supplier" ||
+          supplierNames.has(party) ||
+          src === "PAYMENT_SETTLEMENT" ||
+          type.includes("payment") ||
+          (type.includes("diya") && !type.includes("gold") && !type.includes("silver"))
+        ) && Number(e.debit || 0) > 0;
+      })
+      .reduce((sum, e) => sum + Number(e.debit || e.debitAmount || e.amount || 0), 0);
+
+    const supplierOutstanding = suppliers.reduce(
+      (sum, s) => sum + Math.max(0, -Number(s.outstanding || s.balance || s.netBalance || 0)),
+      0
+    );
+
+    // 3. Karigar Dues (karigar ko kitna dena hai & kitna lena hai)
+    let karigarDenaGoldGrams = 0;
+    let karigarDenaCashAmt = 0;
+    let karigarLenaGoldGrams = 0;
+
+    karigars.forEach((k) => {
+      const fineBal = Number(k.fineGoldKhata ?? k.fineGoldBalance ?? 0);
+      const cashBal = Number(k.cashKhataBalance ?? k.cashBalance ?? 0);
+      const jobMat = Number(k.jobMaterialBalance || 0);
+
+      if (fineBal < 0) {
+        karigarDenaGoldGrams += Math.abs(fineBal);
+      } else if (fineBal > 0) {
+        karigarLenaGoldGrams += fineBal;
+      }
+
+      if (cashBal < 0) {
+        karigarDenaCashAmt += Math.abs(cashBal);
+      }
+
+      if (jobMat > 0) {
+        karigarLenaGoldGrams += jobMat;
+      }
+    });
+
+    // 4. Customer Credit & Collection (customer ko kitna udhar diya & kitna aaya)
+    const customerNames = new Set(customers.map((c) => (c.name || "").toLowerCase().trim()));
+    const customerTotalUdhaar = customers.reduce(
+      (sum, c) => sum + Math.max(0, Number(c.outstanding ?? c.balance ?? 0)),
+      0
+    );
+
+    const customerTotalAaya = ledgerEntries
+      .filter((e) => {
+        if (e.isCancelled || e.isReversed) return false;
+        const type = (e.voucherType || e.type || "").toLowerCase();
+        const partyType = (e.partyType || "").toLowerCase();
+        const src = (e.sourceType || "").toUpperCase();
+        const party = (e.party || "").toLowerCase().trim();
+        const isSupplier = partyType === "supplier" || supplierNames.has(party);
+        if (isSupplier) return false;
+        if (src === "PURCHASE" || type === "purchase" || src === "REVERSAL" || type === "reversal") return false;
+
+        return (
+          partyType === "customer" ||
+          customerNames.has(party) ||
+          src === "CASH_RECEIPT" ||
+          (e.voucher && String(e.voucher).startsWith("JAM")) ||
+          type === "jama" ||
+          type === "receipt"
+        ) && Number(e.credit || 0) > 0;
+      })
+      .reduce((sum, e) => sum + Number(e.credit || e.creditAmount || e.amount || 0), 0);
+
+    return {
+      totalPurchase,
+      supplierPaid,
+      supplierOutstanding,
+      karigarDenaGoldGrams,
+      karigarDenaCashAmt,
+      karigarLenaGoldGrams,
+      customerTotalUdhaar,
+      customerTotalAaya,
+    };
+  }, [purchases, ledgerEntries, suppliers, karigars, customers]);
+
+  // Overall Inventory & Vault Stock Metrics
+  const inventoryMetrics = useMemo(() => {
+    let totalGrossWeight = 0;
+    let totalNetWeight = 0;
+    let totalFineGoldWeight = 0;
+    let totalSilverWeight = 0;
+    let totalPieces = 0;
+    let totalValuation = 0;
+    let inStockCount = 0;
+    let lowStockCount = 0;
+    let outOfStockCount = 0;
+
+    lots.forEach((item) => {
+      const net =
+        item.currentNetWeight !== undefined && item.currentNetWeight !== null
+          ? Number(item.currentNetWeight)
+          : Number(item.weight || 0);
+      const gr =
+        item.currentGrossWeight !== undefined && item.currentGrossWeight !== null
+          ? Number(item.currentGrossWeight)
+          : Number(item.grossWeight || 0);
+      const pcs = Number(item.pieces || item.quantity || item.availableQuantity || 0);
+      const isOut = item.status === "Out of Stock" || net <= 0;
+
+      if (isOut) {
+        outOfStockCount++;
+      } else {
+        inStockCount++;
+        totalGrossWeight += Math.max(0, gr);
+        totalNetWeight += Math.max(0, net);
+        totalPieces += Math.max(0, pcs);
+
+        // Fine Gold calculation
+        const metal = (item.metal || "").toLowerCase();
+        if (metal.includes("silver") || item.stamp === "925") {
+          totalSilverWeight += Math.max(0, net);
+        } else {
+          if (item.goldFineWeight !== undefined && item.goldFineWeight !== null && Number(item.goldFineWeight) > 0) {
+            totalFineGoldWeight += Number(item.goldFineWeight);
+          } else {
+            const isFine =
+              (item.itemName || "").toLowerCase().includes("fine") ||
+              item.stamp === "24K" ||
+              item.purity === "24K";
+            const tunch = Number(item.tunch) > 0 ? Number(item.tunch) : isFine ? 99.9 : 91.6;
+            const wstg = Number(item.wstg) || 0;
+            totalFineGoldWeight += (net * (tunch + wstg)) / 100;
+          }
+        }
+
+        // Valuation
+        const rate = Number(item.ratePerGram) || 0;
+        const val = rate > 0 ? Math.round(net * rate) : Number(item.currentStockValue || 0);
+        totalValuation += val;
+
+        if (pcs <= 2 || net <= 5) {
+          lowStockCount++;
+        }
+      }
+    });
+
+    return {
+      totalLots: lots.length,
+      inStockCount,
+      outOfStockCount,
+      lowStockCount,
+      totalGrossWeight,
+      totalNetWeight,
+      totalFineGoldWeight,
+      totalSilverWeight,
+      totalPieces,
+      totalValuation,
+    };
+  }, [lots]);
 
   // Global Keyboard Shortcuts Listener for software links
   useEffect(() => {
@@ -313,37 +531,6 @@ export function Dashboard() {
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-4 pb-12 font-sans select-none">
-      {/* Top ERP Menu Bar - Direct links to Software Modules */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-slate-900 text-slate-100 px-3 py-1.5 shadow-md text-xs font-semibold">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          {softwareModules.map((item) => (
-            <Link
-              key={item.url}
-              to={item.url}
-              className="px-2.5 py-1 rounded hover:bg-slate-800 transition-colors text-slate-200 hover:text-amber-400 font-bold tracking-tight shrink-0 flex items-center gap-1"
-            >
-              <span>{item.title.split(" ")[0]}</span>
-              <span className="text-[10px] text-amber-400/80 font-mono">({item.fkey})</span>
-            </Link>
-          ))}
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            onClick={() => refreshData()}
-            className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 transition-colors"
-          >
-            <RefreshCw className={`size-3 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
-          </button>
-          <button
-            onClick={() => navigate("/login")}
-            className="px-2 py-0.5 rounded bg-rose-950/80 hover:bg-rose-900 text-rose-300 transition-colors"
-          >
-            Exit
-          </button>
-        </div>
-      </div>
-
       {/* Main ERP Daily Entry Dashboard Outer Panel */}
       <div className="rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-950/80 p-3.5 md:p-5 shadow-xl space-y-4">
         {/* Header Title & Date + Cash Summary Section */}
@@ -377,6 +564,127 @@ export function Dashboard() {
               </div>
             </div>
 
+          </div>
+        </div>
+
+        {/* Financial & Khata Live Summary Panel */}
+        <div className="rounded-xl border border-slate-300 dark:border-slate-800 bg-card p-4 shadow-sm space-y-3">
+          <div className="flex items-center justify-between border-b border-border pb-2">
+            <span className="text-xs font-black tracking-wider uppercase text-slate-700 dark:text-slate-300 flex items-center gap-2">
+              <Sparkles className="size-4 text-amber-500" />
+              Financial & Khata Overview (खाता व बकाया सारांश)
+            </span>
+            <span className="text-[11px] font-bold text-muted-foreground">Real-time Account Balances</span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            {/* 1. Purchase & Supplier */}
+            <div className="rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
+                  <ShoppingCart className="size-3.5 text-blue-600 dark:text-blue-400" />
+                  Purchases & Suppliers
+                </span>
+                <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-blue-600/10 text-blue-700 dark:text-blue-400">
+                  {suppliers.length} Suppliers
+                </span>
+              </div>
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground font-semibold">Kitne ka Purchase kiya:</span>
+                  <span className="font-extrabold text-slate-900 dark:text-slate-100">{inr(khataMetrics.totalPurchase)}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground font-semibold">Supplier ko kitna diya:</span>
+                  <span className="font-extrabold text-emerald-600 dark:text-emerald-400">{inr(khataMetrics.supplierPaid)}</span>
+                </div>
+                <div className="flex justify-between items-center pt-1 border-t border-blue-200/60 dark:border-blue-900/40">
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Supplier Dues (देना है):</span>
+                  <span className="font-black text-blue-700 dark:text-blue-400">{inr(khataMetrics.supplierOutstanding)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Karigar Dues */}
+            <div className="rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
+                  <UserCheck className="size-3.5 text-amber-600 dark:text-amber-400" />
+                  Karigar Balances
+                </span>
+                <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-600/10 text-amber-700 dark:text-amber-400">
+                  {karigars.length} Karigars
+                </span>
+              </div>
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground font-semibold">Karigar ko kitna dena hai:</span>
+                  <span className="font-extrabold text-amber-700 dark:text-amber-400">
+                    {khataMetrics.karigarDenaGoldGrams.toFixed(3)}g Fine {khataMetrics.karigarDenaCashAmt > 0 ? `+ ${inr(khataMetrics.karigarDenaCashAmt)}` : ""}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center pt-1 border-t border-amber-200/60 dark:border-amber-900/40">
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Karigar se kitna lena hai:</span>
+                  <span className="font-black text-rose-600 dark:text-rose-400">
+                    {khataMetrics.karigarLenaGoldGrams.toFixed(3)}g Fine & Job Stock
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Customer Udhaar & Collection */}
+            <div className="rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5">
+                  <Users className="size-3.5 text-indigo-600 dark:text-indigo-400" />
+                  Customer Udhaar & Collection
+                </span>
+                <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-600/10 text-indigo-700 dark:text-indigo-400">
+                  {customers.length} Customers
+                </span>
+              </div>
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground font-semibold">Customer ko kitna udhaar diya:</span>
+                  <span className="font-extrabold text-indigo-700 dark:text-indigo-400">{inr(khataMetrics.customerTotalUdhaar)}</span>
+                </div>
+                <div className="flex justify-between items-center pt-1 border-t border-indigo-200/60 dark:border-indigo-900/40">
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Customer se kitna aaya:</span>
+                  <span className="font-black text-emerald-600 dark:text-emerald-400">{inr(khataMetrics.customerTotalAaya)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Vault & Inventory Stock */}
+            <div className="rounded-lg border border-teal-200 dark:border-teal-900/60 bg-teal-50/40 dark:bg-teal-950/20 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-teal-900 dark:text-teal-300 flex items-center gap-1.5">
+                  <Boxes className="size-3.5 text-teal-600 dark:text-teal-400" />
+                  Inventory & Vault Stock
+                </span>
+                <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-teal-600/10 text-teal-700 dark:text-teal-400">
+                  {inventoryMetrics.inStockCount > 0 ? `${inventoryMetrics.inStockCount} In Stock` : `${inventoryMetrics.totalLots} Lots (${inventoryMetrics.outOfStockCount} Sold)`}
+                </span>
+              </div>
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground font-semibold">Available Gold Stock:</span>
+                  <span className={`font-extrabold ${inventoryMetrics.totalFineGoldWeight > 0 ? "text-amber-600 dark:text-amber-400" : "text-slate-600 dark:text-slate-400"}`}>
+                    {inventoryMetrics.totalFineGoldWeight.toFixed(3)}g Fine
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground font-semibold">Net Weight / Pieces:</span>
+                  <span className="font-extrabold text-teal-700 dark:text-teal-400">
+                    {inventoryMetrics.totalNetWeight.toFixed(3)}g • {inventoryMetrics.totalPieces} Pcs
+                  </span>
+                </div>
+                <div className="flex justify-between items-center pt-1 border-t border-teal-200/60 dark:border-teal-900/40">
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Stock Valuation (कीमत):</span>
+                  <span className="font-black text-emerald-600 dark:text-emerald-400">{inr(inventoryMetrics.totalValuation)}</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -489,8 +797,14 @@ export function Dashboard() {
                 <SoftwareModuleCard
                   shortcut="8"
                   label="Inventory & Vault Stock"
-                  count={dailyStats.lotTotalCount}
-                  value={`Low Stock: ${dailyStats.lowStockCount}`}
+                  count={inventoryMetrics.totalPieces > 0 ? inventoryMetrics.totalPieces : inventoryMetrics.inStockCount}
+                  value={
+                    inventoryMetrics.totalNetWeight > 0
+                      ? `${inventoryMetrics.totalNetWeight.toFixed(3)} g • ${inr(inventoryMetrics.totalValuation)}`
+                      : inventoryMetrics.totalLots > 0
+                      ? `0.000 g (${inventoryMetrics.outOfStockCount} Lots Sold Out)`
+                      : "0.000 g (Empty)"
+                  }
                   tone="teal"
                   icon={Boxes}
                   onClick={() => navigate("/inventory")}

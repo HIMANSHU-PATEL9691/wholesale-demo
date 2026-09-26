@@ -20,6 +20,8 @@ interface UniversalLedgerProps {
   productId?: string;
   title?: string;
   subtitle?: string;
+  hideHeader?: boolean;
+  hideStats?: boolean;
 }
 
 export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
@@ -29,6 +31,8 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
   productId,
   title = "Universal Live Ledger",
   subtitle = "Single Source of Historical Transaction Truth & Live Audit Trail",
+  hideHeader = false,
+  hideStats = false,
 }) => {
   const [entries, setEntries] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -209,72 +213,74 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Top Header & Title */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-amber-50 border border-amber-200/60 rounded-xl text-amber-600">
-              <BookOpen className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold text-slate-900 tracking-tight">{title}</h2>
-              <p className="text-slate-500 text-xs mt-0.5">{subtitle}</p>
+      {!hideHeader && (
+        <div className="bg-card border border-border/80 rounded-xl p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-600 dark:text-amber-400">
+                <BookOpen className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-foreground tracking-tight">{title}</h2>
+                {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+              </div>
             </div>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={handleReconcile}
+              disabled={reconciling}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 font-bold text-xs rounded-lg shadow-2xs transition-all disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${reconciling ? "animate-spin" : ""}`} />
+              {reconciling ? "Reconciling..." : "Run Reconciliation"}
+            </button>
+
+            <button
+              onClick={exportToCSV}
+              disabled={entries.length === 0}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 font-bold text-xs rounded-lg shadow-2xs transition-all disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              Export CSV
+            </button>
+
+            <button
+              onClick={() => window.print()}
+              disabled={entries.length === 0}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-muted/60 hover:bg-muted text-foreground border border-border font-semibold text-xs rounded-lg shadow-2xs transition-all disabled:opacity-50"
+            >
+              <Printer className="w-3.5 h-3.5 text-muted-foreground" />
+              Print
+            </button>
+          </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={handleReconcile}
-            disabled={reconciling}
-            className="flex items-center gap-2 px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold text-xs rounded-xl shadow-2xs transition-all disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${reconciling ? "animate-spin" : ""}`} />
-            {reconciling ? "Reconciling..." : "Run Reconciliation"}
-          </button>
-
-          <button
-            onClick={exportToCSV}
-            disabled={entries.length === 0}
-            className="flex items-center gap-2 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-xs rounded-xl shadow-2xs transition-all disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-700" />
-            Export CSV
-          </button>
-
-          <button
-            onClick={() => window.print()}
-            disabled={entries.length === 0}
-            className="flex items-center gap-2 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold text-xs rounded-xl shadow-2xs transition-all disabled:opacity-50"
-          >
-            <Printer className="w-3.5 h-3.5 text-slate-600" />
-            Print
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Reconciliation Alert Card (If Run) */}
       {reconcileData && (
         <div
-          className={`p-4.5 rounded-2xl border ${
+          className={`p-4 rounded-xl border ${
             reconcileData.reconciled
-              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-              : "bg-rose-50 border-rose-200 text-rose-900"
-          } shadow-xs transition-all`}
+              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200"
+              : "bg-rose-500/10 border-rose-500/30 text-rose-900 dark:text-rose-200"
+          } shadow-2xs transition-all`}
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               {reconcileData.reconciled ? (
-                <CheckCircle2 className="w-6 h-6 text-emerald-600" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
               ) : (
-                <AlertTriangle className="w-6 h-6 text-rose-600" />
+                <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
               )}
               <div>
-                <h4 className="font-bold text-sm">
+                <h4 className="font-bold text-xs">
                   {reconcileData.reconciled ? "RECONCILED 100% OK" : "RECONCILIATION DISCREPANCY DETECTED"}
                 </h4>
-                <p className="text-xs opacity-85 mt-0.5">{reconcileData.details}</p>
+                <p className="text-[11px] opacity-85 mt-0.5">{reconcileData.details}</p>
               </div>
             </div>
             <div className="text-right text-xs space-y-0.5 font-mono">
@@ -287,56 +293,58 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
       )}
 
       {/* Live Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200/80 p-4.5 rounded-2xl shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Transactions</div>
-          <div className="text-2xl font-black text-slate-900 mt-1">{summaryStats.totalTransactions}</div>
-          <div className="text-[11px] text-slate-400 mt-1">Logged persisted events</div>
-        </div>
+      {!hideStats && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="bg-card border border-border/80 p-3.5 rounded-xl shadow-2xs">
+            <div className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">Total Transactions</div>
+            <div className="text-xl font-black text-foreground mt-1">{summaryStats.totalTransactions}</div>
+            <div className="text-[11px] text-muted-foreground mt-1">Logged persisted events</div>
+          </div>
 
-        <div className="bg-white border border-slate-200/80 p-4.5 rounded-2xl shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Net Weight Flow</div>
-          <div className={`text-2xl font-black mt-1 ${summaryStats.netWeight >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-            {summaryStats.netWeight > 0 ? `+${summaryStats.netWeight}` : summaryStats.netWeight} g
+          <div className="bg-card border border-border/80 p-3.5 rounded-xl shadow-2xs">
+            <div className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">Net Weight Flow</div>
+            <div className={`text-xl font-black mt-1 ${summaryStats.netWeight >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+              {summaryStats.netWeight > 0 ? `+${summaryStats.netWeight}` : summaryStats.netWeight} g
+            </div>
+            <div className="text-[11px] font-medium text-muted-foreground mt-1 flex justify-between font-mono">
+              <span>In: {summaryStats.totalInWeight}g</span>
+              <span>Out: {summaryStats.totalOutWeight}g</span>
+            </div>
           </div>
-          <div className="text-[11px] font-medium text-slate-500 mt-1 flex justify-between font-mono">
-            <span>In: {summaryStats.totalInWeight}g</span>
-            <span>Out: {summaryStats.totalOutWeight}g</span>
-          </div>
-        </div>
 
-        <div className="bg-white border border-slate-200/80 p-4.5 rounded-2xl shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Net Quantity Flow</div>
-          <div className="text-2xl font-black text-blue-600 mt-1">
-            {summaryStats.netQty > 0 ? `+${summaryStats.netQty}` : summaryStats.netQty} Pcs
+          <div className="bg-card border border-border/80 p-3.5 rounded-xl shadow-2xs">
+            <div className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">Net Quantity Flow</div>
+            <div className="text-xl font-black text-blue-600 dark:text-blue-400 mt-1">
+              {summaryStats.netQty > 0 ? `+${summaryStats.netQty}` : summaryStats.netQty} Pcs
+            </div>
+            <div className="text-[11px] text-muted-foreground mt-1">Live stock count net delta</div>
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">Live stock count net delta</div>
-        </div>
 
-        <div className="bg-white border border-slate-200/80 p-4.5 rounded-2xl shadow-xs">
-          <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Financial Net Balance</div>
-          <div className={`text-2xl font-black mt-1 ${summaryStats.netAmount >= 0 ? "text-amber-600" : "text-rose-600"}`}>
-            ₹{summaryStats.netAmount.toLocaleString("en-IN")}
-          </div>
-          <div className="text-[11px] font-medium text-slate-500 mt-1 flex justify-between font-mono">
-            <span>Dr: ₹{summaryStats.totalDebit.toLocaleString("en-IN")}</span>
-            <span>Cr: ₹{summaryStats.totalCredit.toLocaleString("en-IN")}</span>
+          <div className="bg-card border border-border/80 p-3.5 rounded-xl shadow-2xs">
+            <div className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">Financial Net Balance</div>
+            <div className={`text-xl font-black mt-1 ${summaryStats.netAmount >= 0 ? "text-amber-600 dark:text-amber-400" : "text-rose-600 dark:text-rose-400"}`}>
+              ₹{summaryStats.netAmount.toLocaleString("en-IN")}
+            </div>
+            <div className="text-[11px] font-medium text-muted-foreground mt-1 flex justify-between font-mono">
+              <span>Dr: ₹{summaryStats.totalDebit.toLocaleString("en-IN")}</span>
+              <span>Cr: ₹{summaryStats.totalCredit.toLocaleString("en-IN")}</span>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Filter Controls Bar */}
-      <div className="bg-white border border-slate-200/80 p-3.5 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
+      <div className="bg-card border border-border/80 p-3 rounded-xl shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[280px]">
           {/* Search Box */}
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
               placeholder="Search Invoice, Party, SKU, Reference..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 text-slate-800 placeholder-slate-400 text-xs font-medium pl-9 pr-3.5 py-2 rounded-xl focus:bg-white focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 transition-all"
+              className="w-full bg-background border border-border text-foreground placeholder:text-muted-foreground/60 text-xs font-medium pl-8 pr-3 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500/40 focus:border-amber-500 transition-all shadow-2xs"
             />
           </div>
 
@@ -344,7 +352,7 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
           <select
             value={selectedModule}
             onChange={(e) => setSelectedModule(e.target.value)}
-            className="bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold px-3 py-2 rounded-xl focus:bg-white focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 transition-all"
+            className="bg-background border border-border text-foreground text-xs font-semibold px-2.5 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500/40 transition-all shadow-2xs"
           >
             <option value="ALL">All Modules</option>
             <option value="INVENTORY">Inventory</option>
@@ -362,7 +370,7 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
           <select
             value={selectedTxType}
             onChange={(e) => setSelectedTxType(e.target.value)}
-            className="bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold px-3 py-2 rounded-xl focus:bg-white focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 transition-all"
+            className="bg-background border border-border text-foreground text-xs font-semibold px-2.5 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500/40 transition-all shadow-2xs"
           >
             <option value="ALL">All Transaction Types</option>
             <option value="PURCHASE">Purchase</option>
@@ -380,7 +388,7 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
           <select
             value={dateRange}
             onChange={(e) => handleDatePresetChange(e.target.value)}
-            className="bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold px-3 py-2 rounded-xl focus:bg-white focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 transition-all"
+            className="bg-background border border-border text-foreground text-xs font-semibold px-2.5 py-1.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500/40 transition-all shadow-2xs"
           >
             <option value="ALL">All Dates</option>
             <option value="TODAY">Today</option>
@@ -390,30 +398,67 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
           </select>
         </div>
 
-        <button
-          onClick={fetchLedgerData}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 shadow-2xs transition-all"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {hideHeader && (
+            <>
+              <button
+                onClick={handleReconcile}
+                disabled={reconciling}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30 font-bold text-xs rounded-lg shadow-2xs transition-all disabled:opacity-50"
+                title="Run database reconciliation check"
+              >
+                <RefreshCw className={`w-3 h-3 ${reconciling ? "animate-spin" : ""}`} />
+                {reconciling ? "Checking..." : "Reconcile"}
+              </button>
+
+              <button
+                onClick={exportToCSV}
+                disabled={entries.length === 0}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 font-bold text-xs rounded-lg shadow-2xs transition-all disabled:opacity-50"
+                title="Export ledger entries as CSV"
+              >
+                <Download className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                CSV
+              </button>
+
+              <button
+                onClick={() => window.print()}
+                disabled={entries.length === 0}
+                className="flex items-center gap-1 px-2.5 py-1.5 bg-muted/60 hover:bg-muted text-foreground border border-border/80 font-semibold text-xs rounded-lg shadow-2xs transition-all disabled:opacity-50"
+                title="Print Ledger Report"
+              >
+                <Printer className="w-3 h-3 text-muted-foreground" />
+                Print
+              </button>
+            </>
+          )}
+
+          <button
+            onClick={fetchLedgerData}
+            className="flex items-center gap-1 px-2.5 py-1.5 bg-muted/60 hover:bg-muted text-foreground font-semibold text-xs rounded-lg border border-border/80 shadow-2xs transition-all"
+            title="Refresh Live Data"
+          >
+            <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Main Live Ledger Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+      <div className="bg-card border border-border/80 rounded-xl overflow-hidden shadow-2xs">
         {loading ? (
-          <div className="p-12 text-center text-slate-500 flex flex-col items-center justify-center">
-            <RefreshCw className="w-7 h-7 animate-spin text-amber-500 mb-2.5" />
-            <p className="text-sm font-semibold text-slate-700">Fetching Live Ledger Records...</p>
+          <div className="p-12 text-center text-muted-foreground flex flex-col items-center justify-center">
+            <RefreshCw className="w-6 h-6 animate-spin text-amber-500 mb-2.5" />
+            <p className="text-xs font-semibold text-foreground">Fetching Live Ledger Records...</p>
           </div>
         ) : entries.length === 0 ? (
-          <div className="p-14 text-center text-slate-500 flex flex-col items-center justify-center bg-slate-50/40 rounded-2xl">
-            <div className="w-14 h-14 bg-amber-50 border border-amber-200/70 rounded-2xl flex items-center justify-center mb-3 text-amber-600 shadow-2xs">
-              <BookOpen className="w-7 h-7" />
+          <div className="p-12 text-center text-muted-foreground flex flex-col items-center justify-center bg-card">
+            <div className="w-12 h-12 bg-muted/80 border border-border/70 rounded-xl flex items-center justify-center mb-3 text-muted-foreground shadow-2xs">
+              <BookOpen className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             </div>
-            <h3 className="text-base font-bold text-slate-800">No transactions found</h3>
-            <p className="text-xs text-slate-500 max-w-md mt-1">
-              Only actual business transactions performed by users and saved successfully in the database appear in this live ledger.
+            <h3 className="text-sm font-bold text-foreground">No Transactions Found</h3>
+            <p className="text-xs text-muted-foreground max-w-md mt-1">
+              Transactions performed in billing, inventory, karigar, and purchases will automatically appear in this live ledger.
             </p>
           </div>
         ) : (

@@ -15,8 +15,6 @@ import {
   Users,
   Sparkles,
   BookOpen,
-  Scale,
-  Receipt,
   Building,
   CheckCircle2,
   Printer,
@@ -59,19 +57,19 @@ import {
   deleteLedgerEntryApi,
   getInvoicesApi,
   getCustomersApi,
+  getSuppliersApi,
   getPurchaseOrdersApi,
   getKarigarsApi,
   getLotsApi,
   clearApiCache,
 } from "@/lib/api";
 import { UniversalLedger } from "@/components/ledger/UniversalLedger";
-import { LedgerReconciliation } from "@/components/ledger/LedgerReconciliation";
-import { AuditTrailLedger } from "@/components/ledger/AuditTrailLedger";
 
 export function AccountsPage() {
   const [ledgerList, setLedgerList] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
+  const [suppliers, setSuppliers] = useState<any[]>([]);
   const [purchases, setPurchases] = useState<any[]>([]);
   const [karigars, setKarigars] = useState<any[]>([]);
   const [lots, setLots] = useState<any[]>([]);
@@ -113,13 +111,14 @@ export function AccountsPage() {
     if (forceFresh) {
       clearApiCache();
     }
-    const [ledData, invData, custData, purData, karData, lotData] = await Promise.all([
+    const [ledData, invData, custData, purData, karData, lotData, supData] = await Promise.all([
       getLedgerEntriesApi(),
       getInvoicesApi(),
       getCustomersApi(),
       getPurchaseOrdersApi(),
       getKarigarsApi(),
       getLotsApi(),
+      getSuppliersApi(),
     ]);
 
     if (ledData) setLedgerList(ledData);
@@ -128,6 +127,7 @@ export function AccountsPage() {
     if (purData) setPurchases(purData);
     if (karData) setKarigars(karData);
     if (lotData) setLots(lotData);
+    if (supData) setSuppliers(supData);
     setLoading(false);
   };
 
@@ -209,9 +209,25 @@ export function AccountsPage() {
 
   // Combine live system transactions into unified financial ledger
   const masterLedgerStream: any[] = [];
+  const recordedVouchers = new Set<string>();
 
   // 1. Manual Vouchers & Metal Movements
   ledgerList.forEach((e) => {
+    // Skip empty / corrupted entries
+    if (
+      !e.party &&
+      !e.particulars &&
+      Number(e.debit || 0) === 0 &&
+      Number(e.credit || 0) === 0 &&
+      Number(e.goldDebit || 0) === 0 &&
+      Number(e.goldCredit || 0) === 0
+    ) {
+      return;
+    }
+
+    const vCode = (e.voucher || e.vno || "").toLowerCase().trim();
+    if (vCode) recordedVouchers.add(vCode);
+
     masterLedgerStream.push({
       _id: e._id,
       date: e.date || "—",
@@ -228,9 +244,12 @@ export function AccountsPage() {
     });
   });
 
-  // 2. Invoices (Sales)
+  // 2. Invoices (Sales) - only add if not already in ledgerList
   invoices.forEach((inv) => {
     const billNo = inv.no || inv.billNo || "INV-0001";
+    const vCode = billNo.toLowerCase().trim();
+    if (recordedVouchers.has(vCode)) return;
+
     const totalAmt = Number(inv.total || inv.subtotal || 0);
     const paidAmt = Number((inv.cashAmount || 0) + (inv.onlineAmount || 0));
     const party = inv.partyName || inv.party || "Retailer Customer";
@@ -266,9 +285,12 @@ export function AccountsPage() {
     }
   });
 
-  // 3. Purchase Orders
+  // 3. Purchase Orders - only add if not already in ledgerList
   purchases.forEach((po) => {
     const poNo = po.poNo || po.no || "PUR-0001";
+    const vCode = poNo.toLowerCase().trim();
+    if (recordedVouchers.has(vCode)) return;
+
     const totalAmt = Number(po.totalAmount || po.amount || 0);
     const party = po.supplierName || po.supplier || "Bullion Supplier";
 
@@ -376,6 +398,7 @@ export function AccountsPage() {
   const allPartyNames = Array.from(
     new Set([
       ...customers.map((c) => c.name),
+      ...suppliers.map((s) => s.name),
       ...karigars.map((k) => k.name),
       ...masterLedgerStream.map((l) => l.party).filter(Boolean),
     ])
@@ -397,13 +420,6 @@ export function AccountsPage() {
               className="gap-1.5 shadow-2xs font-semibold hover:bg-amber-50 dark:hover:bg-amber-950/40"
             >
               <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
-            </Button>
-            <Button
-              onClick={() => setIsNewVoucherOpen(true)}
-              size="sm"
-              className="gap-1.5 shadow-2xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
-            >
-              <Plus className="size-3.5" /> Post Daily Voucher (Alt+L)
             </Button>
           </div>
         }
@@ -457,37 +473,35 @@ export function AccountsPage() {
 
       {/* Main Multi-Module Accounting Tabs Suite */}
       <Tabs defaultValue="universal" className="w-full">
-        <TabsList className="bg-amber-500/10 p-1 border border-amber-200 rounded-2xl flex flex-wrap h-auto gap-1">
-          <TabsTrigger value="universal" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
-            <BookOpen className="size-3.5" /> Universal Live Ledger
+        <TabsList className="bg-muted/70 p-1 border border-border/80 rounded-xl flex flex-wrap h-auto gap-1 shadow-2xs">
+          <TabsTrigger
+            value="universal"
+            className="text-xs font-bold gap-2 rounded-lg px-4 py-2 text-muted-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border/80"
+          >
+            <BookOpen className="size-3.5 text-amber-600 dark:text-amber-400" /> Universal Live Ledger
           </TabsTrigger>
-          <TabsTrigger value="reconciliation" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
-            <Scale className="size-3.5" /> Live Parity Reconciliation
+          <TabsTrigger
+            value="daily"
+            className="text-xs font-bold gap-2 rounded-lg px-4 py-2 text-muted-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border/80"
+          >
+            <CalendarIcon className="size-3.5 text-blue-600 dark:text-blue-400" /> Daily Day Book ({filteredList.length})
           </TabsTrigger>
-          <TabsTrigger value="audit-log" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
-            <Receipt className="size-3.5" /> Audit Trail
+          <TabsTrigger
+            value="party-ledger"
+            className="text-xs font-bold gap-2 rounded-lg px-4 py-2 text-muted-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border/80"
+          >
+            <Users className="size-3.5 text-emerald-600 dark:text-emerald-400" /> Party Account Khatta
           </TabsTrigger>
-          <TabsTrigger value="daily" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 data-[state=active]:bg-amber-600 data-[state=active]:text-white">
-            <CalendarIcon className="size-3.5" /> Daily Day Book ({filteredList.length})
-          </TabsTrigger>
-          <TabsTrigger value="party-ledger" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
-            <Users className="size-3.5" /> Party Account Khatta
-          </TabsTrigger>
-          <TabsTrigger value="gold-ledger" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-1.5 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
-            <Sparkles className="size-3.5" /> Fine Gold Metal Ledger
+          <TabsTrigger
+            value="gold-ledger"
+            className="text-xs font-bold gap-2 rounded-lg px-4 py-2 text-muted-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border/80"
+          >
+            <Sparkles className="size-3.5 text-amber-500" /> Fine Gold Metal Ledger
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="universal" className="mt-4">
-          <UniversalLedger module="ALL" title="Universal Live Ledger" subtitle="Complete Transaction Traceability across Inventory, Sales, Purchase, Customer & Supplier Khata" />
-        </TabsContent>
-
-        <TabsContent value="reconciliation" className="mt-4">
-          <LedgerReconciliation />
-        </TabsContent>
-
-        <TabsContent value="audit-log" className="mt-4">
-          <AuditTrailLedger />
+          <UniversalLedger module="ALL" hideHeader={true} hideStats={true} />
         </TabsContent>
 
         {/* --- TAB 1: DAILY DAY BOOK --- */}

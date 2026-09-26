@@ -87,13 +87,7 @@ export const purityStock = [
   { purity: "PT950", metal: "Platinum", gross: 3120, net: 2980, lots: 7, value: 10600000 },
 ];
 
-export const customers = [
-  { code: "001", name: "Shree Krishna Jewellers", type: "Retailer", city: "Surat", credit: 5000000, outstanding: 1840000, group: "Gold A" },
-  { code: "002", name: "Lakshmi Gold House", type: "Retailer", city: "Coimbatore", credit: 3500000, outstanding: 920000, group: "Gold B" },
-  { code: "003", name: "Zaveri Exports LLP", type: "Exporter", city: "Mumbai", credit: 12000000, outstanding: 6410000, group: "Platinum" },
-  { code: "004", name: "Ratna Wholesale Co", type: "Wholesaler", city: "Jaipur", credit: 8000000, outstanding: 0, group: "Gold A" },
-  { code: "005", name: "Anand Dealers", type: "Dealer", city: "Nagpur", credit: 2000000, outstanding: 412000, group: "Silver" },
-];
+export const customers: any[] = [];
 
 export function getNextCustomerCode(customerList: any[]): string {
   if (!customerList || customerList.length === 0) return "001";
@@ -111,29 +105,9 @@ export function getNextCustomerCode(customerList: any[]): string {
   return String(nextNum).padStart(3, "0");
 }
 
-export const items = [
-  { sku: "GN-22-0451", name: "Antique Kundan Necklace", category: "Necklace", metal: "Gold", purity: "22K", gross: 84.21, net: 71.4, stone: 9.81, diamond: 3.0, making: 480, hsn: "7113", stock: 6, wholesale: 742000, hallmark: "HUID-4419KL" },
-  { sku: "GB-18-0122", name: "Diamond Tennis Bracelet", category: "Bracelet", metal: "Gold", purity: "18K", gross: 22.4, net: 16.2, stone: 0, diamond: 6.2, making: 890, hsn: "7113", stock: 14, wholesale: 318000, hallmark: "HUID-8871QP" },
-  { sku: "GR-22-0788", name: "Temple Jadau Ring", category: "Ring", metal: "Gold", purity: "22K", gross: 9.8, net: 8.4, stone: 1.4, diamond: 0, making: 520, hsn: "7113", stock: 41, wholesale: 92400, hallmark: "HUID-1120AZ" },
-  { sku: "SV-925-0330", name: "Oxidised Payal Pair", category: "Anklet", metal: "Silver", purity: "925", gross: 148.2, net: 148.2, stone: 0, diamond: 0, making: 38, hsn: "7113", stock: 220, wholesale: 21400, hallmark: "—" },
-  { sku: "PT-950-0044", name: "Platinum Couple Band", category: "Ring", metal: "Platinum", purity: "PT950", gross: 12.6, net: 12.6, stone: 0, diamond: 0, making: 1200, hsn: "7113", stock: 9, wholesale: 58600, hallmark: "PT-VERIFIED" },
-  { sku: "GC-24-0009", name: "24K Coin 10g", category: "Coin", metal: "Gold", purity: "24K", gross: 10.0, net: 10.0, stone: 0, diamond: 0, making: 90, hsn: "7118", stock: 340, wholesale: 99300, hallmark: "HUID-0091CN" },
-];
-
-export const lots = [
-  { lot: "LOT-2607-A", metal: "Gold", purity: "22K", weight: 4820.4, pieces: 118, warehouse: "Main Vault", supplier: "Kalyan Bullion Refinery", status: "Available" },
-  { lot: "LOT-2607-B", metal: "Diamond", purity: "VVS1", weight: 412.8, pieces: 964, warehouse: "Main Vault", supplier: "Surat Diamond Syndicate", status: "Reserved" },
-  { lot: "LOT-2606-C", metal: "Silver", purity: "925", weight: 24800.0, pieces: 402, warehouse: "Ahmedabad Vault", supplier: "Rajhans Silver Works", status: "Available" },
-  { lot: "LOT-2606-D", metal: "Gold", purity: "18K", weight: 1180.2, pieces: 64, warehouse: "Karigar Floor", supplier: "Meena Manufacturing", status: "Issued" },
-  { lot: "LOT-2605-E", metal: "Gold", purity: "22K", weight: 640.0, pieces: 21, warehouse: "Hallmark Hold", supplier: "Kalyan Bullion Refinery", status: "Blocked" },
-];
-
-export const purchaseOrders = [
-  { no: "PUR-001", date: "04 Aug 2026", supplier: "Kalyan Bullion Refinery", metal: "Gold 22K", weight: 4200, amount: 38480000, stage: "Received", status: "Approved" },
-  { no: "PUR-002", date: "04 Aug 2026", supplier: "Surat Diamond Syndicate", metal: "Diamond", weight: 410, amount: 12640000, stage: "Quality Check", status: "Approved" },
-  { no: "PUR-003", date: "05 Aug 2026", supplier: "Rajhans Silver Works", metal: "Silver 925", weight: 24000, amount: 2710000, stage: "Hallmark", status: "Pending" },
-  { no: "PUR-004", date: "06 Aug 2026", supplier: "Meena Manufacturing", metal: "Gold 18K", weight: 1180, amount: 8940000, stage: "Draft", status: "Draft" },
-];
+export const items: any[] = [];
+export const lots: any[] = [];
+export const purchaseOrders: any[] = [];
 
 export const purchaseStages = [
   "Purchase Order",
@@ -160,26 +134,9 @@ export const salesStages = [
   "Payment",
 ];
 
-export const salesOrders = [
-  { no: "SO-26-1180", date: "05 Aug 2026", customer: "Shree Krishna Jewellers", pieces: 62, weight: 2140, amount: 21400000, stage: "Dispatch", status: "Approved" },
-  { no: "SO-26-1181", date: "05 Aug 2026", customer: "Zaveri Exports LLP", pieces: 210, weight: 6420, amount: 61200000, stage: "Packing", status: "Approved" },
-  { no: "SO-26-1182", date: "06 Aug 2026", customer: "Lakshmi Gold House", pieces: 18, weight: 480, amount: 4820000, stage: "Approval", status: "Pending" },
-  { no: "SO-26-1183", date: "06 Aug 2026", customer: "Anand Dealers", pieces: 340, weight: 41200, amount: 5140000, stage: "Quotation", status: "Draft" },
-];
-
-export const invoices = [
-  { no: "INV-26-2201", type: "Wholesale Tax Invoice", date: "05 Aug 2026", party: "Shree Krishna Jewellers", taxable: 20380952, gst: 611429, total: 20992381, ewb: "EWB-4412990", status: "Paid" },
-  { no: "INV-26-2202", type: "Tax Invoice", date: "05 Aug 2026", party: "Zaveri Exports LLP", taxable: 58252427, gst: 1747573, total: 60000000, ewb: "EWB-4413021", status: "Partially Paid" },
-  { no: "INV-26-2203", type: "Proforma", date: "06 Aug 2026", party: "Lakshmi Gold House", taxable: 4679612, gst: 140388, total: 4820000, ewb: "—", status: "Draft" },
-  { no: "INV-26-2204", type: "Delivery Challan", date: "06 Aug 2026", party: "Anand Dealers", taxable: 4990291, gst: 149709, total: 5140000, ewb: "EWB-4413088", status: "Unpaid" },
-];
-
-export const jobCards = [
-  { no: "JC-26-0771", karigar: "Bhavesh Soni", design: "Antique Kundan Set", issuedGold: 1240.5, issuedDiamond: 42.1, expected: 1198.0, wastage: 2.4, labour: 184000, stage: "In Process", due: "12 Aug" },
-  { no: "JC-26-0772", karigar: "Ramesh Verma", design: "18K Tennis Line", issuedGold: 420.0, issuedDiamond: 128.4, expected: 402.0, wastage: 1.8, labour: 96000, stage: "QC", due: "09 Aug" },
-  { no: "JC-26-0773", karigar: "Sunil Kansara", design: "Silver Payal Bulk", issuedGold: 0, issuedDiamond: 0, expected: 18400.0, wastage: 3.1, labour: 62000, stage: "Hallmark", due: "08 Aug" },
-  { no: "JC-26-0774", karigar: "Deepak Jangid", design: "Temple Jadau", issuedGold: 860.2, issuedDiamond: 0, expected: 831.0, wastage: 2.9, labour: 141000, stage: "Issued", due: "18 Aug" },
-];
+export const salesOrders: any[] = [];
+export const invoices: any[] = [];
+export const jobCards: any[] = [];
 
 export const manufacturingStages = [
   "Issue Raw Metal",
@@ -194,13 +151,7 @@ export const manufacturingStages = [
   "Ready for Sale",
 ];
 
-export const ledgerEntries = [
-  { date: "01 Aug 2026", voucher: "OB", particulars: "Opening Balance", debit: 1840000, credit: 0, balance: 1840000 },
-  { date: "02 Aug 2026", voucher: "INV-26-2180", particulars: "Sales — 22K Necklace lot", debit: 4210000, credit: 0, balance: 6050000 },
-  { date: "03 Aug 2026", voucher: "RCPT-0912", particulars: "Receipt — RTGS", debit: 0, credit: 3000000, balance: 3050000 },
-  { date: "04 Aug 2026", voucher: "CN-0044", particulars: "Credit Note — Sales Return", debit: 0, credit: 210000, balance: 2840000 },
-  { date: "05 Aug 2026", voucher: "INV-26-2201", particulars: "Sales — Bridal collection", debit: 1000000, credit: 0, balance: 3840000 },
-];
+export const ledgerEntries: any[] = [];
 
 export const accountBooks = [
   { book: "Cash Book", debit: 4820000, credit: 3910000, balance: 910000 },

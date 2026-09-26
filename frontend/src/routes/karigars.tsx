@@ -75,12 +75,6 @@ import {
   getKarigarLedgerApi,
   getKarigarProfileApi,
   getKarigarWipSummaryApi,
-  getJobworksApi,
-  createJobworkApi,
-  updateJobworkApi,
-  deleteJobworkApi,
-  addStageChallanApi,
-  settleKarigarLabourApi,
   getLotsApi,
   createLotApi,
   getPurchaseOrdersApi,
@@ -90,21 +84,15 @@ import {
   createKarigarIssueVoucherApi,
   createKarigarReceiveVoucherApi,
   getKarigarRegisterReportApi,
-  advanceJobworkStageApi,
-  completeAndRestockJobworkApi,
-  handoverJobworkApi,
-  receiveJobworkToVaultApi,
-  addJobworkMetalApi,
-  subtractJobworkMetalApi,
   getKarigarKhataStatementApi,
   settleKarigarKhataApi,
 } from "@/lib/api";
 
 import { grams, inr } from "@/lib/erp-data";
+import { KarigarReceiveWizardModal } from "@/components/karigar/KarigarReceiveWizardModal";
 
 export function KarigarsPage() {
   const [karigarList, setKarigarList] = useState<any[]>([]);
-  const [jobworkList, setJobworkList] = useState<any[]>([]);
   const [inventoryLots, setInventoryLots] = useState<any[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<any[]>([]);
   const [vouchersList, setVouchersList] = useState<any[]>([]);
@@ -131,20 +119,18 @@ export function KarigarsPage() {
   // STK ISSUE M & STK RECEIVE M Modals
   const [isStkIssueModalOpen, setIsStkIssueModalOpen] = useState(false);
   const [isStkReceiveModalOpen, setIsStkReceiveModalOpen] = useState(false);
+  const [isReceiveWizardOpen, setIsReceiveWizardOpen] = useState(false);
 
   // Dedicated Karigar Profile Modal State (Isolated Data View)
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isProfileFullScreen, setIsProfileFullScreen] = useState(true);
   const [profileRegPage, setProfileRegPage] = useState(1);
   const [profileLedgerPage, setProfileLedgerPage] = useState(1);
-  const [profileJobPage, setProfileJobPage] = useState(1);
   const [karigarListPage, setKarigarListPage] = useState(1);
-  const [jobworkListPage, setJobworkListPage] = useState(1);
   const [selectedProfileKarigar, setSelectedProfileKarigar] = useState<any>(null);
   const [profileData, setProfileData] = useState<any>({
     karigar: null,
     vouchers: [],
-    jobworks: [],
     ledgerEntries: [],
     registerRows: [],
     summary: { grWtGold: 0, ntWtGold: 0, diaWeight: 0, diaPc: 0, goldFineBalance: 0 },
@@ -163,11 +149,27 @@ export function KarigarsPage() {
 
   // Form State for Karigar Creation
   const [name, setName] = useState("");
+  const [karigarCode, setKarigarCode] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
-  const [specialization, setSpecialization] = useState("");
+  const [specialization, setSpecialization] = useState("General Ornaments");
   const [status, setStatus] = useState("Active");
+
+  const getNextKarigarCode = (list: any[], isSub: boolean = false) => {
+    let maxNum = 100;
+    (list || []).forEach((k: any) => {
+      if (k.code) {
+        const match = String(k.code).match(/(\d+)/);
+        if (match && match[1]) {
+          const num = parseInt(match[1], 10);
+          if (num > maxNum) maxNum = num;
+        }
+      }
+    });
+    const prefix = isSub ? "SUB-" : "KRG-";
+    return `${prefix}${maxNum + 1}`;
+  };
 
   // Sub-Supplier & Rate Contract Fields
   const [isSubSupplier, setIsSubSupplier] = useState(false);
@@ -203,22 +205,13 @@ export function KarigarsPage() {
   const [vchNarration, setVchNarration] = useState("");
   const [vchItems, setVchItems] = useState<any[]>([
     {
+      sourceLotId: "",
       tagNo: "",
-      itemName: "",
-      pc: 0,
-      remarks: "",
-      stamp: "",
+      itemName: "Fine Gold Bullion 24K",
+      stamp: "24K",
       grossWeight: 0,
-      lessWeight: 0,
-      netWeight: 0,
-      tunch: 0,
-      wastage: 0,
-      rate: 0,
-      diamondWeight: 0,
-      labour: 0,
-      calcOn: "Wt",
+      tunch: 99.9,
       fineGold: 0,
-      total: 0,
     },
   ]);
 
@@ -232,21 +225,11 @@ export function KarigarsPage() {
   const [recItems, setRecItems] = useState<any[]>([
     {
       tagNo: "",
-      itemName: "",
-      pc: 0,
-      remarks: "",
-      stamp: "",
+      itemName: "Finished Gold Jewellery",
+      stamp: "22K",
       grossWeight: 0,
-      lessWeight: 0,
-      netWeight: 0,
-      tunch: 0,
-      wastage: 0,
-      rate: 0,
-      diamondWeight: 0,
-      labour: 0,
-      calcOn: "Wt",
+      tunch: 91.6,
       fineGold: 0,
-      total: 0,
     },
   ]);
 
@@ -260,54 +243,10 @@ export function KarigarsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [specFilter, setSpecFilter] = useState("ALL");
 
-  // Complete & Restock Finished Item Modal State
-  const [isRestockModalOpen, setIsRestockModalOpen] = useState(false);
-  const [restockJob, setRestockJob] = useState<any>(null);
-  const [restockForm, setRestockForm] = useState<any>({
-    tagNo: "",
-    itemName: "",
-    category: "Gold Jewellery",
-    grossWeight: "",
-    lessWeight: "0",
-    netWeight: "",
-    touchPurity: "91.6",
-    wastageGms: "0",
-    labourRate: "150",
-    labourOn: "Wt",
-    ratePerGram: "",
-    scrapWeight: "0",
-    remark: "",
-  });
-
-  // Multi-Karigar Stage Handover Modal State
-  const [isHandoverModalOpen, setIsHandoverModalOpen] = useState(false);
-  const [handoverJob, setHandoverJob] = useState<any>(null);
-  const [handoverTargetStage, setHandoverTargetStage] = useState(2);
-  const [handoverRetWeight, setHandoverRetWeight] = useState("");
-  const [handoverTouch, setHandoverTouch] = useState("");
-  const [handoverNextKarigarId, setHandoverNextKarigarId] = useState("");
-  const [handoverNextStageRole, setHandoverNextStageRole] = useState("");
-
-  // Edit Stage Work Details Modal State
-  const [isEditStageModalOpen, setIsEditStageModalOpen] = useState(false);
-  const [editStageJob, setEditStageJob] = useState<any>(null);
-  const [editStageNo, setEditStageNo] = useState<number>(1);
-  const [editStageKarigarId, setEditStageKarigarId] = useState("");
-  const [editStageKarigarName, setEditStageKarigarName] = useState("");
-  const [editStageRole, setEditStageRole] = useState("");
-  const [editStageInstruction, setEditStageInstruction] = useState("");
-  const [editStageInputWeight, setEditStageInputWeight] = useState("");
-  const [editStageBaseOutputWeight, setEditStageBaseOutputWeight] = useState(""); // weight BEFORE labour
-  const [editStageOutputWeight, setEditStageOutputWeight] = useState(""); // final weight AFTER labour
-  const [editStageWtAdded, setEditStageWtAdded] = useState("");
-  const [editStageTouch, setEditStageTouch] = useState("");
-  const [editStageLabour, setEditStageLabour] = useState("");
-
   const loadData = async () => {
     setLoading(true);
-    const [kData, jData, lData, poData, custData, wipData, vData] = await Promise.all([
+    const [kData, lData, poData, custData, wipData, vData] = await Promise.all([
       getKarigarsApi(),
-      getJobworksApi(),
       getLotsApi(),
       getPurchaseOrdersApi(),
       getCustomersApi(),
@@ -316,25 +255,7 @@ export function KarigarsPage() {
     ]);
 
     if (vData) setVouchersList(vData);
-
-    if (kData) {
-      setKarigarList(kData);
-      if (kData.length === 0) {
-        setJobworkList([]);
-      } else if (jData) {
-        const validKarigarNames = new Set(kData.map((k: any) => k.name.trim().toLowerCase()));
-        const validKarigarIds = new Set(kData.map((k: any) => (k._id || k.code)?.toString()));
-        setJobworkList(
-          jData.filter(
-            (j: any) =>
-              validKarigarNames.has(j.karigarName?.trim().toLowerCase()) ||
-              validKarigarIds.has(j.karigarId?.toString())
-          )
-        );
-      }
-    } else if (jData) {
-      setJobworkList(jData);
-    }
+    if (kData) setKarigarList(kData);
     if (lData) setInventoryLots(lData);
     if (poData) setPurchaseOrders(poData);
     if (custData) setMainSuppliersList(custData.filter((c) => c.group === "SUPPLIER" || c.type === "Bullion Dealer"));
@@ -352,7 +273,6 @@ export function KarigarsPage() {
     setSelectedProfileKarigar(karigar);
     setProfileRegPage(1);
     setProfileLedgerPage(1);
-    setProfileJobPage(1);
     setIsProfileModalOpen(true);
     setLoadingProfile(true);
 
@@ -364,7 +284,6 @@ export function KarigarsPage() {
       setProfileData({
         karigar,
         vouchers: [],
-        jobworks: [],
         ledgerEntries: [],
         registerRows: [],
         summary: {
@@ -733,8 +652,8 @@ export function KarigarsPage() {
               <span class="kpi-value">₹${(cashBal || 0).toLocaleString("en-IN")}</span>
             </div>
             <div class="kpi-box">
-              <span class="kpi-title">Active Jobworks</span>
-              <span class="kpi-value">${selectedProfileKarigar.jobCount || profileData.jobworks?.length || 0} Active</span>
+              <span class="kpi-title">Total Vouchers</span>
+              <span class="kpi-value">${(profileData.vouchers?.length || regRows.length || 0)} Entries</span>
             </div>
           </div>
 
@@ -844,22 +763,13 @@ export function KarigarsPage() {
     setVchItems([
       ...vchItems,
       {
+        sourceLotId: "",
         tagNo: "",
-        itemName: "",
-        pc: 0,
-        remarks: "",
-        stamp: "",
+        itemName: "Fine Gold Bullion 24K",
+        stamp: "24K",
         grossWeight: 0,
-        lessWeight: 0,
-        netWeight: 0,
-        tunch: 0,
-        wastage: 0,
-        rate: 0,
-        diamondWeight: 0,
-        labour: 0,
-        calcOn: "Wt",
+        tunch: 99.9,
         fineGold: 0,
-        total: 0,
       },
     ]);
   };
@@ -874,22 +784,41 @@ export function KarigarsPage() {
     const updated = [...vchItems];
     updated[index][field] = value;
 
+    if (field === "sourceLotId") {
+      if (value === "manual" || !value) {
+        updated[index].sourceLotId = "";
+      } else {
+        const lot = inventoryLots.find((l) => (l._id || l.lot) === value);
+        if (lot) {
+          const availWt = Number(lot.currentNetWeight !== undefined && lot.currentNetWeight !== null ? lot.currentNetWeight : (lot.weight || lot.grossWeight || 0));
+          updated[index].sourceLotId = lot._id || lot.lot;
+          updated[index].itemName = lot.itemName || "Fine Gold Bullion";
+          updated[index].stamp = lot.stamp || (lot.purity ? String(lot.purity).split(" ")[0] : "24K");
+          updated[index].grossWeight = availWt > 0 ? availWt : updated[index].grossWeight;
+          const purity = Number(lot.tunch || parsePurityValue(updated[index].stamp, updated[index].itemName));
+          updated[index].tunch = purity;
+          const wt = Number(updated[index].grossWeight) || 0;
+          updated[index].fineGold = parseFloat(((wt * purity) / 100).toFixed(3));
+        }
+      }
+    }
+
     if (field === "stamp" && value) {
-      updated[index].tunch = parsePurityValue(value, updated[index].itemName);
+      const parsedPurity = parsePurityValue(value, updated[index].itemName);
+      updated[index].tunch = parsedPurity;
     } else if (field === "itemName" && value && (!updated[index].tunch || updated[index].tunch === 0)) {
       updated[index].tunch = parsePurityValue(updated[index].stamp, value);
     }
 
-    const gr = parseFloat(updated[index].grossWeight) || 0;
-    const ls = parseFloat(updated[index].lessWeight) || 0;
-    const net = Math.max(0, gr - ls);
-    updated[index].netWeight = net;
-
+    const wt = parseFloat(updated[index].grossWeight) || 0;
     const tch = parseFloat(updated[index].tunch) || 0;
-    const wst = parseFloat(updated[index].wastage) || 0;
+    updated[index].netWeight = wt;
     if (tch > 0) {
-      updated[index].fineGold = parseFloat(((net * (tch + wst)) / 100).toFixed(3));
+      updated[index].fineGold = parseFloat(((wt * tch) / 100).toFixed(3));
+    } else {
+      updated[index].fineGold = 0;
     }
+
     setVchItems(updated);
   };
 
@@ -899,21 +828,11 @@ export function KarigarsPage() {
       ...recItems,
       {
         tagNo: "",
-        itemName: "",
-        pc: 0,
-        remarks: "",
-        stamp: "",
+        itemName: "Finished Gold Jewellery",
+        stamp: "22K",
         grossWeight: 0,
-        lessWeight: 0,
-        netWeight: 0,
-        tunch: 0,
-        wastage: 0,
-        rate: 0,
-        diamondWeight: 0,
-        labour: 0,
-        calcOn: "Wt",
+        tunch: 91.6,
         fineGold: 0,
-        total: 0,
       },
     ]);
   };
@@ -934,15 +853,13 @@ export function KarigarsPage() {
       updated[index].tunch = parsePurityValue(updated[index].stamp, value);
     }
 
-    const gr = parseFloat(updated[index].grossWeight) || 0;
-    const ls = parseFloat(updated[index].lessWeight) || 0;
-    const net = Math.max(0, gr - ls);
-    updated[index].netWeight = net;
-
+    const wt = parseFloat(updated[index].grossWeight) || 0;
     const tch = parseFloat(updated[index].tunch) || 0;
-    const wst = parseFloat(updated[index].wastage) || 0;
+    updated[index].netWeight = wt;
     if (tch > 0) {
-      updated[index].fineGold = parseFloat(((net * (tch + wst)) / 100).toFixed(3));
+      updated[index].fineGold = parseFloat(((wt * tch) / 100).toFixed(3));
+    } else {
+      updated[index].fineGold = 0;
     }
     setRecItems(updated);
   };
@@ -955,26 +872,55 @@ export function KarigarsPage() {
       return;
     }
 
+    const validItems = vchItems.filter((it) => (Number(it.grossWeight) || 0) > 0);
+    if (validItems.length === 0) {
+      toast.error("Please enter metal weight (wt) greater than 0");
+      return;
+    }
+
     const karigar = karigarList.find((k) => k.name === vchAccount || k._id === vchAccount || k.code === vchAccount);
     const kId = karigar ? (karigar._id || karigar.code) : "KRG-001";
     const kName = karigar ? karigar.name : vchAccount;
 
     const voucherPayload = {
       voucherType: "ISSUE",
-      series: vchSeries,
-      billNo: vchBillNo || `IVL\\${Math.floor(Math.random() * 100)}`,
+      series: vchSeries || "STK ISSUE M",
+      billNo: vchBillNo || `IVL\\${Math.floor(Math.random() * 1000)}`,
       date: vchDate,
       karigarId: kId,
       karigarName: kName,
       isFinalVoucher: vchFinal,
       narration: vchNarration,
-      items: vchItems,
+      items: vchItems.map((r) => ({
+        sourceLotId: r.sourceLotId || "",
+        tagNo: r.tagNo || "",
+        itemName: r.itemName || "Fine Gold Bullion",
+        stamp: r.stamp || "24K",
+        grossWeight: Number(r.grossWeight) || 0,
+        netWeight: Number(r.grossWeight) || 0,
+        tunch: Number(r.tunch) || 99.9,
+        fineGold: Number(r.fineGold) || 0,
+      })),
     };
 
-    await createKarigarIssueVoucherApi(voucherPayload);
-    toast.success(`STK ISSUE M Voucher ${vchBillNo} created for ${kName}!`);
-    setIsStkIssueModalOpen(false);
-    await loadData();
+    try {
+      await createKarigarIssueVoucherApi(voucherPayload);
+      toast.success(`Metal issued successfully to Karigar ${kName}!`);
+      setIsStkIssueModalOpen(false);
+      setVchItems([
+        {
+          sourceLotId: "",
+          itemName: "Fine Gold Bullion 24K",
+          stamp: "24K",
+          grossWeight: 0,
+          tunch: 99.9,
+          fineGold: 0,
+        },
+      ]);
+      await loadData();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to issue metal");
+    }
   };
 
   // HANDLER: Submit STK RECEIVE M Voucher
@@ -985,43 +931,71 @@ export function KarigarsPage() {
       return;
     }
 
+    const validItems = recItems.filter((it) => (Number(it.grossWeight) || 0) > 0);
+    if (validItems.length === 0) {
+      toast.error("Please enter metal weight (wt) greater than 0");
+      return;
+    }
+
     const karigar = karigarList.find((k) => k.name === recAccount || k._id === recAccount || k.code === recAccount);
     const kId = karigar ? (karigar._id || karigar.code) : "KRG-001";
     const kName = karigar ? karigar.name : recAccount;
 
     const voucherPayload = {
       voucherType: "RECEIVE",
-      series: recSeries,
-      billNo: recBillNo || `RVL\\${Math.floor(Math.random() * 100)}`,
+      series: recSeries || "STK RECEIVE M",
+      billNo: recBillNo || `RVL\\${Math.floor(Math.random() * 1000)}`,
       date: recDate,
       karigarId: kId,
       karigarName: kName,
       isFinalVoucher: recFinal,
       narration: recNarration,
-      items: recItems,
+      items: recItems.map((r) => ({
+        tagNo: r.tagNo || "",
+        itemName: r.itemName || "Finished Gold Jewellery",
+        stamp: r.stamp || "22K",
+        grossWeight: Number(r.grossWeight) || 0,
+        netWeight: Number(r.grossWeight) || 0,
+        tunch: Number(r.tunch) || 91.6,
+        fineGold: Number(r.fineGold) || 0,
+      })),
     };
 
-    await createKarigarReceiveVoucherApi(voucherPayload);
-    toast.success(`STK RECEIVE M Voucher ${recBillNo} created for ${kName}! Finished lots auto-saved to Vault.`);
-    setIsStkReceiveModalOpen(false);
-    await loadData();
+    try {
+      await createKarigarReceiveVoucherApi(voucherPayload);
+      toast.success(`Items received successfully from Karigar ${kName}! Finished stock restocked into Vault.`);
+      setIsStkReceiveModalOpen(false);
+      setRecItems([
+        {
+          tagNo: "",
+          itemName: "Finished Gold Jewellery",
+          stamp: "22K",
+          grossWeight: 0,
+          tunch: 91.6,
+          fineGold: 0,
+        },
+      ]);
+      await loadData();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to receive voucher");
+    }
   };
 
   // Handler: Create Karigar Profile (No Login Credentials Required)
   const handleCreateKarigar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name) {
+    if (!name.trim()) {
       toast.error("Please enter Goldsmith / Karigar Name");
       return;
     }
 
-    const code = isSubSupplier ? `SUB-${100 + karigarList.length + 1}` : `KRG-${100 + karigarList.length + 1}`;
+    const assignedCode = (karigarCode.trim() || getNextKarigarCode(karigarList, isSubSupplier)).toUpperCase();
     const pSupplier = mainSuppliersList.find((s) => (s._id || s.code) === parentSupplierId);
-    const autoUsername = name.toLowerCase().replace(/[^a-z0-9]/g, "") + "_" + code.toLowerCase();
+    const autoUsername = name.toLowerCase().replace(/[^a-z0-9]/g, "") + "_" + assignedCode.toLowerCase();
 
     const newKarigar = {
-      code,
-      name,
+      code: assignedCode,
+      name: name.trim(),
       username: autoUsername,
       password: "N/A",
       phone: phone || "",
@@ -1045,16 +1019,22 @@ export function KarigarsPage() {
       },
     };
 
-    const saved = await createKarigarApi(newKarigar);
-    const addedItem = saved || newKarigar;
-    setKarigarList([addedItem, ...karigarList]);
-    toast.success(`Karigar Profile (${code}) created for ${name}!`);
+    try {
+      const saved = await createKarigarApi(newKarigar);
+      const addedItem = saved || newKarigar;
+      setKarigarList([addedItem, ...karigarList]);
+      toast.success(`Karigar Profile (${addedItem.code || assignedCode}) created for ${name}!`);
 
-    setName("");
-    setUsername("");
-    setPassword("");
-    setPhone("");
-    setIsCredentialOpen(false);
+      setName("");
+      setKarigarCode("");
+      setUsername("");
+      setPassword("");
+      setPhone("");
+      setSpecialization("General Ornaments");
+      setIsCredentialOpen(false);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to create Karigar profile");
+    }
   };
 
   const handleDeleteKarigar = async (karigar: any) => {
@@ -1065,18 +1045,6 @@ export function KarigarsPage() {
     await loadData();
   };
 
-  const handleDeleteJobwork = async (job: any) => {
-    if (!confirm(`Delete Jobwork Order ${job.jobNo}? This will permanently remove the item from inventory, revert Karigar balances, and purge all ledger records.`)) return;
-    const id = job._id || job.jobNo;
-    try {
-      await deleteJobworkApi(id);
-      setJobworkList((prev) => prev.filter((j) => (j._id || j.jobNo) !== id));
-      toast.success(`Jobwork Order ${job.jobNo} and all associated inventory & ledger entries deleted.`);
-      await loadData();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete jobwork order");
-    }
-  };
 
   const parsePurityValue = (purityStr?: string | number, itemName?: string): number => {
     if (typeof purityStr === "number") {
@@ -1116,384 +1084,24 @@ export function KarigarsPage() {
     return (itemName || "").toLowerCase().includes("fine") ? 99.9 : 91.6;
   };
 
-  const handleOpenRestockModal = (job: any) => {
-    setRestockJob(job);
-    const lastChallan = job.stageChallans && job.stageChallans.length > 0 
-      ? job.stageChallans[job.stageChallans.length - 1] 
-      : null;
 
-    const isFineItem = (job.itemName || "").toLowerCase().includes("fine");
-    const initialIssued = Number(job.pureGoldIssued || job.fineGoldIssued) || 0;
-    const stg1Net = initialIssued + (Number(job.stage1MetalAdded) || 0);
-    const stg2Net = stg1Net + (Number(job.stage2MetalAdded) || 0);
-    const stg3Net = stg2Net + (Number(job.stage3MetalAdded) || 0) - (Number(job.stage3GramsSubtracted) || 0);
-
-    const actualNet = job.netWeight || (stg3Net > 0 ? stg3Net : (stg2Net > 0 ? stg2Net : (stg1Net > 0 ? stg1Net : initialIssued)));
-    const actualGross = job.grossWeight || actualNet;
-    const actualTouch = job.stage3Touch || job.touchPurity || (job.targetPurity ? parsePurityValue(job.targetPurity, job.itemName) : (isFineItem ? 99.9 : 91.6));
-    const actualLess = job.lessWeight !== undefined ? job.lessWeight : "0.000";
-    const actualLabour = job.stage3Labour || job.stage2Labour || job.stage1Labour || job.labourRate || "";
-    const activeKarigarName = job.karigar3Name || job.karigar2Name || job.karigarName;
-
-    setRestockForm({
-      tagNo: `TAG-${job.jobNo}-${Date.now().toString().slice(-4)}`,
-      itemName: job.itemName || "",
-      category: isFineItem ? "Bullion" : "Gold Jewellery",
-      grossWeight: actualGross ? String(actualGross) : "",
-      lessWeight: String(actualLess),
-      netWeight: actualNet ? String(actualNet) : "",
-      touchPurity: String(actualTouch),
-      wastageGms: String(job.wastage || "0.000"),
-      labourRate: actualLabour ? String(actualLabour) : "",
-      labourOn: "Wt",
-      ratePerGram: job.ratePerGram ? String(job.ratePerGram) : "",
-      scrapWeight: String(job.returnedScrapWeight || "0.000"),
-      scrapPurity: String(job.returnedScrapPurity || ""),
-      warehouse: "",
-      remark: `Restocked finished item from Job #${job.jobNo} (${activeKarigarName})`,
-    });
-    setIsRestockModalOpen(true);
+  const handleOpenNewKarigarModal = () => {
+    setKarigarCode(getNextKarigarCode(karigarList, isSubSupplier));
+    setName("");
+    setPhone("");
+    setSpecialization("General Ornaments");
+    setIsCredentialOpen(true);
   };
-
-  const handleOpenHandoverModal = (job: any, targetStage: number) => {
-    setHandoverJob(job);
-    setHandoverTargetStage(targetStage);
-    setHandoverRetWeight("");
-    const isFineItem = (job.itemName || "").toLowerCase().includes("fine");
-    const initTouch = job.touchPurity || (job.targetPurity ? parsePurityValue(job.targetPurity, job.itemName) : null) || (isFineItem ? 99.9 : 91.6);
-    setHandoverTouch(initTouch ? String(initTouch) : "");
-    setHandoverNextKarigarId("");
-    setHandoverNextStageRole(targetStage === 2 ? "Making & Setting" : "Polishing & BIS Hallmarking");
-    setIsHandoverModalOpen(true);
-  };
-
-  const handleOpenEditStageModal = (job: any, stageNo: number) => {
-    setEditStageJob(job);
-    setEditStageNo(stageNo);
-
-    // CRITICAL: Use fineGoldIssued (the purity-adjusted fine gold issued to karigar e.g. 99.5g fine), not raw gross weight (100g)
-    const initialIssued = Number(job.fineGoldIssued) > 0
-      ? Number(job.fineGoldIssued)
-      : (Number(job.pureGoldIssued) > 0
-        ? parseFloat(((Number(job.pureGoldIssued) * (Number(job.stage1Touch || job.touchPurity) || 99.5)) / 100).toFixed(3))
-        : 0);
-
-    const isFineItem = (job.itemName || "").toLowerCase().includes("fine");
-    const stg1Added = Number(job.stage1MetalAdded) || 0;
-    const stg1Net = stg1Added !== 0 ? initialIssued + stg1Added : (job.grossWeight || initialIssued);
-
-    const stg2Added = Number(job.stage2MetalAdded) || 0;
-    const stg2Net = stg2Added !== 0 ? stg1Net + stg2Added : stg1Net;
-
-    if (stageNo === 1) {
-      setEditStageKarigarId(job.karigarId || "");
-      setEditStageKarigarName(job.karigarName || "");
-      setEditStageRole(job.karigar1Role || "Melting & Casting");
-      setEditStageInstruction(job.karigar1Instruction || "");
-      setEditStageInputWeight(String(initialIssued));
-      const s1WtAdded = stg1Added !== 0 ? String(stg1Added) : "";
-      setEditStageWtAdded(s1WtAdded);
-      const s1BaseOutput = initialIssued + stg1Added;
-      setEditStageBaseOutputWeight(String(s1BaseOutput));
-      const s1Labour = job.stage1Labour ? Number(job.stage1Labour) : 0;
-      const s1FinalOutput = s1Labour > 0 && s1Labour <= 100
-        ? parseFloat((s1BaseOutput + (s1BaseOutput * s1Labour) / 100).toFixed(3))
-        : s1BaseOutput;
-      setEditStageOutputWeight(String(s1FinalOutput));
-      
-      const s1Touch = (job.stage1Touch !== undefined && job.stage1Touch !== null && String(job.stage1Touch).trim() !== "")
-        ? String(job.stage1Touch)
-        : (job.touchPurity ? String(job.touchPurity) : (isFineItem ? "99.9" : "99.5"));
-      setEditStageTouch(s1Touch);
-      setEditStageLabour(job.stage1Labour ? String(job.stage1Labour) : "");
-    } else if (stageNo === 2) {
-      setEditStageKarigarId(job.karigar2Id || "");
-      setEditStageKarigarName(job.karigar2Name || "");
-      setEditStageRole(job.karigar2Role || "Handcrafting & Stone Setting");
-      setEditStageInstruction(job.karigar2Instruction || "");
-      setEditStageInputWeight(String(stg1Net));
-      const s2WtAdded = stg2Added !== 0 ? String(stg2Added) : "";
-      setEditStageWtAdded(s2WtAdded);
-      const s2BaseOutput = stg2Added !== 0 ? stg1Net + stg2Added : stg1Net;
-      setEditStageBaseOutputWeight(String(s2BaseOutput));
-      const s2Labour = job.stage2Labour ? Number(job.stage2Labour) : 0;
-      const s2FinalOutput = s2Labour > 0 && s2Labour <= 100
-        ? parseFloat((s2BaseOutput + (s2BaseOutput * s2Labour) / 100).toFixed(3))
-        : s2BaseOutput;
-      setEditStageOutputWeight(String(s2FinalOutput));
-      
-      const s2Touch = (job.stage2Touch !== undefined && job.stage2Touch !== null && String(job.stage2Touch).trim() !== "")
-        ? String(job.stage2Touch)
-        // Fall back to TARGET purity (e.g. 91.6% for 22K), NOT job.touchPurity (which is stage-1 touch)
-        : (job.targetPurity ? String(parsePurityValue(job.targetPurity, job.itemName)) : "91.6");
-      setEditStageTouch(s2Touch);
-      setEditStageLabour(job.stage2Labour ? String(job.stage2Labour) : "");
-    } else {
-      setEditStageKarigarId(job.karigar3Id || "");
-      setEditStageKarigarName(job.karigar3Name || "");
-      setEditStageRole(job.karigar3Role || "Polishing & BIS Hallmarking");
-      setEditStageInstruction(job.karigar3Instruction || "");
-      setEditStageInputWeight(String(stg2Net));
-      const stg3Added = Number(job.stage3MetalAdded) || 0;
-      const stg3Sub = Number(job.stage3GramsSubtracted) || 0;
-      const s3WtAdded = (stg3Added !== 0 || stg3Sub !== 0) ? String(stg3Added - stg3Sub) : "";
-      setEditStageWtAdded(s3WtAdded);
-      const s3BaseOutput = (stg3Added !== 0 || stg3Sub !== 0) ? stg2Net + stg3Added - stg3Sub : stg2Net;
-      setEditStageBaseOutputWeight(String(s3BaseOutput));
-      const s3Labour = job.stage3Labour ? Number(job.stage3Labour) : 0;
-      const s3FinalOutput = s3Labour > 0 && s3Labour <= 100
-        ? parseFloat((s3BaseOutput + (s3BaseOutput * s3Labour) / 100).toFixed(3))
-        : s3BaseOutput;
-      setEditStageOutputWeight(String(s3FinalOutput));
-      
-      const s3Touch = (job.stage3Touch !== undefined && job.stage3Touch !== null && String(job.stage3Touch).trim() !== "")
-        ? String(job.stage3Touch)
-        // Fall back to TARGET purity (e.g. 91.6% for 22K), NOT job.touchPurity (which is stage-1 or 2 touch)
-        : (job.targetPurity ? String(parsePurityValue(job.targetPurity, job.itemName)) : "91.6");
-      setEditStageTouch(s3Touch);
-      setEditStageLabour(job.stage3Labour ? String(job.stage3Labour) : "");
-    }
-
-    setIsEditStageModalOpen(true);
-  };
-
-  const handleSaveEditStageSubmit = async (e?: React.FormEvent, advanceNext: boolean = false) => {
-    if (e) e.preventDefault();
-    if (!editStageJob) return;
-
-    if (!editStageTouch || isNaN(Number(editStageTouch)) || Number(editStageTouch) <= 0) {
-      toast.error(`Please enter Touch / Purity (%) for Step ${editStageNo}`);
-      return;
-    }
-
-    const kObj = karigarList.find((k) => (k._id || k.code) === editStageKarigarId || k.name === editStageKarigarName);
-    const resolvedKId = kObj ? (kObj._id || kObj.code) : editStageKarigarId;
-    const resolvedKName = kObj ? kObj.name : editStageKarigarName;
-
-    const inputWt = Number(editStageInputWeight) || 0;
-    const outputWt = editStageOutputWeight !== "" ? Number(editStageOutputWeight) : inputWt;
-    const metalChangeVal = parseFloat((outputWt - inputWt).toFixed(3));
-    const touchVal = Number(editStageTouch);
-    const lbrVal = editStageLabour !== "" ? Number(editStageLabour) : undefined;
-
-    const payload: any = {};
-
-    if (editStageNo === 1) {
-      if (resolvedKId) payload.karigarId = resolvedKId;
-      if (resolvedKName) payload.karigarName = resolvedKName;
-      payload.karigar1Role = editStageRole;
-      payload.karigar1Instruction = editStageInstruction;
-      payload.stage1MetalAdded = metalChangeVal;
-      payload.stage1Touch = touchVal;
-      if (lbrVal !== undefined) payload.stage1Labour = lbrVal;
-      if (advanceNext) {
-        payload.currentStage = 2;
-      }
-    } else if (editStageNo === 2) {
-      if (resolvedKId) payload.karigar2Id = resolvedKId;
-      if (resolvedKName) payload.karigar2Name = resolvedKName;
-      payload.karigar2Role = editStageRole;
-      payload.karigar2Instruction = editStageInstruction;
-      payload.stage2MetalAdded = metalChangeVal;
-      payload.stage2Touch = touchVal;
-      if (lbrVal !== undefined) payload.stage2Labour = lbrVal;
-      if (advanceNext) {
-        payload.currentStage = 3;
-      }
-    } else if (editStageNo === 3) {
-      if (resolvedKId) payload.karigar3Id = resolvedKId;
-      if (resolvedKName) payload.karigar3Name = resolvedKName;
-      payload.karigar3Role = editStageRole;
-      payload.karigar3Instruction = editStageInstruction;
-      payload.stage3MetalAdded = metalChangeVal;
-      payload.stage3Touch = touchVal;
-      if (lbrVal !== undefined) payload.stage3Labour = lbrVal;
-    }
-
-    // Only update top-level touchPurity from the FINAL stage (stage 3) or when there's only one stage
-    // Stages 1 & 2 should NOT overwrite touchPurity as it would poison subsequent stage defaults
-    if (editStageNo === 3 || (!editStageJob.karigar2Name && !editStageJob.karigar3Name)) {
-      payload.touchPurity = touchVal;
-    }
-    if (outputWt > 0) {
-      payload.netWeight = outputWt;
-      payload.grossWeight = Math.max(Number(editStageJob.grossWeight) || 0, outputWt);
-      payload.fineGoldReturned = parseFloat(((outputWt * touchVal) / 100).toFixed(3));
-    }
-
-    try {
-      const id = editStageJob._id || editStageJob.jobNo;
-      const updatedJob = await updateJobworkApi(id, payload);
-      
-      const refreshedJobs = await getJobworksApi();
-      if (refreshedJobs) {
-        setJobworkList(refreshedJobs);
-      }
-      await loadData();
-
-      const latestJob = (refreshedJobs || []).find((j: any) => (j._id || j.jobNo) === id) || updatedJob || { ...editStageJob, ...payload };
-
-      if (advanceNext && editStageNo === 1) {
-        toast.success(`Step 1 (Casting) saved! Opening Step 2 (Setting & Stones)...`);
-        handleOpenEditStageModal(latestJob, 2);
-      } else if (advanceNext && editStageNo === 2) {
-        toast.success(`Step 2 (Setting) saved! Opening Step 3 (Polishing & BIS)...`);
-        handleOpenEditStageModal(latestJob, 3);
-      } else {
-        toast.success(`Step ${editStageNo} work details saved for Jobwork ${editStageJob.jobNo}!`);
-        setIsEditStageModalOpen(false);
-      }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update stage work details");
-    }
-  };
-
-  const handleHandoverSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!handoverJob) return;
-
-    if (!handoverRetWeight || !handoverNextKarigarId) {
-      toast.error("Please fill in Forwarded Weight and select Next Karigar");
-      return;
-    }
-
-    const nextK = karigarList.find((k) => (k._id || k.code) === handoverNextKarigarId);
-    const currentStageNo = (handoverJob.currentStage || 1);
-    const isFineItem = (handoverJob.itemName || "").toLowerCase().includes("fine");
-    const defaultHandoverTouch = handoverJob.touchPurity || (handoverJob.targetPurity ? parsePurityValue(handoverJob.targetPurity, handoverJob.itemName) : (isFineItem ? 99.9 : 91.6));
-    const resolvedHandoverTouch = handoverTouch !== "" ? Number(handoverTouch) : defaultHandoverTouch;
-
-    try {
-      const res = await handoverJobworkApi(handoverJob._id || handoverJob.jobNo, {
-        currentStageNo,
-        forwardedWeight: Number(handoverRetWeight) || 0,
-        touchPurity: resolvedHandoverTouch,
-        nextKarigarId: handoverNextKarigarId,
-        nextKarigarName: nextK ? nextK.name : "",
-        nextStageRole: handoverNextStageRole,
-      });
-
-      if (res) {
-        toast.success(`Handover complete! Metal passed to Karigar ${nextK ? nextK.name : ""} for Step ${currentStageNo + 1}.`);
-        setIsHandoverModalOpen(false);
-        loadData();
-      }
-    } catch (err: any) {
-      console.warn("Handover fallback to advance stage...", err);
-      try {
-        const res = await advanceJobworkStageApi(handoverJob._id || handoverJob.jobNo, {
-          stageNo: handoverTargetStage,
-          returnedWeight: Number(handoverRetWeight) || 0,
-          touchPurity: resolvedHandoverTouch,
-          nextKarigarId: handoverNextKarigarId,
-          nextKarigarName: nextK ? nextK.name : "",
-          nextStageRole: handoverNextStageRole,
-        });
-
-        if (res) {
-          toast.success(`Handover complete! Metal passed to Karigar ${nextK ? nextK.name : ""} for Step ${handoverTargetStage}.`);
-          setIsHandoverModalOpen(false);
-          loadData();
-        }
-      } catch (fallbackErr: any) {
-        toast.error(fallbackErr.message || "Failed to submit stage handover");
-      }
-    }
-  };
-
-  const handleCompleteAndRestockSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!restockJob) return;
-
-    if (!restockForm.grossWeight || !restockForm.touchPurity) {
-      toast.error("Please fill in Gross Weight and Touch Purity");
-      return;
-    }
-
-    try {
-      const gr = Number(restockForm.grossWeight) || 0;
-      const less = Number(restockForm.lessWeight) || 0;
-      const net = Number(restockForm.netWeight) || Math.max(0, gr - less);
-      const isFineItem = (restockJob.itemName || "").toLowerCase().includes("fine");
-      const defaultRestockTouch = restockJob.touchPurity || (restockJob.targetPurity ? parsePurityValue(restockJob.targetPurity, restockJob.itemName) : (isFineItem ? 99.9 : 91.6));
-      const resolvedRestockTouch = Number(restockForm.touchPurity) || defaultRestockTouch;
-
-      const res = await receiveJobworkToVaultApi(restockJob._id || restockJob.jobNo, {
-        finalWeight: net,
-        touchPurity: resolvedRestockTouch,
-        tagNo: restockForm.tagNo,
-        itemName: restockForm.itemName,
-        category: restockForm.category,
-        warehouse: restockForm.warehouse,
-        locationId: "MAIN_VAULT",
-        remarks: restockForm.remark,
-      });
-
-      if (res && (res.inventoryLot || res.newInventoryLot)) {
-        const lot = res.inventoryLot || res.newInventoryLot;
-        toast.success(
-          `Finished item Tag #${lot.lot} (${lot.itemName}) restocked into Vault! Karigar fine gold liability updated & job reconciled.`
-        );
-        setIsRestockModalOpen(false);
-        loadData();
-      } else {
-        // Fallback
-        const fallbackRes = await completeAndRestockJobworkApi(restockJob._id || restockJob.jobNo, {
-          tagNo: restockForm.tagNo,
-          itemName: restockForm.itemName,
-          category: restockForm.category,
-          grossWeight: gr,
-          lessWeight: less,
-          netWeight: net,
-          touchPurity: resolvedRestockTouch,
-          wastageGms: Number(restockForm.wastageGms) || 0,
-          labourRate: Number(restockForm.labourRate) || 0,
-          labourOn: restockForm.labourOn,
-          ratePerGram: Number(restockForm.ratePerGram) || 0,
-          scrapWeight: Number(restockForm.scrapWeight) || 0,
-          scrapPurity: Number(restockForm.scrapPurity) || resolvedRestockTouch,
-          warehouse: restockForm.warehouse,
-          locationId: "MAIN_VAULT",
-          remark: restockForm.remark,
-        });
-
-        if (fallbackRes) {
-          toast.success("Finished item restocked into Vault successfully!");
-          setIsRestockModalOpen(false);
-          loadData();
-        }
-      }
-    } catch (err: any) {
-      toast.error(err.message || "Error completing jobwork");
-    }
-  };
-
 
   const totalFineGoldPurchased = purchaseOrders.reduce((sum, po) => sum + (po.weight || 0), 0);
   const totalFineGoldIssuedToKarigars = karigarList.reduce((sum, k) => sum + (k.fineGoldBalance || 0), 0);
   
-  // Calculate Fine Gold Actually Inwarded / Returned to Stock Vault
-  const completedJobworksFine = jobworkList
-    .filter(
-      (j) =>
-        j.status === "Completed & Restocked" ||
-        j.status === "Completed & Inwarded" ||
-        j.status === "COMPLETED" ||
-        j.status === "Completed"
-    )
-    .reduce((sum, j) => {
-      const fineRet = Number(j.fineGoldReturned) || 0;
-      const scrapFine =
-        (Number(j.returnedScrapWeight) || 0) * ((Number(j.returnedScrapPurity) || 0) / 100);
-      return sum + fineRet + scrapFine;
-    }, 0);
-
+  // Calculate Fine Gold Inwarded / Returned to Stock Vault from Karigar Vouchers
   const receiveVouchersFine = (vouchersList || [])
     .filter((v: any) => v.voucherType === "RECEIVE" || v.series === "STK RECEIVE M")
     .reduce((sum: number, v: any) => sum + (Number(v.totalFineGold) || 0), 0);
 
-  const totalFineGoldReturnedFromKarigars = parseFloat((completedJobworksFine + receiveVouchersFine).toFixed(3));
-  const totalActiveJobs = jobworkList.filter((j) => j.status === "Issued / In Production").length;
+  const totalFineGoldReturnedFromKarigars = parseFloat(receiveVouchersFine.toFixed(3));
 
   const filteredKarigars = karigarList.filter((k) => {
     if (isKarigarUser) {
@@ -1524,24 +1132,24 @@ export function KarigarsPage() {
               <Button
                 onClick={() => setIsStkIssueModalOpen(true)}
                 size="sm"
-                className="gap-1.5 font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
+                className="gap-1.5 font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs rounded-lg text-xs"
               >
-                <Plus className="size-4" /> STK ISSUE M (Issue Gold/Items)
+                <Plus className="size-3.5" /> Issue Metal
               </Button>
               <Button
-                onClick={() => setIsStkReceiveModalOpen(true)}
+                onClick={() => setIsReceiveWizardOpen(true)}
                 size="sm"
-                className="gap-1.5 font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                className="gap-1.5 font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs rounded-lg text-xs"
               >
-                <Boxes className="size-4" /> STK RECEIVE M (Receive Gold/Items)
+                <Boxes className="size-3.5" /> Receive Metal / Goods
               </Button>
               <Button
-                onClick={() => setIsCredentialOpen(true)}
+                onClick={handleOpenNewKarigarModal}
                 size="sm"
                 variant="outline"
-                className="gap-1.5 font-bold border-amber-300 shadow-xs"
+                className="gap-1.5 font-semibold border-border shadow-2xs rounded-lg text-xs hover:bg-accent"
               >
-                <User className="size-4 text-amber-600" /> Create Karigar Profile
+                <User className="size-3.5 text-amber-600 dark:text-amber-400" /> New Karigar Profile
               </Button>
             </div>
           )
@@ -1564,7 +1172,7 @@ export function KarigarsPage() {
               ? `+${grams(Math.abs(totalFineGoldIssuedToKarigars))} (Cr)`
               : grams(totalFineGoldIssuedToKarigars)
           }
-          sub={`${totalActiveJobs} Active Jobs`}
+          sub="Net Metal in Hand / Cr"
           tone="diamond"
           icon={Hammer}
         />
@@ -1586,26 +1194,29 @@ export function KarigarsPage() {
 
       {/* TABS NAVIGATION */}
       <Tabs defaultValue="credentials" className="w-full">
-        <TabsList className="bg-muted/60 p-1.5 border border-border/70 rounded-2xl flex flex-wrap h-auto gap-1">
-          <TabsTrigger value="credentials" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-2 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
-            <UserCheck className="size-4" /> Karigar Profiles & Master Directory ({karigarList.length})
+        <TabsList className="bg-muted/70 p-1 border border-border/80 rounded-xl flex flex-wrap h-auto gap-1 shadow-2xs">
+          <TabsTrigger
+            value="credentials"
+            className="text-xs font-bold gap-2 rounded-lg px-4 py-2 text-muted-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border/80"
+          >
+            <UserCheck className="size-3.5 text-amber-600 dark:text-amber-400" /> Karigar Master Directory ({karigarList.length})
           </TabsTrigger>
-          <TabsTrigger value="karigar-ledger" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-2 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
-            <Sparkles className="size-4" /> Universal Karigar Metal Ledger
-          </TabsTrigger>
-          <TabsTrigger value="jobwork" className="text-xs font-bold gap-1.5 rounded-xl px-4 py-2 text-muted-foreground data-[state=active]:bg-amber-600 data-[state=active]:text-white">
-            <Hammer className="size-4" /> Artisan Production Tracker ({jobworkList.length})
+          <TabsTrigger
+            value="karigar-ledger"
+            className="text-xs font-bold gap-2 rounded-lg px-4 py-2 text-muted-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs data-[state=active]:border data-[state=active]:border-border/80"
+          >
+            <Sparkles className="size-3.5 text-indigo-600 dark:text-indigo-400" /> Universal Karigar Metal Ledger
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="karigar-ledger" className="mt-4">
-          <UniversalLedger module="KARIGAR" title="Universal Karigar Live Metal Ledger" subtitle="Complete Traceability of Metal Issued, Returned & Karigar-to-Karigar Transfers" />
+          <UniversalLedger module="KARIGAR" hideHeader={true} hideStats={true} />
         </TabsContent>
 
         {/* TAB 1: GOLDSMITH MASTER & PROFILES DIRECTORY */}
         <TabsContent value="credentials" className="mt-4 space-y-4">
           {/* Search & Filter Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-muted/30 border border-border/70">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-card border border-border/80 shadow-2xs">
             <div className="relative flex-1 min-w-[240px]">
               <Search className="size-4 absolute left-3 top-2.5 text-muted-foreground pointer-events-none" />
               <Input
@@ -1618,7 +1229,7 @@ export function KarigarsPage() {
 
             <div className="flex items-center gap-2">
               <Select value={specFilter} onValueChange={setSpecFilter}>
-                <SelectTrigger className="h-9 text-xs w-44 bg-background font-semibold">
+                <SelectTrigger className="h-9 text-xs w-44 bg-background font-semibold rounded-lg">
                   <SelectValue placeholder="Specialization" />
                 </SelectTrigger>
                 <SelectContent className="font-semibold">
@@ -1634,36 +1245,51 @@ export function KarigarsPage() {
 
           <Panel
             title="Individual Karigar Profiles Directory"
-            subtitle="Click on any Karigar to open their isolated profile, balance passbook, and stock register"
+            subtitle="Click on any Karigar to view their balance passbook, job history, and stock register"
             action={
               !isKarigarUser && (
-                <Button size="sm" onClick={() => setIsCredentialOpen(true)} className="h-8 text-xs gap-1 bg-amber-600 hover:bg-amber-700 text-white font-bold">
-                  <Plus className="size-3.5" /> Create Karigar Profile
+                <Button size="sm" onClick={handleOpenNewKarigarModal} className="h-8 text-xs gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow-2xs">
+                  <Plus className="size-3.5" /> Add Karigar
                 </Button>
               )
             }
           >
-            <div className="rounded-xl border border-border/70 overflow-x-auto">
+            <div className="rounded-xl border border-border/80 overflow-x-auto bg-card shadow-2xs">
               <Table className="text-xs">
-                <TableHeader className="bg-amber-500/10 font-bold">
-                  <TableRow>
-                    <TableHead className="w-24">Karigar ID</TableHead>
-                    <TableHead>Artisan / Karigar Name</TableHead>
-                    <TableHead>Phone Number</TableHead>
-                    <TableHead>Specialization</TableHead>
-                    <TableHead className="text-right font-bold text-amber-900 dark:text-amber-300">Gold Issued</TableHead>
-                    <TableHead className="text-right font-bold text-emerald-900 dark:text-emerald-300">Gold Returned</TableHead>
-                    <TableHead className="text-right font-bold text-amber-950 dark:text-amber-200">Fine Gold Balance</TableHead>
-                    <TableHead className="text-right font-bold text-emerald-700">Cash Balance</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right w-44">Profile & Statement</TableHead>
+                <TableHeader className="bg-muted/50 border-b border-border/80">
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="w-24 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">ID</TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Artisan / Karigar Name</TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Phone</TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Specialization</TableHead>
+                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Gold Issued</TableHead>
+                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Gold Returned</TableHead>
+                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Fine Balance</TableHead>
+                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Cash Balance</TableHead>
+                    <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Status</TableHead>
+                    <TableHead className="text-right w-44 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredKarigars.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={10} className="py-12 text-center text-muted-foreground text-sm">
-                        No Karigars registered yet. Click "Create Karigar Profile" to add one!
+                      <TableCell colSpan={10} className="py-12 text-center">
+                        <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
+                          <div className="size-11 rounded-xl bg-muted/80 border border-border/80 flex items-center justify-center text-muted-foreground mb-3 shadow-2xs">
+                            <UserCheck className="size-5 text-amber-600 dark:text-amber-400" />
+                          </div>
+                          <p className="text-sm font-bold text-foreground">No Karigar Profiles Found</p>
+                          <p className="text-xs text-muted-foreground mt-1 mb-4">
+                            Register artisan goldsmiths and specialists to track metal issuance and stock vouchers.
+                          </p>
+                          <Button
+                            size="sm"
+                            onClick={handleOpenNewKarigarModal}
+                            className="h-8 text-xs gap-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow-2xs"
+                          >
+                            <Plus className="size-3.5" /> Add First Karigar
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -1812,228 +1438,6 @@ export function KarigarsPage() {
             )}
           </Panel>
         </TabsContent>
-
-        {/* TAB 3: ARTISAN JOBWORK & PRODUCTION TRACKER */}
-        <TabsContent value="jobwork" className="mt-4 space-y-4">
-          <Panel
-            title="Artisan Production Register"
-            subtitle="Track 100% Pure Gold Issued, 3-Stage Metal Additions/Subtractions, and Pure Gold Balance"
-          >
-            <div className="rounded-xl border border-border/70 overflow-x-auto">
-              <Table className="text-xs">
-                <TableHeader className="bg-amber-500/10 text-[11px] uppercase font-black border-b border-amber-500/20">
-                  <TableRow>
-                    <TableHead className="w-20 font-extrabold text-amber-950 dark:text-amber-300 px-2 py-2">Voucher</TableHead>
-                    <TableHead className="w-20 font-extrabold px-1.5 py-2">Date</TableHead>
-                    <TableHead className="font-extrabold px-2 py-2">Karigar Team</TableHead>
-                    <TableHead className="font-extrabold px-2 py-2">Ornament / Item</TableHead>
-                    <TableHead className="text-right font-extrabold text-amber-800 dark:text-amber-300 bg-amber-500/10 px-2 py-2">Issued Pure Gold</TableHead>
-                    <TableHead className="w-64 font-extrabold text-center px-2 py-2">3-Step Manufacturing Lifecycle</TableHead>
-                    <TableHead className="text-right font-extrabold text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 px-2 py-2">Ret Net Wt</TableHead>
-                    <TableHead className="text-right font-extrabold text-emerald-800 dark:text-emerald-300 px-2 py-2">Ret Fine</TableHead>
-                    <TableHead className="font-extrabold px-2 py-2 text-center">Status / Restock</TableHead>
-                    <TableHead className="text-right font-extrabold px-2 py-2">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {jobworkList.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={10} className="py-12 text-center text-muted-foreground text-sm">
-                        No jobwork orders recorded. Use STK ISSUE M button or Issue Pure Metal from Inventory to start!
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    (() => {
-                      const totalPages = Math.ceil(jobworkList.length / 15) || 1;
-                      const currentPage = Math.min(jobworkListPage, totalPages);
-                      const pagedJobs = jobworkList.slice((currentPage - 1) * 15, currentPage * 15);
-                      return pagedJobs.map((job) => {
-                      const issuedPure = Number(job.pureGoldIssued || job.fineGoldIssued) || 0;
-                      const initialIssued = issuedPure;
-                      const isFineItem = (job.itemName || "").toLowerCase().includes("fine");
-                      const stage = job.currentStage || (job.status === "Completed & Restocked" ? 4 : 1);
-                      const isCompleted = job.status === "Completed & Restocked" || job.status === "Completed & Inwarded" || stage >= 4;
-
-                      // Stage 1 (Casting)
-                      const stg1Added = Number(job.stage1MetalAdded) || 0;
-                      const stg1Net = stg1Added !== 0 ? initialIssued + stg1Added : initialIssued;
-                      const stg1Touch = Number(job.stage1Touch) || (isFineItem ? 99.9 : 99.5);
-                      const stg1Fine = parseFloat(((stg1Net * stg1Touch) / 100).toFixed(3));
-
-                      // Stage 2 (Setting)
-                      const stg2Added = Number(job.stage2MetalAdded) || 0;
-                      const stg2Net = stg2Added !== 0 ? stg1Net + stg2Added : stg1Net;
-                      const stg2Touch = Number(job.stage2Touch) || 91.6;
-                      const stg2Fine = parseFloat(((stg2Net * stg2Touch) / 100).toFixed(3));
-
-                      // Stage 3 (Polish/HUID)
-                      const stg3Added = Number(job.stage3MetalAdded) || 0;
-                      const stg3Sub = Number(job.stage3GramsSubtracted) || 0;
-                      const stg3Net = job.netWeight || ((stg3Added !== 0 || stg3Sub !== 0) ? stg2Net + stg3Added - stg3Sub : stg2Net);
-                      const stg3Touch = Number(job.stage3Touch) || 91.6;
-                      const stg3Fine = parseFloat(((stg3Net * stg3Touch) / 100).toFixed(3));
-
-                      // Active Stage Net, Touch, and Calculated Fine Gold
-                      let activeNet = initialIssued;
-                      let activeTouch = stg1Touch;
-                      let activeFine = stg1Fine;
-                      let stageName = "Stage 1 (Casting)";
-
-                      if (stage === 1) {
-                        activeNet = stg1Net > 0 ? stg1Net : initialIssued;
-                        activeTouch = stg1Touch;
-                        activeFine = stg1Fine;
-                        stageName = "Stage 1 (Casting)";
-                      } else if (stage === 2) {
-                        activeNet = stg2Net > 0 ? stg2Net : stg1Net;
-                        activeTouch = stg2Touch;
-                        activeFine = stg2Fine;
-                        stageName = "Stage 2 (Setting)";
-                      } else if (stage === 3) {
-                        activeNet = stg3Net > 0 ? stg3Net : stg2Net;
-                        activeTouch = stg3Touch;
-                        activeFine = stg3Fine;
-                        stageName = "Stage 3 (Polish/HUID)";
-                      } else {
-                        activeNet = job.netWeight || stg3Net;
-                        activeTouch = job.touchPurity || stg3Touch;
-                        activeFine = job.fineGoldReturned || parseFloat(((activeNet * activeTouch) / 100).toFixed(3));
-                        stageName = "Vault Restocked";
-                      }
-
-                      return (
-                        <TableRow key={job._id || job.jobNo} className="hover:bg-muted/30 transition-colors">
-                          <TableCell className="num font-black text-amber-700 dark:text-amber-400 whitespace-nowrap">{job.jobNo}</TableCell>
-                          <TableCell className="text-muted-foreground text-[11px] whitespace-nowrap">{job.issueDate}</TableCell>
-                          <TableCell className="font-bold text-foreground">{job.karigarName}</TableCell>
-                          <TableCell className="font-medium text-foreground">
-                            <div>
-                              <span className="font-extrabold">{job.itemName}</span>
-                              <div className="text-[10px] text-muted-foreground">Target: {job.targetPurity || "22K"} | Active: @{activeTouch}%</div>
-                            </div>
-                          </TableCell>
-                          <TableCell className="num text-right font-extrabold text-amber-800 dark:text-amber-300 bg-amber-500/5">{grams(issuedPure)}</TableCell>
-                          
-                          {/* 3-STEP MANUFACTURING LIFECYCLE STEPPER */}
-                          <TableCell className="px-2 py-2">
-                            <div className="flex items-center justify-between gap-1 p-1.5 rounded-lg bg-amber-500/5 border border-amber-300/40 text-[10px]">
-                              {/* Step 1 */}
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEditStageModal(job, 1)}
-                                title={`Step 1 (Casting): ${stg1Net.toFixed(3)}g @ ${stg1Touch}% Touch (${job.karigarName})`}
-                                className={`flex items-center gap-1 px-2 py-1 rounded font-bold cursor-pointer transition-all hover:scale-105 hover:shadow-xs ${
-                                  stage >= 1 ? "bg-amber-500 text-white hover:bg-amber-600" : "bg-muted text-muted-foreground hover:bg-muted/80"
-                                }`}
-                              >
-                                <span>1. Casting ({stg1Touch}%)</span>
-                                <Pencil className="size-2.5 opacity-80" />
-                              </button>
-                              <ArrowRight className="size-3 text-muted-foreground shrink-0" />
-                              {/* Step 2 */}
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEditStageModal(job, 2)}
-                                title={`Step 2 (Setting): ${stg2Net.toFixed(3)}g @ ${stg2Touch}% Touch (${job.karigar2Name || "Unassigned"})`}
-                                className={`flex items-center gap-1 px-2 py-1 rounded font-bold cursor-pointer transition-all hover:scale-105 hover:shadow-xs ${
-                                  stage >= 2 ? "bg-blue-600 text-white hover:bg-blue-700" : "bg-muted text-muted-foreground hover:bg-muted/80"
-                                }`}
-                              >
-                                <span>2. Setting ({stg2Touch}%)</span>
-                                <Pencil className="size-2.5 opacity-80" />
-                              </button>
-                              <ArrowRight className="size-3 text-muted-foreground shrink-0" />
-                              {/* Step 3 */}
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEditStageModal(job, 3)}
-                                title={`Step 3 (Polish/HUID): ${stg3Net.toFixed(3)}g @ ${stg3Touch}% Touch (${job.karigar3Name || "Unassigned"})`}
-                                className={`flex items-center gap-1 px-2 py-1 rounded font-bold cursor-pointer transition-all hover:scale-105 hover:shadow-xs ${
-                                  stage >= 3 ? "bg-emerald-600 text-white hover:bg-emerald-700" : "bg-muted text-muted-foreground hover:bg-muted/80"
-                                }`}
-                              >
-                                <span>3. Polish ({stg3Touch}%)</span>
-                                <Pencil className="size-2.5 opacity-80" />
-                              </button>
-                            </div>
-                          </TableCell>
-
-                          <TableCell className="num text-right font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-500/5">
-                            {grams(activeNet)}
-                          </TableCell>
-                          <TableCell className="num text-right font-bold text-emerald-600">
-                            <div>
-                              <span className="font-extrabold font-mono text-sm">{grams(activeFine)}</span>
-                              <div className="text-[10px] text-muted-foreground font-semibold">@{activeTouch}% Touch ({stageName})</div>
-                            </div>
-                          </TableCell>
-
-                          {/* ACTION BUTTON / STAGE ADVANCEMENT */}
-                          <TableCell className="text-center">
-                            {isCompleted ? (
-                              <Badge className="bg-emerald-100 text-emerald-900 border-emerald-400 font-extrabold text-[10px] px-2 py-0.5">
-                                <CheckCircle2 className="size-3 mr-1 inline" /> Vault Restocked
-                              </Badge>
-                            ) : stage === 1 ? (
-                              <Button size="sm" onClick={() => handleOpenHandoverModal(job, 2)} className="h-7 text-[10px] font-bold bg-amber-600 hover:bg-amber-700 text-white gap-1 shadow-2xs">
-                                Handover to Karigar 2 <ArrowRight className="size-3" />
-                              </Button>
-                            ) : stage === 2 ? (
-                              <Button size="sm" onClick={() => handleOpenHandoverModal(job, 3)} className="h-7 text-[10px] font-bold bg-blue-600 hover:bg-blue-700 text-white gap-1 shadow-2xs">
-                                Handover to Karigar 3 <ArrowRight className="size-3" />
-                              </Button>
-                            ) : (
-                              <Button size="sm" onClick={() => handleOpenRestockModal(job)} className="h-7 text-[10px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white gap-1 shadow-xs animate-pulse">
-                                <Boxes className="size-3" /> Restock to Vault
-                              </Button>
-                            )}
-                          </TableCell>
-
-                          <TableCell className="text-right">
-                            <Button size="icon" variant="ghost" className="size-7 text-destructive hover:bg-destructive/10" onClick={() => handleDeleteJobwork(job)}>
-                              <Trash2 className="size-3.5" />
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    });
-                    })()
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-            {jobworkList.length > 0 && (
-              <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2">
-                <span className="text-muted-foreground font-medium">
-                  Showing {(Math.min(jobworkListPage, Math.ceil(jobworkList.length / 15) || 1) - 1) * 15 + 1} to {Math.min(Math.min(jobworkListPage, Math.ceil(jobworkList.length / 15) || 1) * 15, jobworkList.length)} of {jobworkList.length} entries (15 per page)
-                </span>
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs px-2 gap-1"
-                    disabled={jobworkListPage <= 1}
-                    onClick={() => setJobworkListPage((p) => Math.max(1, p - 1))}
-                  >
-                    <ChevronLeft className="size-3.5" /> Previous
-                  </Button>
-                  <span className="font-bold text-muted-foreground">
-                    Page {Math.min(jobworkListPage, Math.ceil(jobworkList.length / 15) || 1)} of {Math.ceil(jobworkList.length / 15) || 1}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs px-2 gap-1"
-                    disabled={jobworkListPage >= (Math.ceil(jobworkList.length / 15) || 1)}
-                    onClick={() => setJobworkListPage((p) => Math.min(Math.ceil(jobworkList.length / 15) || 1, p + 1))}
-                  >
-                    Next <ChevronRight className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
-            )}
-          </Panel>
-        </TabsContent>
       </Tabs>
 
       {/* DEDICATED INDIVIDUAL KARIGAR PROFILE & ISOLATED STATEMENT MODAL */}
@@ -2107,9 +1511,9 @@ export function KarigarsPage() {
                 </div>
 
                 <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-300 shadow-2xs">
-                  <span className="text-[10px] text-amber-900 dark:text-amber-300 font-bold uppercase block">Active Production Jobs</span>
+                  <span className="text-[10px] text-amber-900 dark:text-amber-300 font-bold uppercase block">Voucher Transactions</span>
                   <span className="text-lg font-black font-mono text-amber-800 dark:text-amber-200">
-                    {selectedProfileKarigar.jobCount || profileData.jobworks?.length || 0} Active
+                    {(profileData.vouchers?.length || profileData.registerRows?.length || 0)} Entries
                   </span>
                 </div>
               </div>
@@ -2166,9 +1570,6 @@ export function KarigarsPage() {
                   </TabsTrigger>
                   <TabsTrigger value="ledger" className="text-xs font-bold gap-1">
                     <Receipt className="size-3.5" /> Financial & Metal Ledger ({profileData.ledgerEntries?.length || 0})
-                  </TabsTrigger>
-                  <TabsTrigger value="jobworks" className="text-xs font-bold gap-1">
-                    <Hammer className="size-3.5" /> Production Jobworks ({profileData.jobworks?.length || 0})
                   </TabsTrigger>
                 </TabsList>
 
@@ -2347,126 +1748,69 @@ export function KarigarsPage() {
                     );
                   })()}
                 </TabsContent>
-
-                {/* Sub-Tab 3: Isolated Jobwork Orders */}
-                <TabsContent value="jobworks" className="mt-3">
-                  {(() => {
-                    const jobs = profileData.jobworks || [];
-                    const totalPages = Math.ceil(jobs.length / 15) || 1;
-                    const currentPage = Math.min(profileJobPage, totalPages);
-                    const pagedRows = jobs.slice((currentPage - 1) * 15, currentPage * 15);
-
-                    return (
-                      <>
-                        <div className="rounded-xl border border-border overflow-x-auto">
-                          <Table className="text-xs">
-                            <TableHeader className="bg-amber-500/10 font-bold">
-                              <TableRow>
-                                <TableHead>Job No</TableHead>
-                                <TableHead>Date</TableHead>
-                                <TableHead>Item Name</TableHead>
-                                <TableHead>Target Purity</TableHead>
-                                <TableHead className="text-right">Issued Fine</TableHead>
-                                <TableHead className="text-right">Returned Fine</TableHead>
-                                <TableHead>Status</TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {jobs.length === 0 ? (
-                                <TableRow>
-                                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                                    No jobwork orders assigned to {selectedProfileKarigar.name}.
-                                  </TableCell>
-                                </TableRow>
-                              ) : (
-                                pagedRows.map((j: any) => (
-                                  <TableRow key={j._id || j.jobNo}>
-                                    <TableCell className="font-bold text-amber-700">{j.jobNo}</TableCell>
-                                    <TableCell className="text-muted-foreground">{j.issueDate}</TableCell>
-                                    <TableCell className="font-medium">{j.itemName}</TableCell>
-                                    <TableCell>{j.targetPurity}</TableCell>
-                                    <TableCell className="num text-right font-bold text-amber-800">{grams(j.fineGoldIssued || 0)}</TableCell>
-                                    <TableCell className="num text-right font-bold text-emerald-700">{j.fineGoldReturned ? grams(j.fineGoldReturned) : "—"}</TableCell>
-                                    <TableCell>
-                                      <StatusPill status={j.status || "Issued / In Production"} />
-                                    </TableCell>
-                                  </TableRow>
-                                ))
-                              )}
-                            </TableBody>
-                          </Table>
-                        </div>
-                        {jobs.length > 0 && (
-                          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border border-border/60 rounded-xl text-xs mt-2 print:hidden">
-                            <span className="text-muted-foreground font-medium">
-                              Showing {(currentPage - 1) * 15 + 1} to {Math.min(currentPage * 15, jobs.length)} of {jobs.length} entries (15 per page)
-                            </span>
-                            <div className="flex items-center gap-2">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-xs px-2 gap-1"
-                                disabled={currentPage <= 1}
-                                onClick={() => setProfileJobPage((p) => Math.max(1, p - 1))}
-                              >
-                                <ChevronLeft className="size-3.5" /> Previous
-                              </Button>
-                              <span className="font-bold text-muted-foreground">
-                                Page {currentPage} of {totalPages}
-                              </span>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-xs px-2 gap-1"
-                                disabled={currentPage >= totalPages}
-                                onClick={() => setProfileJobPage((p) => Math.min(totalPages, p + 1))}
-                              >
-                                Next <ChevronRight className="size-3.5" />
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-                      </>
-                    );
-                  })()}
-                </TabsContent>
               </Tabs>
             </div>
           )}
         </DialogContent>
       </Dialog>
 
-      {/* DIALOG 1: STK ISSUE M MODAL — ONE LOOK FULL PAGE VIEW (NO SCROLLBARS) */}
+      {/* DIALOG 1: ISSUE METAL TO KARIGAR */}
       <Dialog open={isStkIssueModalOpen} onOpenChange={setIsStkIssueModalOpen}>
-        <DialogContent className="max-w-[99vw] w-[99vw] sm:max-w-[99vw] max-h-[96vh] border-amber-400 shadow-2xl flex flex-col overflow-hidden p-3.5 sm:p-4 bg-background">
-          <form onSubmit={handleStkIssueSubmit} className="flex flex-col justify-between overflow-hidden gap-2.5">
-            <div className="space-y-2.5">
-              <DialogHeader className="border-b border-border pb-2">
-                <DialogTitle className="flex items-center justify-between text-base font-extrabold text-amber-950 dark:text-amber-200">
-                  <div className="flex items-center gap-2">
-                    <div className="flex size-8 items-center justify-center rounded-lg bg-amber-600 text-white shadow-xs">
-                      <Hammer className="size-4" />
-                    </div>
-                    <span>ISSUE VOUCHER (STK ISSUE M)</span>
+        <DialogContent className="max-w-5xl w-full max-h-[92vh] border border-border shadow-2xl flex flex-col overflow-hidden p-0 bg-background rounded-2xl">
+          <form onSubmit={handleStkIssueSubmit} className="flex flex-col h-full overflow-hidden">
+            <DialogHeader className="p-5 pb-4 border-b border-border bg-muted/30">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                    <Scale className="size-5" />
                   </div>
-                  <Badge className="bg-amber-600 text-white text-xs font-mono font-extrabold px-2.5 py-0.5">Group # KARIGAR</Badge>
-                </DialogTitle>
-                <DialogDescription className="text-xs font-medium">
-                  Issue fine gold bullion, ornaments, and diamonds to Karigar. (One-Look View — No Scrollbars)
-                </DialogDescription>
-              </DialogHeader>
+                  <div>
+                    <DialogTitle className="text-base font-bold text-foreground flex items-center gap-2">
+                      Issue Metal to Karigar
+                      <Badge variant="outline" className="font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/30">
+                        {vchSeries || "STK ISSUE M"}
+                      </Badge>
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                      Allocate fine bullion or stock metal directly from inventory to artisan account
+                    </DialogDescription>
+                  </div>
+                </div>
+                {(() => {
+                  const targetK = karigarList.find((k) => k.name === vchAccount || (k._id || k.code) === vchAccount);
+                  if (!targetK) return null;
+                  return (
+                    <div className="hidden sm:flex flex-col items-end text-xs">
+                      <span className="text-muted-foreground text-[11px]">Current Fine Balance</span>
+                      <span className={`font-mono font-bold ${(targetK.fineGoldBalance || 0) > 0 ? "text-amber-600 dark:text-amber-400" : "text-foreground"}`}>
+                        {(targetK.fineGoldBalance || 0).toFixed(3)} g
+                      </span>
+                    </div>
+                  );
+                })()}
+              </div>
+            </DialogHeader>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-2.5 rounded-xl bg-amber-500/10 border border-amber-300 text-xs">
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {/* Header Info Card: Karigar Selection, Date, Bill No */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 p-3.5 rounded-xl bg-muted/40 border border-border/80 text-xs">
                 <div>
-                  <Label className="font-extrabold text-amber-950 dark:text-amber-200 text-[11px]">Account (Karigar) *</Label>
+                  <Label className="font-semibold text-foreground text-xs mb-1.5 block">
+                    Select Karigar / Artisan <span className="text-destructive">*</span>
+                  </Label>
                   <Select value={vchAccount} onValueChange={setVchAccount}>
-                    <SelectTrigger className="h-8 text-xs bg-background font-bold border-amber-300">
-                      <SelectValue placeholder="Select Karigar..." />
+                    <SelectTrigger className="h-9 text-xs bg-background font-medium border-input">
+                      <SelectValue placeholder="Choose artisan / karigar..." />
                     </SelectTrigger>
-                    <SelectContent className="font-bold">
+                    <SelectContent className="max-h-60">
                       {karigarList.map((k) => (
                         <SelectItem key={k._id || k.code} value={k.name}>
-                          {k.name} ({k.code})
+                          <div className="flex items-center justify-between gap-3 w-full">
+                            <span>{k.name} ({k.code})</span>
+                            <span className="text-[11px] text-muted-foreground font-mono">
+                              Bal: {(k.fineGoldBalance || 0).toFixed(3)}g
+                            </span>
+                          </div>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -2474,162 +1818,246 @@ export function KarigarsPage() {
                 </div>
 
                 <div>
-                  <Label className="font-extrabold text-muted-foreground text-[11px]">Group #</Label>
-                  <Input value="KARIGAR" disabled className="h-8 text-xs font-bold bg-muted" />
+                  <Label className="font-semibold text-foreground text-xs mb-1.5 block">Issue Date</Label>
+                  <Input
+                    value={vchDate}
+                    onChange={(e) => setVchDate(e.target.value)}
+                    className="h-9 text-xs font-medium bg-background"
+                  />
                 </div>
 
                 <div>
-                  <Label className="font-extrabold text-amber-950 dark:text-amber-200 text-[11px]">Series</Label>
-                  <Input value={vchSeries} onChange={(e) => setVchSeries(e.target.value)} onFocus={(e) => e.target.select()} className="h-8 text-xs font-mono font-bold" />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-amber-950 dark:text-amber-200 text-[11px]">Date</Label>
-                  <Input value={vchDate} onChange={(e) => setVchDate(e.target.value)} onFocus={(e) => e.target.select()} className="h-8 text-xs font-mono font-bold" />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-amber-950 dark:text-amber-200 text-[11px]">Bill No</Label>
-                  <Input value={vchBillNo} onChange={(e) => setVchBillNo(e.target.value)} onFocus={(e) => e.target.select()} placeholder="e.g. IVL\101" className="h-8 text-xs font-mono font-bold text-amber-800" />
+                  <Label className="font-semibold text-foreground text-xs mb-1.5 block">Voucher / Bill No</Label>
+                  <Input
+                    value={vchBillNo}
+                    onChange={(e) => setVchBillNo(e.target.value)}
+                    placeholder="e.g. IVL-101"
+                    className="h-9 text-xs font-mono font-medium bg-background"
+                  />
                 </div>
               </div>
 
-              {/* TABLE CONTAINER: NO INTERNAL SCROLLBARS */}
-              <div className="rounded-xl border border-amber-300 overflow-hidden">
-                <Table className="w-full text-xs">
-                  <TableHeader className="bg-amber-500/20 font-black text-[11px] uppercase border-b border-amber-400">
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="w-[8%] px-1 py-1.5 text-center">Tag.No</TableHead>
-                      <TableHead className="w-[16%] px-1 py-1.5">Item Name</TableHead>
-                      <TableHead className="w-[5%] px-1 py-1.5 text-right">Pc</TableHead>
-                      <TableHead className="w-[11%] px-1 py-1.5">Remarks</TableHead>
-                      <TableHead className="w-[7%] px-1 py-1.5">Stamp</TableHead>
-                      <TableHead className="w-[8%] px-1 py-1.5 text-right">Wt.</TableHead>
-                      <TableHead className="w-[7%] px-1 py-1.5 text-right">Less</TableHead>
-                      <TableHead className="w-[8%] px-1 py-1.5 text-right">Net.Wt</TableHead>
-                      <TableHead className="w-[6%] px-1 py-1.5 text-right">Tunch</TableHead>
-                      <TableHead className="w-[6%] px-1 py-1.5 text-right">Wstg</TableHead>
-                      <TableHead className="w-[7%] px-1 py-1.5 text-right">Dia.Wt</TableHead>
-                      <TableHead className="w-[10%] px-1 py-1.5 text-right font-black text-amber-900 dark:text-amber-300">Fine</TableHead>
-                      <TableHead className="w-[4%] px-0 py-1.5 text-center"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {vchItems.map((row, idx) => (
-                      <TableRow key={idx} className="hover:bg-amber-500/5 transition-colors">
-                        <TableCell className="p-1">
-                          <Input value={row.tagNo} onChange={(e) => updateVchRow(idx, "tagNo", e.target.value)} onFocus={(e) => e.target.select()} className="h-8 text-xs font-mono font-bold px-1.5" placeholder="Tag#" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input value={row.itemName} onChange={(e) => updateVchRow(idx, "itemName", e.target.value)} onFocus={(e) => e.target.select()} className="h-8 text-xs font-extrabold px-1.5" placeholder="Fine Gold / Item" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" value={row.pc === 0 ? "" : row.pc} onChange={(e) => updateVchRow(idx, "pc", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0" className="h-8 text-xs font-mono text-right font-bold px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input value={row.remarks} onChange={(e) => updateVchRow(idx, "remarks", e.target.value)} onFocus={(e) => e.target.select()} placeholder="Remarks" className="h-8 text-xs px-1.5" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input value={row.stamp} onChange={(e) => updateVchRow(idx, "stamp", e.target.value)} onFocus={(e) => e.target.select()} className="h-8 text-xs font-bold px-1" placeholder="24K" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.001" value={row.grossWeight === 0 ? "" : row.grossWeight} onChange={(e) => updateVchRow(idx, "grossWeight", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0.000" className="h-8 text-xs font-mono text-right font-extrabold text-amber-900 border-amber-300 px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.001" value={row.lessWeight === 0 ? "" : row.lessWeight} onChange={(e) => updateVchRow(idx, "lessWeight", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0.000" className="h-8 text-xs font-mono text-right font-bold px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.001" value={row.netWeight === 0 ? "" : row.netWeight} readOnly className="h-8 text-xs font-mono text-right font-black bg-muted text-amber-950 px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.1" value={row.tunch === 0 ? "" : row.tunch} onChange={(e) => updateVchRow(idx, "tunch", e.target.value)} onFocus={(e) => e.target.select()} placeholder="99.9" className="h-8 text-xs font-mono text-right font-bold px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.1" value={row.wastage === 0 ? "" : row.wastage} onChange={(e) => updateVchRow(idx, "wastage", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0.0" className="h-8 text-xs font-mono text-right font-bold px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.01" value={row.diamondWeight === 0 ? "" : row.diamondWeight} onChange={(e) => updateVchRow(idx, "diamondWeight", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0.00" className="h-8 text-xs font-mono text-right text-blue-700 font-extrabold px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.001" value={row.fineGold === 0 ? "" : row.fineGold} onChange={(e) => updateVchRow(idx, "fineGold", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0.000" className="h-8 text-xs font-mono text-right font-black text-amber-900 bg-amber-100/60 border-amber-400 px-1" />
-                        </TableCell>
-                        <TableCell className="p-0.5 text-center">
-                          <Button type="button" size="icon" variant="ghost" className="size-6 text-destructive hover:bg-destructive/10" onClick={() => removeVchRow(idx)}>
-                            <Minus className="size-3.5" />
-                          </Button>
-                        </TableCell>
+              {/* Items Section - Row & Column Table Form */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-foreground">Metal Issue Items</h4>
+                    <p className="text-[11px] text-muted-foreground">Select from inventory stock or enter metal details directly</p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs gap-1 font-semibold border-border hover:bg-accent"
+                    onClick={addVchRow}
+                  >
+                    <Plus className="size-3.5 text-primary" /> Add Metal Line
+                  </Button>
+                </div>
+
+                <div className="rounded-xl border border-border overflow-x-auto bg-card">
+                  <Table className="w-full text-xs min-w-[840px]">
+                    <TableHeader className="bg-muted/60 font-semibold text-[11px] text-muted-foreground uppercase border-b border-border">
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="w-10 px-2.5 py-2.5 text-center">#</TableHead>
+                        <TableHead className="w-[26%] px-3 py-2.5">Select from Inventory</TableHead>
+                        <TableHead className="w-[24%] px-3 py-2.5">Name</TableHead>
+                        <TableHead className="w-[12%] px-2.5 py-2.5 text-center">Stamp</TableHead>
+                        <TableHead className="w-[13%] px-2.5 py-2.5 text-right">Wt (g)</TableHead>
+                        <TableHead className="w-[11%] px-2.5 py-2.5 text-right">Tounch (%)</TableHead>
+                        <TableHead className="w-[14%] px-2.5 py-2.5 text-right font-bold text-amber-700 dark:text-amber-400">Fine (g)</TableHead>
+                        <TableHead className="w-10 px-2 py-2.5 text-center"></TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {vchItems.map((row, idx) => (
+                        <TableRow key={idx} className="hover:bg-muted/30 transition-colors">
+                          {/* Row Index */}
+                          <TableCell className="p-2 text-center align-middle font-mono text-muted-foreground font-semibold text-xs">
+                            {idx + 1}
+                          </TableCell>
+
+                          {/* Inventory Lot Selector */}
+                          <TableCell className="p-2 align-middle">
+                            <Select
+                              value={row.sourceLotId || "manual"}
+                              onValueChange={(val) => updateVchRow(idx, "sourceLotId", val)}
+                            >
+                              <SelectTrigger className="h-9 text-xs bg-background border-border">
+                                <SelectValue placeholder="Pick from inventory..." />
+                              </SelectTrigger>
+                              <SelectContent className="max-h-60">
+                                <SelectItem value="manual" className="font-semibold text-muted-foreground">
+                                  Custom / Manual Metal Entry
+                                </SelectItem>
+                                {inventoryLots
+                                  .filter((l) => (Number(l.currentNetWeight !== undefined && l.currentNetWeight !== null ? l.currentNetWeight : (l.weight || l.grossWeight || 0))) > 0)
+                                  .map((lot) => {
+                                    const avail = (Number(lot.currentNetWeight !== undefined && lot.currentNetWeight !== null ? lot.currentNetWeight : (lot.weight || lot.grossWeight || 0))).toFixed(3);
+                                    return (
+                                      <SelectItem key={lot._id || lot.lot} value={lot._id || lot.lot}>
+                                        <span className="font-medium">{lot.itemName}</span>{" "}
+                                        <span className="text-[11px] text-muted-foreground">({lot.stamp || lot.purity || "24K"} • {avail}g avail)</span>
+                                      </SelectItem>
+                                    );
+                                  })}
+                              </SelectContent>
+                            </Select>
+                          </TableCell>
+
+                          {/* Metal / Item Name */}
+                          <TableCell className="p-2 align-middle">
+                            <Input
+                              value={row.itemName}
+                              onChange={(e) => updateVchRow(idx, "itemName", e.target.value)}
+                              placeholder="Metal Name (e.g. Fine Gold 24K)"
+                              className="h-9 text-xs font-semibold bg-background"
+                            />
+                          </TableCell>
+
+                          {/* Stamp */}
+                          <TableCell className="p-2 align-middle">
+                            <Input
+                              value={row.stamp}
+                              onChange={(e) => updateVchRow(idx, "stamp", e.target.value)}
+                              placeholder="24K, 22K"
+                              className="h-9 text-xs font-bold text-center bg-background"
+                            />
+                          </TableCell>
+
+                          {/* Weight */}
+                          <TableCell className="p-2 align-middle">
+                            <Input
+                              type="number"
+                              step="0.001"
+                              value={row.grossWeight === 0 ? "" : row.grossWeight}
+                              onChange={(e) => updateVchRow(idx, "grossWeight", e.target.value)}
+                              placeholder="0.000"
+                              className="h-9 text-xs font-mono text-right font-bold bg-background"
+                            />
+                          </TableCell>
+
+                          {/* Tounch */}
+                          <TableCell className="p-2 align-middle">
+                            <Input
+                              type="number"
+                              step="0.1"
+                              value={row.tunch === 0 ? "" : row.tunch}
+                              onChange={(e) => updateVchRow(idx, "tunch", e.target.value)}
+                              placeholder="99.9"
+                              className="h-9 text-xs font-mono text-right font-semibold bg-background"
+                            />
+                          </TableCell>
+
+                          {/* Fine (Auto Calculated) */}
+                          <TableCell className="p-2 align-middle">
+                            <Input
+                              readOnly
+                              tabIndex={-1}
+                              value={`${(Number(row.fineGold) || 0).toFixed(3)} g`}
+                              className="h-9 text-xs font-mono font-bold text-right bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300/80 dark:border-amber-700/80 cursor-default focus-visible:ring-0"
+                            />
+                          </TableCell>
+
+                          {/* Remove Button */}
+                          <TableCell className="p-2 text-center align-middle">
+                            {vchItems.length > 1 && (
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                                onClick={() => removeVchRow(idx)}
+                              >
+                                <Minus className="size-4" />
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               </div>
 
-              <div className="flex flex-wrap justify-between items-center gap-2">
-                <Button type="button" size="sm" variant="outline" className="h-8 text-xs gap-1 font-extrabold border-amber-400 text-amber-900 hover:bg-amber-100" onClick={addVchRow}>
-                  <Plus className="size-3.5" /> Add Item Line
-                </Button>
+              {/* Total Summary Footer */}
+              {(() => {
+                const totGross = vchItems.reduce((sum, r) => sum + (parseFloat(r.grossWeight) || 0), 0);
+                const totFine = vchItems.reduce((sum, r) => sum + (parseFloat(r.fineGold) || 0), 0);
 
-                {(() => {
-                  const totGross = vchItems.reduce((sum, r) => sum + (parseFloat(r.grossWeight) || 0), 0);
-                  const totFine = vchItems.reduce((sum, r) => sum + (parseFloat(r.fineGold) || 0), 0);
-                  const totDia = vchItems.reduce((sum, r) => sum + (parseFloat(r.diamondWeight) || 0), 0);
-
-                  return (
-                    <div className="flex flex-wrap items-center gap-3.5 text-xs font-bold p-2 rounded-xl bg-amber-500/10 border border-amber-300">
-                      <span>Total Gross Wt: <span className="font-mono text-amber-950 font-black">{totGross.toFixed(3)}g</span></span>
-                      <span>Total Dia Wt: <span className="font-mono text-blue-900 font-black">{totDia.toFixed(2)}ct</span></span>
-                      <span className="text-xs sm:text-sm bg-amber-600 text-white px-2.5 py-0.5 rounded-lg font-black shadow-2xs">
-                        Fine Gold Issued: {totFine.toFixed(3)}g
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-muted/40 border border-border/80 text-xs">
+                    <span className="text-muted-foreground font-medium">
+                      Summary: <span className="font-bold text-foreground">{vchItems.length} Metal Line{vchItems.length > 1 ? "s" : ""}</span>
+                    </span>
+                    <div className="flex items-center gap-4">
+                      <span>Total Wt: <span className="font-mono font-bold text-foreground">{totGross.toFixed(3)} g</span></span>
+                      <span className="px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold font-mono">
+                        Total Fine Gold: {totFine.toFixed(3)} g
                       </span>
                     </div>
-                  );
-                })()}
-              </div>
+                  </div>
+                );
+              })()}
             </div>
 
-            <DialogFooter className="border-t border-border pt-2.5">
-              <Button type="button" variant="outline" className="h-9 text-xs font-bold" onClick={() => setIsStkIssueModalOpen(false)}>
+            <DialogFooter className="p-4 border-t border-border bg-muted/30 flex items-center justify-end gap-2">
+              <Button type="button" variant="outline" className="h-9 text-xs font-semibold" onClick={() => setIsStkIssueModalOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" className="h-9 text-xs gap-2 font-black bg-amber-600 hover:bg-amber-700 text-white shadow-sm px-5">
-                <Hammer className="size-4" /> Save Issue Voucher (STK ISSUE M)
+              <Button type="submit" className="h-9 text-xs gap-2 font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm px-6">
+                <Hammer className="size-4" /> Save Issue Voucher
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* DIALOG 2: STK RECEIVE M MODAL — ONE LOOK FULL PAGE VIEW (NO SCROLLBARS) */}
+      {/* DIALOG 2: RECEIVE METAL / GOODS FROM KARIGAR */}
       <Dialog open={isStkReceiveModalOpen} onOpenChange={setIsStkReceiveModalOpen}>
-        <DialogContent className="max-w-[99vw] w-[99vw] sm:max-w-[99vw] max-h-[96vh] border-emerald-400 shadow-2xl flex flex-col overflow-hidden p-3.5 sm:p-4 bg-background">
-          <form onSubmit={handleStkReceiveSubmit} className="flex flex-col justify-between overflow-hidden gap-2.5">
-            <div className="space-y-2.5">
-              <DialogHeader className="border-b border-border pb-2">
-                <DialogTitle className="flex items-center justify-between text-base font-extrabold text-emerald-950 dark:text-emerald-200">
-                  <div className="flex items-center gap-2">
-                    <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-xs">
-                      <Boxes className="size-4" />
-                    </div>
-                    <span>RECEIVE VOUCHER (STK RECEIVE M)</span>
+        <DialogContent className="max-w-5xl w-full max-h-[92vh] border border-border shadow-2xl flex flex-col overflow-hidden p-0 bg-background rounded-2xl">
+          <form onSubmit={handleStkReceiveSubmit} className="flex flex-col h-full overflow-hidden">
+            <DialogHeader className="p-5 pb-4 border-b border-border bg-muted/30">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                    <Boxes className="size-5" />
                   </div>
-                  <Badge className="bg-emerald-600 text-white text-xs font-mono font-extrabold px-2.5 py-0.5">Group # KARIGAR</Badge>
-                </DialogTitle>
-                <DialogDescription className="text-xs font-medium">
-                  Receive finished ornaments, scrap gold, and diamonds from Karigar. (One-Look View — No Scrollbars)
-                </DialogDescription>
-              </DialogHeader>
+                  <div>
+                    <DialogTitle className="text-base font-bold text-foreground flex items-center gap-2">
+                      Receive Metal & Goods from Karigar
+                      <Badge variant="outline" className="font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-950/30">
+                        {recSeries || "STK RECEIVE M"}
+                      </Badge>
+                    </DialogTitle>
+                    <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                      Receive finished jewellery, scrap metal, or bullion back into stock vault
+                    </DialogDescription>
+                  </div>
+                </div>
+              </div>
+            </DialogHeader>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-300 text-xs">
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {/* Header Info Card */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 p-3.5 rounded-xl bg-muted/40 border border-border/80 text-xs">
                 <div>
-                  <Label className="font-extrabold text-emerald-950 dark:text-emerald-200 text-[11px]">Account (Karigar) *</Label>
+                  <Label className="font-semibold text-foreground text-xs mb-1.5 block">
+                    Select Karigar / Artisan <span className="text-destructive">*</span>
+                  </Label>
                   <Select value={recAccount} onValueChange={setRecAccount}>
-                    <SelectTrigger className="h-8 text-xs bg-background font-bold border-emerald-300">
-                      <SelectValue placeholder="Select Karigar..." />
+                    <SelectTrigger className="h-9 text-xs bg-background font-medium border-input">
+                      <SelectValue placeholder="Choose artisan / karigar..." />
                     </SelectTrigger>
-                    <SelectContent className="font-bold">
+                    <SelectContent className="max-h-60">
                       {karigarList.map((k) => (
                         <SelectItem key={k._id || k.code} value={k.name}>
-                          {k.name} ({k.code})
+                          <div className="flex items-center justify-between gap-3 w-full">
+                            <span>{k.name} ({k.code})</span>
+                            <span className="text-[11px] text-muted-foreground font-mono">
+                              Bal: {(k.fineGoldBalance || 0).toFixed(3)}g
+                            </span>
+                          </div>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -2637,141 +2065,176 @@ export function KarigarsPage() {
                 </div>
 
                 <div>
-                  <Label className="font-extrabold text-muted-foreground text-[11px]">Group #</Label>
-                  <Input value="KARIGAR" disabled className="h-8 text-xs font-bold bg-muted" />
+                  <Label className="font-semibold text-foreground text-xs mb-1.5 block">Receive Date</Label>
+                  <Input
+                    value={recDate}
+                    onChange={(e) => setRecDate(e.target.value)}
+                    className="h-9 text-xs font-medium bg-background"
+                  />
                 </div>
 
                 <div>
-                  <Label className="font-extrabold text-emerald-950 dark:text-emerald-200 text-[11px]">Series</Label>
-                  <Input value={recSeries} onChange={(e) => setRecSeries(e.target.value)} onFocus={(e) => e.target.select()} className="h-8 text-xs font-mono font-bold" />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-emerald-950 dark:text-emerald-200 text-[11px]">Date</Label>
-                  <Input value={recDate} onChange={(e) => setRecDate(e.target.value)} onFocus={(e) => e.target.select()} className="h-8 text-xs font-mono font-bold" />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-emerald-950 dark:text-emerald-200 text-[11px]">Bill No</Label>
-                  <Input value={recBillNo} onChange={(e) => setRecBillNo(e.target.value)} onFocus={(e) => e.target.select()} placeholder="e.g. RVL\101" className="h-8 text-xs font-mono font-bold text-emerald-800" />
+                  <Label className="font-semibold text-foreground text-xs mb-1.5 block">Voucher / Bill No</Label>
+                  <Input
+                    value={recBillNo}
+                    onChange={(e) => setRecBillNo(e.target.value)}
+                    placeholder="e.g. RVL-101"
+                    className="h-9 text-xs font-mono font-medium bg-background"
+                  />
                 </div>
               </div>
 
-              {/* TABLE CONTAINER: NO INTERNAL SCROLLBARS */}
-              <div className="rounded-xl border border-emerald-300 overflow-hidden">
-                <Table className="w-full text-xs">
-                  <TableHeader className="bg-emerald-500/20 font-black text-[11px] uppercase border-b border-emerald-400">
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="w-[8%] px-1 py-1.5 text-center">Tag.No</TableHead>
-                      <TableHead className="w-[16%] px-1 py-1.5">Item Name</TableHead>
-                      <TableHead className="w-[5%] px-1 py-1.5 text-right">Pc</TableHead>
-                      <TableHead className="w-[11%] px-1 py-1.5">Remarks</TableHead>
-                      <TableHead className="w-[7%] px-1 py-1.5">Stamp</TableHead>
-                      <TableHead className="w-[8%] px-1 py-1.5 text-right">Wt.</TableHead>
-                      <TableHead className="w-[7%] px-1 py-1.5 text-right">Less</TableHead>
-                      <TableHead className="w-[8%] px-1 py-1.5 text-right">Net.Wt</TableHead>
-                      <TableHead className="w-[6%] px-1 py-1.5 text-right">Tunch</TableHead>
-                      <TableHead className="w-[6%] px-1 py-1.5 text-right">Wstg</TableHead>
-                      <TableHead className="w-[7%] px-1 py-1.5 text-right">Dia.Wt</TableHead>
-                      <TableHead className="w-[10%] px-1 py-1.5 text-right font-black text-emerald-900 dark:text-emerald-300">Fine</TableHead>
-                      <TableHead className="w-[4%] px-0 py-1.5 text-center"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {recItems.map((row, idx) => (
-                      <TableRow key={idx} className="hover:bg-emerald-500/5 transition-colors">
-                        <TableCell className="p-1">
-                          <Input value={row.tagNo} onChange={(e) => updateRecRow(idx, "tagNo", e.target.value)} onFocus={(e) => e.target.select()} className="h-8 text-xs font-mono font-bold px-1.5" placeholder="Tag#" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input value={row.itemName} onChange={(e) => updateRecRow(idx, "itemName", e.target.value)} onFocus={(e) => e.target.select()} className="h-8 text-xs font-extrabold px-1.5" placeholder="GOLD RING / Item" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" value={row.pc === 0 ? "" : row.pc} onChange={(e) => updateRecRow(idx, "pc", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0" className="h-8 text-xs font-mono text-right font-bold px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input value={row.remarks} onChange={(e) => updateRecRow(idx, "remarks", e.target.value)} onFocus={(e) => e.target.select()} placeholder="Remarks" className="h-8 text-xs px-1.5" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input value={row.stamp} onChange={(e) => updateRecRow(idx, "stamp", e.target.value)} onFocus={(e) => e.target.select()} className="h-8 text-xs font-bold px-1" placeholder="18K" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.001" value={row.grossWeight === 0 ? "" : row.grossWeight} onChange={(e) => updateRecRow(idx, "grossWeight", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0.000" className="h-8 text-xs font-mono text-right font-extrabold text-emerald-900 border-emerald-300 px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.001" value={row.lessWeight === 0 ? "" : row.lessWeight} onChange={(e) => updateRecRow(idx, "lessWeight", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0.000" className="h-8 text-xs font-mono text-right font-bold px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.001" value={row.netWeight === 0 ? "" : row.netWeight} readOnly className="h-8 text-xs font-mono text-right font-black bg-muted text-emerald-950 px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.1" value={row.tunch === 0 ? "" : row.tunch} onChange={(e) => updateRecRow(idx, "tunch", e.target.value)} onFocus={(e) => e.target.select()} placeholder="80.0" className="h-8 text-xs font-mono text-right font-bold px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.1" value={row.wastage === 0 ? "" : row.wastage} onChange={(e) => updateRecRow(idx, "wastage", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0.0" className="h-8 text-xs font-mono text-right font-bold px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.01" value={row.diamondWeight === 0 ? "" : row.diamondWeight} onChange={(e) => updateRecRow(idx, "diamondWeight", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0.00" className="h-8 text-xs font-mono text-right text-blue-700 font-extrabold px-1" />
-                        </TableCell>
-                        <TableCell className="p-1">
-                          <Input type="number" step="0.001" value={row.fineGold === 0 ? "" : row.fineGold} onChange={(e) => updateRecRow(idx, "fineGold", e.target.value)} onFocus={(e) => e.target.select()} placeholder="0.000" className="h-8 text-xs font-mono text-right font-black text-emerald-900 bg-emerald-100/60 border-emerald-400 px-1" />
-                        </TableCell>
-                        <TableCell className="p-0.5 text-center">
-                          <Button type="button" size="icon" variant="ghost" className="size-6 text-destructive hover:bg-destructive/10" onClick={() => removeRecRow(idx)}>
-                            <Minus className="size-3.5" />
-                          </Button>
-                        </TableCell>
+              {/* Items Section - Row & Column Table Form */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-xs font-bold text-foreground">Received Items & Metal</h4>
+                    <p className="text-[11px] text-muted-foreground">List items, finished jewellery, or scrap gold received</p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs gap-1 font-semibold border-border hover:bg-accent"
+                    onClick={addRecRow}
+                  >
+                    <Plus className="size-3.5 text-primary" /> Add Item Line
+                  </Button>
+                </div>
+
+                <div className="rounded-xl border border-border overflow-x-auto bg-card">
+                  <Table className="w-full text-xs min-w-[760px]">
+                    <TableHeader className="bg-muted/60 font-semibold text-[11px] text-muted-foreground uppercase border-b border-border">
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="w-10 px-2.5 py-2.5 text-center">#</TableHead>
+                        <TableHead className="w-[38%] px-3 py-2.5">Name</TableHead>
+                        <TableHead className="w-[14%] px-2.5 py-2.5 text-center">Stamp</TableHead>
+                        <TableHead className="w-[16%] px-2.5 py-2.5 text-right">Wt (g)</TableHead>
+                        <TableHead className="w-[14%] px-2.5 py-2.5 text-right">Tounch (%)</TableHead>
+                        <TableHead className="w-[16%] px-2.5 py-2.5 text-right font-bold text-emerald-700 dark:text-emerald-400">Fine (g)</TableHead>
+                        <TableHead className="w-10 px-2 py-2.5 text-center"></TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {recItems.map((row, idx) => (
+                        <TableRow key={idx} className="hover:bg-muted/30 transition-colors">
+                          {/* Row Index */}
+                          <TableCell className="p-2 text-center align-middle font-mono text-muted-foreground font-semibold text-xs">
+                            {idx + 1}
+                          </TableCell>
+
+                          {/* Item Name */}
+                          <TableCell className="p-2 align-middle">
+                            <Input
+                              value={row.itemName}
+                              onChange={(e) => updateRecRow(idx, "itemName", e.target.value)}
+                              placeholder="Item Name (e.g. Gold Ring / Scrap)"
+                              className="h-9 text-xs font-semibold bg-background"
+                            />
+                          </TableCell>
+
+                          {/* Stamp */}
+                          <TableCell className="p-2 align-middle">
+                            <Input
+                              value={row.stamp}
+                              onChange={(e) => updateRecRow(idx, "stamp", e.target.value)}
+                              placeholder="22K, 18K"
+                              className="h-9 text-xs font-bold text-center bg-background uppercase"
+                            />
+                          </TableCell>
+
+                          {/* Weight */}
+                          <TableCell className="p-2 align-middle">
+                            <Input
+                              type="number"
+                              step="0.001"
+                              value={row.grossWeight === 0 ? "" : row.grossWeight}
+                              onChange={(e) => updateRecRow(idx, "grossWeight", e.target.value)}
+                              placeholder="0.000"
+                              className="h-9 text-xs font-mono text-right font-bold bg-background"
+                            />
+                          </TableCell>
+
+                          {/* Tounch */}
+                          <TableCell className="p-2 align-middle">
+                            <Input
+                              type="number"
+                              step="0.1"
+                              value={row.tunch === 0 ? "" : row.tunch}
+                              onChange={(e) => updateRecRow(idx, "tunch", e.target.value)}
+                              placeholder="91.6"
+                              className="h-9 text-xs font-mono text-right font-semibold bg-background"
+                            />
+                          </TableCell>
+
+                          {/* Fine (Auto Calculated) */}
+                          <TableCell className="p-2 align-middle">
+                            <Input
+                              readOnly
+                              tabIndex={-1}
+                              value={`${(Number(row.fineGold) || 0).toFixed(3)} g`}
+                              className="h-9 text-xs font-mono font-bold text-right bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300/80 dark:border-emerald-700/80 cursor-default focus-visible:ring-0"
+                            />
+                          </TableCell>
+
+                          {/* Remove Button */}
+                          <TableCell className="p-2 text-center align-middle">
+                            {recItems.length > 1 && (
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                                onClick={() => removeRecRow(idx)}
+                              >
+                                <Minus className="size-4" />
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               </div>
 
-              <div className="flex flex-wrap justify-between items-center gap-2">
-                <Button type="button" size="sm" variant="outline" className="h-8 text-xs gap-1 font-extrabold border-emerald-400 text-emerald-900 hover:bg-emerald-100" onClick={addRecRow}>
-                  <Plus className="size-3.5" /> Add Item Line
-                </Button>
+              {/* Total Summary Footer */}
+              {(() => {
+                const targetK = karigarList.find((k) => k.name === recAccount);
+                const lastBal = targetK ? (targetK.fineGoldBalance || 0) : 0;
+                const totGross = recItems.reduce((sum, r) => sum + (parseFloat(r.grossWeight) || 0), 0);
+                const totFineRet = recItems.reduce((sum, r) => sum + (parseFloat(r.fineGold) || 0), 0);
+                const netBal = lastBal - totFineRet;
 
-                {(() => {
-                  const targetK = karigarList.find((k) => k.name === recAccount);
-                  const lastBal = targetK ? (targetK.fineGoldBalance || 0) : 0;
-                  const totNet = recItems.reduce((sum, r) => sum + (parseFloat(r.netWeight) || 0), 0);
-                  const totFineRet = recItems.reduce((sum, r) => sum + (parseFloat(r.fineGold) || 0), 0);
-                  const totDiaRet = recItems.reduce((sum, r) => sum + (parseFloat(r.diamondWeight) || 0), 0);
-                  const netBal = lastBal - totFineRet;
-                  const opDia = targetK ? (targetK.diamondBalance || 0) : 0;
-                  const clDia = opDia - totDiaRet;
-
-                  return (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-bold p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-300">
-                      <div>
-                        <span className="text-[10px] text-muted-foreground block">Last Fine Bal</span>
-                        <span className="font-mono text-amber-900 font-black">{lastBal.toFixed(3)}g</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-muted-foreground block">Fine Returned</span>
-                        <span className="font-mono text-emerald-800 font-black">-{totFineRet.toFixed(3)}g</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-muted-foreground block">Closing Fine Bal</span>
-                        <span className="font-mono text-blue-900 text-sm font-black">{netBal.toFixed(3)}g</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-muted-foreground block">Cl.Dia Wt</span>
-                        <span className="font-mono text-purple-900 font-black">{clDia.toFixed(2)}ct</span>
-                      </div>
+                return (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-muted/40 border border-border/80 text-xs font-medium">
+                    <div>
+                      <span className="text-[11px] text-muted-foreground block">Prior Fine Balance</span>
+                      <span className="font-mono font-bold text-foreground">{lastBal.toFixed(3)} g</span>
                     </div>
-                  );
-                })()}
-              </div>
+                    <div>
+                      <span className="text-[11px] text-muted-foreground block">Total Wt Received</span>
+                      <span className="font-mono font-bold text-foreground">{totGross.toFixed(3)} g</span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-muted-foreground block">Fine Gold Returned</span>
+                      <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">-{totFineRet.toFixed(3)} g</span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-muted-foreground block">Closing Fine Balance</span>
+                      <span className="font-mono font-bold text-primary">{netBal.toFixed(3)} g</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
-            <DialogFooter className="border-t border-border pt-2.5">
-              <Button type="button" variant="outline" className="h-9 text-xs font-bold" onClick={() => setIsStkReceiveModalOpen(false)}>
+            <DialogFooter className="p-4 border-t border-border bg-muted/30 flex items-center justify-end gap-2">
+              <Button type="button" variant="outline" className="h-9 text-xs font-semibold" onClick={() => setIsStkReceiveModalOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" className="h-9 text-xs gap-2 font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm px-5">
-                <Boxes className="size-4" /> Save Receive Voucher (STK RECEIVE M)
+              <Button type="submit" className="h-9 text-xs gap-2 font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm px-6">
+                <Boxes className="size-4" /> Save Receive Voucher
               </Button>
             </DialogFooter>
           </form>
@@ -2792,30 +2255,45 @@ export function KarigarsPage() {
             </DialogHeader>
 
             <div className="grid gap-3.5 py-3 text-xs">
-              <div className="grid gap-1.5">
-                <Label className="font-semibold">Goldsmith / Karigar Name *</Label>
-                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter Goldsmith / Karigar Name" required />
-              </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1.5">
-                  <Label className="font-semibold">Phone Number</Label>
-                  <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Enter Phone Number" />
+                  <Label className="font-semibold text-xs flex items-center justify-between">
+                    <span>Karigar ID *</span>
+                    <span className="text-[10px] text-muted-foreground font-normal">Auto-suggested</span>
+                  </Label>
+                  <Input
+                    value={karigarCode}
+                    onChange={(e) => setKarigarCode(e.target.value.toUpperCase())}
+                    placeholder="e.g. KRG-105"
+                    className="h-9 font-mono font-bold uppercase text-amber-700 dark:text-amber-400 bg-amber-50/50 dark:bg-amber-950/20 border-amber-300 dark:border-amber-700"
+                    required
+                  />
                 </div>
                 <div className="grid gap-1.5">
-                  <Label className="font-semibold">Specialization</Label>
-                  <Select value={specialization} onValueChange={setSpecialization}>
-                    <SelectTrigger className="bg-background">
-                      <SelectValue placeholder="Select..." />
-                    </SelectTrigger>
-                    <SelectContent className="font-semibold">
-                      <SelectItem value="Casting & Moulding">Casting & Moulding</SelectItem>
-                      <SelectItem value="Antique Kundan">Antique Kundan</SelectItem>
-                      <SelectItem value="Diamond Setting">Diamond Setting</SelectItem>
-                      <SelectItem value="Polish & Finishing">Polish & Finishing</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <Label className="font-semibold text-xs">Phone Number</Label>
+                  <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Enter Phone Number" className="h-9" />
                 </div>
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label className="font-semibold text-xs">Goldsmith / Karigar Name *</Label>
+                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Enter Goldsmith / Karigar Name" className="h-9" required />
+              </div>
+
+              <div className="grid gap-1.5">
+                <Label className="font-semibold text-xs">Specialization</Label>
+                <Select value={specialization} onValueChange={setSpecialization}>
+                  <SelectTrigger className="h-9 bg-background">
+                    <SelectValue placeholder="Select Specialization..." />
+                  </SelectTrigger>
+                  <SelectContent className="font-semibold">
+                    <SelectItem value="General Ornaments">General Ornaments</SelectItem>
+                    <SelectItem value="Casting & Moulding">Casting & Moulding</SelectItem>
+                    <SelectItem value="Antique Kundan">Antique Kundan</SelectItem>
+                    <SelectItem value="Diamond Setting">Diamond Setting</SelectItem>
+                    <SelectItem value="Polish & Finishing">Polish & Finishing</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
@@ -2831,720 +2309,12 @@ export function KarigarsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* DIALOG: COMPLETE JOBWORK & RESTOCK FINISHED ITEM TO INVENTORY VAULT */}
-      <Dialog open={isRestockModalOpen} onOpenChange={setIsRestockModalOpen}>
-        <DialogContent className="sm:max-w-xl border-emerald-400 shadow-2xl bg-background">
-          <form onSubmit={handleCompleteAndRestockSubmit} className="space-y-4 text-xs">
-            <DialogHeader className="border-b border-border pb-3">
-              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-emerald-950 dark:text-emerald-200">
-                <div className="size-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold">
-                  <Boxes className="size-4" />
-                </div>
-                <span>Complete Jobwork & Restock Item to Inventory Vault</span>
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Enter finished item specs (Gross Wt, Net Wt, Touch %). This item will be restocked directly into Inventory Vault and Karigar gold liability reduced.
-              </DialogDescription>
-            </DialogHeader>
-
-            {restockJob && (
-              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-300 flex items-center justify-between text-xs font-semibold">
-                <div>
-                  <span className="font-extrabold text-amber-900 dark:text-amber-300">Job No: {restockJob.jobNo}</span>
-                  <div className="text-[11px] text-muted-foreground">Karigar: <strong>{restockJob.karigar3Name || restockJob.karigar2Name || restockJob.karigarName}</strong></div>
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground block">Pure Gold Issued</span>
-                  <span className="font-mono font-extrabold text-amber-800">{grams(restockJob.pureGoldIssued || restockJob.fineGoldIssued || 0)}</span>
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label className="font-extrabold text-xs">Finished Tag / Lot # *</Label>
-                  <Input
-                    placeholder="e.g. TAG-22K-BANG-001"
-                    value={restockForm.tagNo}
-                    onChange={(e) => setRestockForm({ ...restockForm, tagNo: e.target.value })}
-                    className="h-9 text-xs font-mono font-extrabold border-emerald-300"
-                  />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Finished Item Name *</Label>
-                  <Input
-                    placeholder="e.g. 22K Designer Gold Bangle"
-                    value={restockForm.itemName}
-                    onChange={(e) => setRestockForm({ ...restockForm, itemName: e.target.value })}
-                    className="h-9 text-xs font-bold"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <Label className="font-extrabold text-xs">Gross Weight (gms) *</Label>
-                  <Input
-                    type="number"
-                    step="0.001"
-                    value={restockForm.grossWeight}
-                    onChange={(e) => {
-                      const gr = e.target.value;
-                      const less = Number(restockForm.lessWeight) || 0;
-                      const net = Math.max(0, (Number(gr) || 0) - less);
-                      setRestockForm({ ...restockForm, grossWeight: gr, netWeight: String(net.toFixed(3)) });
-                    }}
-                    className="h-9 text-xs font-mono font-extrabold text-emerald-900 border-emerald-300"
-                  />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Less / Stones Wt (gms)</Label>
-                  <Input
-                    type="number"
-                    step="0.001"
-                    value={restockForm.lessWeight}
-                    onChange={(e) => {
-                      const less = e.target.value;
-                      const gr = Number(restockForm.grossWeight) || 0;
-                      const net = Math.max(0, gr - (Number(less) || 0));
-                      setRestockForm({ ...restockForm, lessWeight: less, netWeight: String(net.toFixed(3)) });
-                    }}
-                    className="h-9 text-xs font-mono font-bold"
-                  />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Net Weight (gms)</Label>
-                  <Input
-                    type="number"
-                    step="0.001"
-                    readOnly
-                    value={restockForm.netWeight}
-                    className="h-9 text-xs font-mono font-black bg-muted text-emerald-950"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <Label className="font-extrabold text-xs">Touch / Purity (%) *</Label>
-                  <div className="flex items-center gap-1.5">
-                    <Input
-                      type="number"
-                      step="0.1"
-                      placeholder="e.g. 91.6 or 99.5"
-                      value={restockForm.touchPurity}
-                      onChange={(e) => setRestockForm({ ...restockForm, touchPurity: e.target.value })}
-                      className="h-9 text-xs font-mono font-bold flex-1"
-                    />
-                    <Select
-                      onValueChange={(val) => setRestockForm({ ...restockForm, touchPurity: val })}
-                    >
-                      <SelectTrigger className="h-9 w-24 text-xs font-semibold px-2 bg-muted/40 shrink-0">
-                        <SelectValue placeholder="Quick Pick" />
-                      </SelectTrigger>
-                      <SelectContent className="font-bold">
-                        <SelectItem value="99.5">99.5% (24K)</SelectItem>
-                        <SelectItem value="91.6">91.6% (22K)</SelectItem>
-                        <SelectItem value="83.3">83.3% (20K)</SelectItem>
-                        <SelectItem value="75.0">75.0% (18K)</SelectItem>
-                        <SelectItem value="58.5">58.5% (14K)</SelectItem>
-                        <SelectItem value="99.9">99.9%</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Wastage (%)</Label>
-                  <Input
-                    type="number"
-                    step="0.1"
-                    value={restockForm.wastageGms}
-                    onChange={(e) => setRestockForm({ ...restockForm, wastageGms: e.target.value })}
-                    className="h-9 text-xs font-mono font-bold"
-                  />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Calculated Fine Gold</Label>
-                  <div className="h-9 rounded-md border border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center font-mono font-black text-emerald-900 dark:text-emerald-200">
-                    {grams(
-                      ((Number(restockForm.netWeight) || 0) *
-                        ((Number(restockForm.touchPurity) || 91.6) + (Number(restockForm.wastageGms) || 0))) /
-                        100
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <Label className="font-extrabold text-xs">Labour Rate (₹)</Label>
-                  <Input
-                    type="number"
-                    value={restockForm.labourRate}
-                    onChange={(e) => setRestockForm({ ...restockForm, labourRate: e.target.value })}
-                    className="h-9 text-xs font-bold"
-                  />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Labour Basis</Label>
-                  <Select
-                    value={restockForm.labourOn}
-                    onValueChange={(val) => setRestockForm({ ...restockForm, labourOn: val })}
-                  >
-                    <SelectTrigger className="h-9 text-xs font-semibold">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="font-semibold">
-                      <SelectItem value="Wt">Per Gram Weight</SelectItem>
-                      <SelectItem value="Pc">Per Piece</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Stock Gold Rate (₹/g)</Label>
-                  <Input
-                    type="number"
-                    value={restockForm.ratePerGram}
-                    onChange={(e) => setRestockForm({ ...restockForm, ratePerGram: e.target.value })}
-                    className="h-9 text-xs font-bold"
-                  />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Vault / Location</Label>
-                  <Input
-                    type="text"
-                    value={restockForm.warehouse || ""}
-                    onChange={(e) => setRestockForm({ ...restockForm, warehouse: e.target.value })}
-                    placeholder="Enter location manually..."
-                    className="h-9 text-xs font-bold"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setIsRestockModalOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" className="font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white gap-1">
-                <Boxes className="size-4" /> Restock Item to Inventory Vault & Settle Khata
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-      {/* DIALOG: MULTI-KARIGAR STAGE HANDOVER MODAL */}
-      <Dialog open={isHandoverModalOpen} onOpenChange={setIsHandoverModalOpen}>
-        <DialogContent className="sm:max-w-xl border-amber-400 shadow-2xl bg-background">
-          <form onSubmit={handleHandoverSubmit} className="space-y-4 text-xs">
-            <DialogHeader className="border-b border-border pb-3">
-              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-amber-950 dark:text-amber-200">
-                <div className="size-8 rounded-lg bg-amber-600 text-white flex items-center justify-center font-bold">
-                  <ArrowRight className="size-4" />
-                </div>
-                <span>Multi-Karigar Stage Handover (Step {handoverTargetStage - 1} → Step {handoverTargetStage})</span>
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Pass metal between Karigars. The metal difference (shortfall/loss) will automatically stay as a Fine Gold liability in the sending Karigar's Khata balance.
-              </DialogDescription>
-            </DialogHeader>
-
-            {handoverJob && (
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-300 space-y-2 text-xs">
-                <div className="flex items-center justify-between font-bold">
-                  <span>Job No: <strong className="text-amber-800">{handoverJob.jobNo}</strong> ({handoverJob.itemName})</span>
-                  <span>Sending Karigar: <strong className="text-amber-950 dark:text-amber-200">{handoverTargetStage === 2 ? handoverJob.karigarName : (handoverJob.karigar2Name || handoverJob.karigarName)}</strong></span>
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label className="font-extrabold text-xs">Returned Weight by Sender (gms) *</Label>
-                  <Input
-                    type="number"
-                    step="0.001"
-                    value={handoverRetWeight}
-                    onChange={(e) => setHandoverRetWeight(e.target.value)}
-                    placeholder="e.g. 95.000"
-                    className="h-9 text-xs font-mono font-extrabold text-amber-900 border-amber-300"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Touch / Purity (%) *</Label>
-                  <div className="flex items-center gap-1.5">
-                    <Input
-                      type="number"
-                      step="0.1"
-                      value={handoverTouch}
-                      onChange={(e) => setHandoverTouch(e.target.value)}
-                      placeholder="e.g. 99.5"
-                      className="h-9 text-xs font-mono font-bold flex-1"
-                      required
-                    />
-                    <Select
-                      onValueChange={(val) => setHandoverTouch(val)}
-                    >
-                      <SelectTrigger className="h-9 w-24 text-xs font-semibold px-2 bg-muted/40 shrink-0">
-                        <SelectValue placeholder="Quick Pick" />
-                      </SelectTrigger>
-                      <SelectContent className="font-bold">
-                        <SelectItem value="99.5">99.5% (24K)</SelectItem>
-                        <SelectItem value="91.6">91.6% (22K)</SelectItem>
-                        <SelectItem value="83.3">83.3% (20K)</SelectItem>
-                        <SelectItem value="75.0">75.0% (18K)</SelectItem>
-                        <SelectItem value="58.5">58.5% (14K)</SelectItem>
-                        <SelectItem value="99.9">99.9%</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Calculated Fine & Shortfall Liability Summary */}
-              {handoverJob && (
-                (() => {
-                  const issuedFine = handoverTargetStage === 2 ? (handoverJob.pureGoldIssued || handoverJob.fineGoldIssued || 0) : (handoverJob.stage1MetalAdded || handoverJob.pureGoldIssued || handoverJob.fineGoldIssued || 0);
-                  const retWt = Number(handoverRetWeight) || 0;
-                  const tch = Number(handoverTouch) || 99.5;
-                  const retFine = parseFloat(((retWt * tch) / 100).toFixed(3));
-                  const shortfall = parseFloat((issuedFine - retFine).toFixed(3));
-                  const senderName = handoverTargetStage === 2 ? handoverJob.karigarName : (handoverJob.karigar2Name || handoverJob.karigarName);
-
-                  return (
-                    <div className="p-3 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/40 border border-amber-300 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between font-bold">
-                        <span>Calculated Fine Gold Handed Over:</span>
-                        <span className="font-mono font-extrabold text-emerald-700">{retFine.toFixed(3)}g</span>
-                      </div>
-                      <div className="flex items-center justify-between font-bold text-amber-900 dark:text-amber-200">
-                        <span>Shortfall / Loss remaining with {senderName}:</span>
-                        <span className="font-mono font-black text-rose-600">{shortfall > 0 ? `${shortfall.toFixed(3)}g` : `0.000g`}</span>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground italic">
-                        * Note: {shortfall > 0 ? `${shortfall.toFixed(3)}g Fine Gold will remain as a Debit balance in ${senderName}'s Khata account (Karigar owes ${shortfall.toFixed(3)}g fine gold).` : `Zero shortfall. Entire metal transferred to next Karigar.`}
-                      </p>
-                    </div>
-                  );
-                })()
-              )}
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label className="font-extrabold text-xs">Select Next Karigar (Karigar {handoverTargetStage}) *</Label>
-                  <Select value={handoverNextKarigarId} onValueChange={setHandoverNextKarigarId}>
-                    <SelectTrigger className="h-9 text-xs font-bold border-amber-300 bg-background">
-                      <SelectValue placeholder="Select Karigar..." />
-                    </SelectTrigger>
-                    <SelectContent className="font-bold">
-                      {karigarList.map((k) => (
-                        <SelectItem key={k._id || k.code} value={k._id || k.code}>
-                          {k.name} ({k.specialization || k.code})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Next Stage Role / Work</Label>
-                  <Input
-                    value={handoverNextStageRole}
-                    onChange={(e) => setHandoverNextStageRole(e.target.value)}
-                    placeholder="e.g. Making & Setting"
-                    className="h-9 text-xs font-bold"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <DialogFooter className="border-t border-border pt-3 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setIsHandoverModalOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" className="font-extrabold bg-amber-600 hover:bg-amber-700 text-white gap-1">
-                <ArrowRight className="size-4" /> Confirm Stage Handover & Post Ledger
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* DIALOG: EDIT 3-STEP MANUFACTURING STAGE WORK DETAILS */}
-      <Dialog open={isEditStageModalOpen} onOpenChange={setIsEditStageModalOpen}>
-        <DialogContent className="sm:max-w-lg border-amber-400 shadow-2xl bg-background">
-          <form onSubmit={(e) => handleSaveEditStageSubmit(e, false)} className="space-y-4 text-xs">
-            <DialogHeader className="border-b border-border pb-3">
-              <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-amber-950 dark:text-amber-200">
-                <div className="size-8 rounded-lg bg-amber-600 text-white flex items-center justify-center font-bold">
-                  <Hammer className="size-4" />
-                </div>
-                <span>
-                  Edit Stage {editStageNo} Work — {editStageNo === 1 ? "1. Casting & Moulding" : editStageNo === 2 ? "2. Setting & Stones" : "3. Polishing & BIS"}
-                </span>
-              </DialogTitle>
-              <DialogDescription className="text-xs font-medium">
-                Set exact returned weight, touch purity (%), and karigar details for Step {editStageNo}.
-              </DialogDescription>
-            </DialogHeader>
-
-            {editStageJob && (
-              <div className="space-y-2">
-                {/* 3-Stage Workflow Stepper Banner */}
-                <div className="grid grid-cols-3 gap-1.5 p-2 rounded-xl bg-amber-500/10 border border-amber-300 text-[10px] font-bold">
-                  <div className={`p-1.5 rounded-lg text-center transition-all ${editStageNo === 1 ? "bg-amber-600 text-white shadow-xs font-black" : "bg-muted/50 text-foreground"}`}>
-                    <div>1. Casting</div>
-                    <div className="text-[9px] opacity-90">{editStageJob.stage1Touch || 99.5}% Touch</div>
-                  </div>
-                  <div className={`p-1.5 rounded-lg text-center transition-all ${editStageNo === 2 ? "bg-blue-600 text-white shadow-xs font-black" : "bg-muted/50 text-foreground"}`}>
-                    <div>2. Setting</div>
-                    <div className="text-[9px] opacity-90">{editStageJob.stage2Touch || 91.6}% Touch</div>
-                  </div>
-                  <div className={`p-1.5 rounded-lg text-center transition-all ${editStageNo === 3 ? "bg-emerald-600 text-white shadow-xs font-black" : "bg-muted/50 text-foreground"}`}>
-                    <div>3. Polish/HUID</div>
-                    <div className="text-[9px] opacity-90">{editStageJob.stage3Touch || 91.6}% Touch</div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-muted/40 border border-border text-xs font-bold">
-                  <span>Job: <strong className="text-amber-700">{editStageJob.jobNo}</strong> ({editStageJob.itemName})</span>
-                  <span className="text-muted-foreground">Target: <strong className="text-foreground">{editStageJob.targetPurity || "22K"}</strong></span>
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-3">
-              <div>
-                <Label className="font-extrabold text-xs">Assigned Artisan / Karigar *</Label>
-                <Select
-                  value={editStageKarigarId}
-                  onValueChange={(val) => {
-                    setEditStageKarigarId(val);
-                    const k = karigarList.find((k) => (k._id || k.code) === val);
-                    if (k) setEditStageKarigarName(k.name);
-                  }}
-                >
-                  <SelectTrigger className="h-9 text-xs font-bold bg-background border-amber-300">
-                    <SelectValue placeholder="Select Karigar..." />
-                  </SelectTrigger>
-                  <SelectContent className="font-bold">
-                    {karigarList.map((k) => (
-                      <SelectItem key={k._id || k.code} value={k._id || k.code}>
-                        {k.name} ({k.code}) — {k.specialization || "Artisan"}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <Label className="font-extrabold text-xs">Stage Work Role / Description</Label>
-                <Input
-                  value={editStageRole}
-                  onChange={(e) => setEditStageRole(e.target.value)}
-                  placeholder="e.g. Melting & Casting / Stone Setting / Polish"
-                  className="h-9 text-xs font-semibold"
-                />
-              </div>
-
-              {/* Stage Metal Input, Wt Added, Returned Weight & Touch Purity */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label className="font-extrabold text-xs">Metal Input (gms)</Label>
-                  <Input
-                    type="number"
-                    step="0.001"
-                    readOnly
-                    value={editStageInputWeight}
-                    className="h-9 text-xs font-mono font-black bg-muted text-amber-950 text-center"
-                  />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs text-blue-700 dark:text-blue-400">
-                    {editStageNo === 2 ? "Wt Added — Metal / Stones (gms)" : "Wt Added — Metal / Alloy (gms)"}
-                  </Label>
-                  <Input
-                    type="number"
-                    step="0.001"
-                    value={editStageWtAdded}
-                    onChange={(e) => {
-                      const added = e.target.value;
-                      setEditStageWtAdded(added);
-                      const inputWt = Number(editStageInputWeight) || 0;
-                      const addedWt = Number(added) || 0;
-                      const baseWt = parseFloat((inputWt + addedWt).toFixed(3));
-                      setEditStageBaseOutputWeight(String(baseWt));
-                      // Re-apply labour on top of new base
-                      const lbrRate = Number(editStageLabour);
-                      const finalWt = lbrRate > 0 && lbrRate <= 100
-                        ? parseFloat((baseWt + (baseWt * lbrRate) / 100).toFixed(3))
-                        : baseWt;
-                      setEditStageOutputWeight(String(finalWt));
-                    }}
-                    placeholder="0.000 (leave blank if none)"
-                    className="h-9 text-xs font-mono font-bold text-blue-700 dark:text-blue-400 border-blue-400 text-center focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label className="font-extrabold text-xs">Returned Wt (gms) *</Label>
-                  <Input
-                    type="number"
-                    step="0.001"
-                    value={editStageOutputWeight}
-                    onChange={(e) => {
-                      const outVal = e.target.value;
-                      // When user types directly → treat as base (pre-labour), clear labour
-                      setEditStageOutputWeight(outVal);
-                      setEditStageBaseOutputWeight(outVal);
-                      setEditStageLabour("");
-                      const inputWt = Number(editStageInputWeight) || 0;
-                      const outWt = Number(outVal) || 0;
-                      const implied = parseFloat((outWt - inputWt).toFixed(3));
-                      setEditStageWtAdded(implied !== 0 ? String(implied) : "");
-                    }}
-                    placeholder="e.g. 50.000"
-                    className="h-9 text-xs font-mono font-black text-amber-900 border-amber-400 text-center focus:ring-amber-500"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Touch / Purity (%) *</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    value={editStageTouch}
-                    onChange={(e) => setEditStageTouch(e.target.value)}
-                    placeholder={editStageNo === 1 ? "99.5" : "91.6"}
-                    className="h-9 text-xs font-mono font-black text-amber-900 border-amber-400 text-center bg-amber-500/5 focus:bg-background focus:ring-amber-500"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Quick Preset Purity Buttons */}
-              <div className="flex items-center justify-between gap-1 pt-0.5">
-                <span className="text-[11px] font-bold text-muted-foreground whitespace-nowrap">Quick Touch:</span>
-                <div className="flex items-center gap-1 flex-wrap justify-end">
-                  {[
-                    { label: "99.9%", val: "99.9" },
-                    { label: "99.5% (24K)", val: "99.5" },
-                    { label: "91.6% (22K)", val: "91.6" },
-                    { label: "83.3% (20K)", val: "83.3" },
-                    { label: "75.0% (18K)", val: "75.0" },
-                    { label: "58.5% (14K)", val: "58.5" },
-                  ].map((p) => (
-                    <button
-                      key={p.val}
-                      type="button"
-                      onClick={() => setEditStageTouch(p.val)}
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold border transition-all cursor-pointer ${
-                        String(editStageTouch) === p.val
-                          ? "bg-amber-600 text-white border-amber-600 shadow-xs scale-105"
-                          : "bg-muted/60 hover:bg-amber-100 dark:hover:bg-amber-950 text-foreground border-border"
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Calculated Stage Output Summary Card */}
-              {(() => {
-                const inputWt = Number(editStageInputWeight) || 0;
-                const netOutputWt = Number(editStageOutputWeight) || 0;
-                const addedWt = Number(editStageWtAdded) || 0;
-                const changeWt = parseFloat((netOutputWt - inputWt).toFixed(3));
-                const touchPurity = Number(editStageTouch) || (editStageNo === 1 ? 99.5 : 91.6);
-                const fineOutput = parseFloat(((netOutputWt * touchPurity) / 100).toFixed(3));
-                const nextRecipient = editStageNo === 1 ? (editStageJob?.karigar2Name || "Karigar 2 (Setting)") : editStageNo === 2 ? (editStageJob?.karigar3Name || "Karigar 3 (Polish)") : "Inventory Vault";
-
-                return (
-                  <div className="p-3 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/40 border border-amber-300 space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between font-bold">
-                      <span className="text-amber-950 dark:text-amber-200">Stage Net Handover Weight:</span>
-                      <span className="font-mono text-sm font-black text-amber-900">{netOutputWt.toFixed(3)} g</span>
-                    </div>
-                    {addedWt !== 0 && (
-                      <div className="flex items-center justify-between font-bold">
-                        <span className="text-blue-700 dark:text-blue-300">Wt Added this Stage:</span>
-                        <span className="font-mono text-sm font-black text-blue-700 dark:text-blue-400">
-                          {addedWt >= 0 ? "+" : ""}{addedWt.toFixed(3)} g
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between font-bold">
-                      <span className="text-emerald-950 dark:text-emerald-200">Calculated Fine Gold Output ({nextRecipient}):</span>
-                      <span className="font-mono text-sm font-black text-emerald-700">
-                        {fineOutput.toFixed(3)} g <span className="text-[11px] font-semibold text-muted-foreground">({netOutputWt.toFixed(3)}g × {touchPurity}%)</span>
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground italic">
-                      * Net metal change: {changeWt >= 0 ? `+${changeWt.toFixed(3)}g (Metal Added / Cr)` : `${changeWt.toFixed(3)}g (Metal Loss / Dr)`} recorded in {editStageKarigarName || 'Karigar'}'s Khata balance.
-                    </p>
-                  </div>
-                );
-              })()}
-
-              {/* Labour Rate & Calculated Labour Amount */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label className="font-extrabold text-xs">Stage Labour Rate / %</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    value={editStageLabour}
-                    onChange={(e) => {
-                      const rate = e.target.value;
-                      setEditStageLabour(rate);
-                      const baseWt = Number(editStageBaseOutputWeight) || Number(editStageOutputWeight) || 0;
-                      const labourRate = Number(rate);
-                      if (labourRate > 0 && labourRate <= 100) {
-                        // Add labour grams to base weight → update Returned Wt
-                        const labourGrams = (baseWt * labourRate) / 100;
-                        const finalWt = parseFloat((baseWt + labourGrams).toFixed(3));
-                        setEditStageOutputWeight(String(finalWt));
-                      } else {
-                        // Flat ₹/g or cleared → restore base weight
-                        setEditStageOutputWeight(String(parseFloat(Number(baseWt).toFixed(3))));
-                      }
-                    }}
-                    placeholder="e.g. 150 or 2%"
-                    className="h-9 text-xs font-mono font-bold"
-                  />
-                </div>
-
-                <div>
-                  <Label className="font-extrabold text-xs">Instructions / Artisan Notes</Label>
-                  <Input
-                    value={editStageInstruction}
-                    onChange={(e) => setEditStageInstruction(e.target.value)}
-                    placeholder="Enter specific instructions or notes..."
-                    className="h-9 text-xs font-medium"
-                  />
-                </div>
-              </div>
-
-              {/* Labour Calculation Summary */}
-              {editStageLabour !== "" && Number(editStageLabour) > 0 && (() => {
-                const baseWt = Number(editStageBaseOutputWeight) || 0;
-                const finalWt = Number(editStageOutputWeight) || 0;
-                const labourRate = Number(editStageLabour);
-                const isPercent = labourRate <= 100;
-                const labourGrams = isPercent ? parseFloat((finalWt - baseWt).toFixed(4)) : 0;
-                const labourRs = !isPercent ? parseFloat((finalWt * labourRate).toFixed(2)) : 0;
-                return (
-                  <div className="p-3 rounded-xl bg-gradient-to-r from-violet-50 to-purple-50 dark:from-violet-950/30 dark:to-purple-950/30 border border-violet-300 dark:border-violet-700 space-y-1 text-xs">
-                    <div className="flex items-center justify-between font-black text-[11px] text-violet-800 dark:text-violet-300 mb-1 uppercase tracking-wide">
-                      <span>Labour Calculation — Step {editStageNo}</span>
-                    </div>
-                    <div className="flex items-center justify-between font-bold">
-                      <span className="text-muted-foreground">Base Weight (pre-labour):</span>
-                      <span className="font-mono font-black">{baseWt.toFixed(3)} g</span>
-                    </div>
-                    <div className="flex items-center justify-between font-bold">
-                      <span className="text-muted-foreground">Labour Rate:</span>
-                      <span className="font-mono font-black">{labourRate}{isPercent ? "%" : " \u20b9/g"}</span>
-                    </div>
-                    {isPercent && (
-                      <div className="flex items-center justify-between font-bold">
-                        <span className="text-violet-700 dark:text-violet-300">+ Labour Added (gms):</span>
-                        <span className="font-mono font-black text-violet-700 dark:text-violet-300">
-                          +{labourGrams.toFixed(4)} g <span className="text-[10px] font-semibold text-muted-foreground">({baseWt.toFixed(3)}g \u00d7 {labourRate}%)</span>
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between font-bold border-t border-violet-200 dark:border-violet-800 pt-1 mt-1">
-                      <span className="text-violet-900 dark:text-violet-200 font-black">
-                        {isPercent ? "Final Returned Wt (with Labour):" : "Labour Charge:"}
-                      </span>
-                      <span className="font-mono text-sm font-black text-violet-700 dark:text-violet-300">
-                        {isPercent
-                          ? <>{finalWt.toFixed(3)} g <span className="text-[10px] font-semibold text-muted-foreground">({baseWt.toFixed(3)} + {labourGrams.toFixed(4)}g labour)</span></>
-                          : <>\u20b9 {labourRs.toFixed(2)} <span className="text-[10px] font-semibold text-muted-foreground">({finalWt.toFixed(3)}g \u00d7 \u20b9{labourRate}/g)</span></>
-                        }
-                      </span>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-
-            <DialogFooter className="border-t border-border pt-3 flex flex-wrap items-center justify-between gap-2">
-              <Button type="button" variant="outline" onClick={() => setIsEditStageModalOpen(false)}>
-                Cancel
-              </Button>
-              <div className="flex items-center gap-2">
-                <Button type="submit" className="font-extrabold bg-amber-600 hover:bg-amber-700 text-white gap-1">
-                  <CheckCircle2 className="size-4" /> Save Step {editStageNo}
-                </Button>
-                {editStageNo === 1 && (
-                  <Button
-                    type="button"
-                    onClick={() => handleSaveEditStageSubmit(undefined, true)}
-                    className="font-extrabold bg-blue-600 hover:bg-blue-700 text-white gap-1 shadow-xs"
-                  >
-                    <span>Save & Next Step (to Step 2)</span>
-                    <ArrowRight className="size-4" />
-                  </Button>
-                )}
-                {editStageNo === 2 && (
-                  <Button
-                    type="button"
-                    onClick={() => handleSaveEditStageSubmit(undefined, true)}
-                    className="font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white gap-1 shadow-xs"
-                  >
-                    <span>Save & Next Step (to Step 3)</span>
-                    <ArrowRight className="size-4" />
-                  </Button>
-                )}
-                {editStageNo === 3 && (
-                  <Button
-                    type="button"
-                    onClick={async () => {
-                      if (!editStageTouch || isNaN(Number(editStageTouch)) || Number(editStageTouch) <= 0) {
-                        toast.error("Please enter Step 3 Touch / Purity (%)");
-                        return;
-                      }
-                      await handleSaveEditStageSubmit(undefined, false);
-                      setIsEditStageModalOpen(false);
-                      const currentJobObj = {
-                        ...editStageJob,
-                        grossWeight: editStageOutputWeight ? Number(editStageOutputWeight) : editStageJob.grossWeight,
-                        netWeight: editStageOutputWeight ? Number(editStageOutputWeight) : editStageJob.netWeight,
-                        stage3Touch: Number(editStageTouch),
-                        touchPurity: Number(editStageTouch),
-                        currentStage: 3,
-                      };
-                      handleOpenRestockModal(currentJobObj);
-                    }}
-                    className="font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white gap-1 shadow-sm"
-                  >
-                    <Boxes className="size-4" /> Save & Restock Vault
-                  </Button>
-                )}
-              </div>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {/* 3-STEP KARIGAR RECEIPT & INVENTORY INWARD WIZARD */}
+      <KarigarReceiveWizardModal
+        open={isReceiveWizardOpen}
+        onOpenChange={setIsReceiveWizardOpen}
+        onSuccess={loadData}
+      />
     </div>
   );
 }

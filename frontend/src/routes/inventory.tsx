@@ -85,6 +85,7 @@ import {
   getKarigarsApi,
   issueMetalFromInventoryApi,
 } from "@/lib/api";
+import { KarigarReceiveWizardModal } from "@/components/karigar/KarigarReceiveWizardModal";
 import {
   exportInventoryToExcel,
   exportInventoryToPdf,
@@ -113,7 +114,7 @@ interface OpenStockRow {
   itemName: string;
   stamp: string; // 22K, 24K, 18K
   unit: string; // Gm, Pc, Kg
-  pc: number;
+  pc?: number | ""; // Optional Pieces
   grossWeight: number;
   lessWeight: number;
   netWeight: number; // Gross - Less
@@ -162,7 +163,7 @@ export function InventoryPage() {
       itemName: "",
       stamp: "",
       unit: "Gm",
-      pc: 0,
+      pc: "",
       grossWeight: 0,
       lessWeight: 0,
       netWeight: 0,
@@ -186,8 +187,9 @@ export function InventoryPage() {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
 
-  // Issue Pure Metal to Karigar Modal State
+  // Issue Pure Metal & Receive Finished Goods from Karigar
   const [isIssueMetalOpen, setIsIssueMetalOpen] = useState(false);
+  const [isReceiveFromKarigarOpen, setIsReceiveFromKarigarOpen] = useState(false);
   const [karigarList, setKarigarList] = useState<any[]>([]);
   const [issueMetalForm, setIssueMetalForm] = useState<any>({
     lotId: "",
@@ -272,7 +274,7 @@ export function InventoryPage() {
     category: "Gold Jewellery",
     stamp: "22K",
     unit: "Gm",
-    pieces: 1,
+    pieces: 0,
     grossWeight: 0,
     lessWeight: 0,
     weight: 0,
@@ -318,8 +320,8 @@ export function InventoryPage() {
       const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : (item.weight !== undefined ? Number(item.weight) : Math.max(0, gr - less));
       const lbr = Number(item.labourRate) || 0;
       const lbrOn = item.labourOn || "Wt";
-      const pc = Number(item.pieces) || 1;
-      const lbrAmt = lbrOn === "Pc" ? pc * lbr : net * lbr;
+      const pc = Number(item.pieces) || 0;
+      const lbrAmt = lbrOn === "Pc" ? (pc > 0 ? pc : 1) * lbr : net * lbr;
       const other = Number(item.otherCharges) || 0;
       const newStockVal = val > 0 ? Math.round(net * val + lbrAmt + other) : (lbr > 0 || other > 0 ? Math.round(lbrAmt + other) : 0);
 
@@ -453,12 +455,12 @@ export function InventoryPage() {
         const fineGold = (net * totalTouch) / 100;
         const fineSilver = (updated.unit || "Gm").includes("Silver") ? (net * totalTouch) / 100 : 0;
 
-        const pc = Number(updated.pc) || 1;
+        const pc = Number(updated.pc) || 0;
         const rate = Number(updated.rate) || 0;
         const lbr = Number(updated.labourRate) || 0;
         const other = Number(updated.otherCharges) || 0;
 
-        const lineLabour = (updated.labourOn || "Wt") === "Pc" ? pc * lbr : net * lbr;
+        const lineLabour = (updated.labourOn || "Wt") === "Pc" ? (pc > 0 ? pc : 1) * lbr : net * lbr;
         const totalVal = Math.round(net * rate + lineLabour + other);
 
         updated.stamp = updated.stamp || "22K";
@@ -556,7 +558,7 @@ export function InventoryPage() {
         itemName: "",
         stamp: "22K",
         unit: "Gm",
-        pc: 1,
+        pc: "",
         grossWeight: 0,
         lessWeight: 0,
         netWeight: 0,
@@ -606,6 +608,7 @@ export function InventoryPage() {
     try {
       const lotPromises = openStockRows.map(async (row, idx) => {
         const lotCode = `LOT-OPEN-${openStockBillNo}-${String(idx + 1).padStart(2, "0")}`;
+        const pcsVal = row.pc === "" || row.pc === undefined ? 0 : Number(row.pc);
         const lotPayload = {
           lot: lotCode,
           sku: lotCode,
@@ -626,8 +629,8 @@ export function InventoryPage() {
           labourRate: Number(row.labourRate) || 0,
           labourOn: row.labourOn,
           otherCharges: Number(row.otherCharges) || 0,
-          pieces: row.pc,
-          openingQuantity: row.pc,
+          pieces: pcsVal,
+          openingQuantity: pcsVal,
           openingGrossWeight: row.grossWeight,
           openingNetWeight: row.netWeight,
           openingValue: Number(row.total) || 0,
@@ -689,10 +692,7 @@ export function InventoryPage() {
   const handleOpenEditProduct = (item: any) => {
     const curPcs = item.pieces !== undefined ? Number(item.pieces) : (item.openingQuantity !== undefined ? Number(item.openingQuantity) : 0);
     const curNet = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : (item.weight !== undefined ? Number(item.weight) : 0);
-    const isOut =
-      (item.status === "Out of Stock" && curPcs <= 0 && curNet <= 0) ||
-      curPcs <= 0 ||
-      curNet <= 0;
+    const isOut = item.status === "Out of Stock" || curNet <= 0;
 
     const gr = Number(item.grossWeight) > 0 ? Number(item.grossWeight) : (Number(item.openingGrossWeight) || 0);
     const less = Number(item.lessWeight) || 0;
@@ -701,7 +701,7 @@ export function InventoryPage() {
       : (item.openingNetWeight !== undefined && Number(item.openingNetWeight) > 0
           ? Number(item.openingNetWeight)
           : Math.max(0, gr - less));
-    const pcs = Number(item.pieces) > 0 ? Number(item.pieces) : (Number(item.openingQuantity) > 0 ? Number(item.openingQuantity) : 1);
+    const pcs = Number(item.pieces) >= 0 ? Number(item.pieces) : (Number(item.openingQuantity) >= 0 ? Number(item.openingQuantity) : 0);
 
     let rawStamp = String(item.stamp || item.purity || "").toUpperCase();
     let stampVal = "22K";
@@ -776,16 +776,16 @@ export function InventoryPage() {
 
       const goldFine = (net * totalTouch) / 100;
       const silverFine = (editProduct.unit || "Gm").includes("Silver") ? (net * totalTouch) / 100 : 0;
-      const pc = Number(editProduct.pieces) || 1;
+      const pc = editProduct.pieces === "" || editProduct.pieces === undefined ? 0 : Number(editProduct.pieces);
       const rate = Number(editProduct.ratePerGram) || 0;
       const lbr = Number(editProduct.labourRate) || 0;
       const other = Number(editProduct.otherCharges) || 0;
 
-      const lineLabour = editProduct.labourOn === "Pc" ? pc * lbr : net * lbr;
+      const lineLabour = editProduct.labourOn === "Pc" ? (pc > 0 ? pc : 1) * lbr : net * lbr;
       const totalVal = (rate > 0 || lbr > 0 || other > 0) ? Math.round(net * rate + lineLabour + other) : 0;
 
       const isRestocking = Boolean(editProduct.isRestocking);
-      const isNowInStock = pc > 0 && net > 0;
+      const isNowInStock = net > 0 || pc > 0;
 
       const updatePayload = {
         itemName: editProduct.itemName,
@@ -847,7 +847,7 @@ export function InventoryPage() {
       else if (/\b14k\b/i.test(str)) t = 58.5;
       else {
         const numMatch = str.match(/([0-9]+(\.[0-9]+)?)/);
-        t = numMatch ? parseFloat(numMatch[1]) : ((l.itemName || "").toLowerCase().includes("fine") ? 99.5 : 91.6);
+        t = numMatch && numMatch[1] ? parseFloat(numMatch[1]) : ((l.itemName || "").toLowerCase().includes("fine") ? 99.5 : 91.6);
       }
     }
     let label = `${t}%`;
@@ -919,21 +919,22 @@ export function InventoryPage() {
   // Summary Metrics
   const totalProducts = lotList.length;
   const totalPieces = lotList.reduce((s, item) => {
-    if (item.status === "Out of Stock") return s;
+    const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
+    if (net <= 0) return s;
     return s + Math.max(0, Number(item.pieces) || 0);
   }, 0);
   const totalGrossWeight = lotList.reduce((s, item) => {
-    if (item.status === "Out of Stock" || Number(item.pieces) <= 0) return s;
+    const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
+    if (net <= 0) return s;
     const gr = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0);
     return s + Math.max(0, gr);
   }, 0);
   const totalNetWeight = lotList.reduce((s, item) => {
-    if (item.status === "Out of Stock" || Number(item.pieces) <= 0) return s;
     const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
+    if (net <= 0) return s;
     return s + Math.max(0, net);
   }, 0);
   const totalGoldFineSum = lotList.reduce((s, item) => {
-    if (item.status === "Out of Stock" || Number(item.pieces) <= 0) return s;
     const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
     if (net <= 0) return s;
     if (item.goldFineWeight !== undefined && item.goldFineWeight !== null && Number(item.goldFineWeight) > 0) {
@@ -945,7 +946,6 @@ export function InventoryPage() {
     return s + (net * (tunch + wstg)) / 100;
   }, 0);
   const totalValuation = valuationData?.totalValuation || lotList.reduce((s, item) => {
-    if (item.status === "Out of Stock" || Number(item.pieces) <= 0) return s;
     const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
     if (net <= 0) return s;
     const rate = Number(item.ratePerGram) || 0;
@@ -1040,18 +1040,10 @@ export function InventoryPage() {
           <div className="flex items-center gap-2">
             <Button
               size="sm"
-              onClick={() => handleOpenIssueMetalModal()}
-              className="gap-1.5 font-bold bg-purple-600 hover:bg-purple-700 text-white text-xs shadow-sm"
-            >
-              <Hammer className="size-3.5" /> Issue Pure Metal to Karigar
-            </Button>
-
-            <Button
-              size="sm"
               onClick={() => setIsOpenStockModalOpen(true)}
               className="gap-1.5 font-bold bg-amber-600 hover:bg-amber-700 text-white text-xs shadow-sm"
             >
-              <Layers className="size-3.5" /> OPEN.STOCK (Opening Stock)
+              <Layers className="size-3.5" /> OPEN.STOCK
             </Button>
           </div>
         }
@@ -1224,15 +1216,11 @@ export function InventoryPage() {
                       const less = Number(item.lessWeight) || 0;
                       const curNet = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : (item.weight !== undefined ? Number(item.weight) : Math.max(0, curGross - less));
 
-                      const isOut =
-                        (item.status === "Out of Stock" && curPcs <= 0 && curNet <= 0) ||
-                        curPcs <= 0 ||
-                        curNet <= 0;
-
-                      const pcs = isOut ? 0 : curPcs;
+                      const isOut = item.status === "Out of Stock" || curNet <= 0;
+                      const pcs = curPcs;
                       const stamp = item.stamp || item.purity || "22K";
-                      const gr = isOut ? 0 : curGross;
-                      const net = isOut ? 0 : curNet;
+                      const gr = curGross;
+                      const net = curNet;
                       const isFine = (item.itemName || "").toLowerCase().includes("fine") || stamp === "24K" || item.purity === "24K";
                       const tunch = Number(item.tunch) > 0 ? Number(item.tunch) : (isFine ? 99.9 : 91.6);
                       const wstg = Number(item.wstg) || 0;
@@ -1274,7 +1262,7 @@ export function InventoryPage() {
                               {stamp}
                             </Badge>
                           </TableCell>
-                          <TableCell className="num text-right font-bold text-[11px] px-1.5 py-1.5">{pcs}</TableCell>
+                          <TableCell className="num text-right font-bold text-[11px] px-1.5 py-1.5">{pcs > 0 ? pcs : "—"}</TableCell>
                           <TableCell className="num text-right font-semibold text-[11px] px-1.5 py-1.5">{grams(gr)}</TableCell>
                           <TableCell className="num text-right font-semibold text-[11px] text-slate-700 dark:text-slate-300 px-1.5 py-1.5">{grams(less)}</TableCell>
                           <TableCell className="num text-right font-bold text-[11px] text-amber-950 dark:text-amber-100 px-1.5 py-1.5">{grams(net)}</TableCell>
@@ -1687,10 +1675,12 @@ export function InventoryPage() {
                             data-grid-r={idx}
                             data-grid-c={3}
                             type="number"
-                            value={row.pc}
-                            onChange={(e) => handleOpenStockRowChange(row.id, "pc", Number(e.target.value))}
+                            min="0"
+                            placeholder="—"
+                            value={row.pc === 0 || row.pc === "" || row.pc === undefined ? "" : row.pc}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "pc", e.target.value === "" ? "" : Number(e.target.value))}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 3)}
-                            className="w-full h-7 px-1 text-xs text-center font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
+                            className="w-full h-7 px-1 text-xs text-center font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80 placeholder:text-muted-foreground/30"
                           />
                         </TableCell>
                         <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
@@ -2021,12 +2011,16 @@ export function InventoryPage() {
               </div>
 
               <div className="space-y-1">
-                <Label className="font-bold">Pieces (Pc)</Label>
+                <Label className="font-bold flex items-center justify-between">
+                  <span>Pieces (Pc)</span>
+                  <span className="text-[10px] text-muted-foreground font-normal">Optional</span>
+                </Label>
                 <Input
                   type="number"
-                  min="1"
-                  value={editProduct.pieces}
-                  onChange={(e) => setEditProduct({ ...editProduct, pieces: Number(e.target.value) })}
+                  min="0"
+                  placeholder="Optional (e.g. 1)"
+                  value={editProduct.pieces === 0 || editProduct.pieces === "" || editProduct.pieces === undefined ? "" : editProduct.pieces}
+                  onChange={(e) => setEditProduct({ ...editProduct, pieces: e.target.value === "" ? 0 : Number(e.target.value) })}
                   className="h-8 text-xs font-bold"
                 />
               </div>
@@ -2359,6 +2353,13 @@ export function InventoryPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* 3-STEP KARIGAR RECEIPT & INVENTORY INWARD WIZARD */}
+      <KarigarReceiveWizardModal
+        open={isReceiveFromKarigarOpen}
+        onOpenChange={setIsReceiveFromKarigarOpen}
+        onSuccess={fetchData}
+      />
     </div>
   );
 }
