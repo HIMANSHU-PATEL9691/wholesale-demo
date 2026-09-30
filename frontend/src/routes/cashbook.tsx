@@ -16,6 +16,7 @@ import {
   Sparkles,
   Calculator,
   Trash2,
+  AlertTriangle,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
@@ -88,6 +89,8 @@ interface ICashbookEntry {
 export function CashbookPage() {
   const [loading, setLoading] = useState(true);
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
+  const [invoices, setInvoices] = useState<any[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<any[]>([]);
 
   // Deletion Modal State
   const [entryToDelete, setEntryToDelete] = useState<ICashbookEntry | null>(null);
@@ -118,8 +121,8 @@ export function CashbookPage() {
 
   // Transfer Form State
   const [transferForm, setTransferForm] = useState({
-    fromAccount: "CASH" as "CASH" | "BANK",
-    toAccount: "BANK" as "CASH" | "BANK",
+    fromAccount: "CASH" as "CASH" | "BANK" | "UPI",
+    toAccount: "BANK" as "CASH" | "BANK" | "UPI",
     amount: "",
     referenceNo: "",
     notes: "",
@@ -135,12 +138,18 @@ export function CashbookPage() {
     10: 0,
   });
 
-  // Load existing ERP transactions directly from MongoDB
+  // Load all ERP transactions directly from MongoDB
   const loadData = async () => {
     setLoading(true);
     try {
-      const led = await getLedgerEntriesApi().catch(() => []);
+      const [led, invs, pos] = await Promise.all([
+        getLedgerEntriesApi().catch(() => []),
+        getInvoicesApi().catch(() => []),
+        getPurchaseOrdersApi().catch(() => []),
+      ]);
       setLedgerEntries(led || []);
+      setInvoices(invs || []);
+      setPurchaseOrders(pos || []);
     } catch (err) {
       console.error("Error loading cashbook data:", err);
     } finally {
@@ -181,9 +190,12 @@ export function CashbookPage() {
   // Compile unified cashbook entries directly from live MongoDB database
   const allCashbookEntries = useMemo(() => {
     const list: ICashbookEntry[] = [];
+    const processedLinkedInvIds = new Set<string>();
+    const processedLinkedInvNos = new Set<string>();
+    const processedVouchers = new Set<string>();
 
     ledgerEntries.forEach((e) => {
-      // Never show cancelled or reversed entries in active cashbook!
+      // Never show cancelled or reversed entries in active cashbook
       if (e.isCancelled || e.isReversed) return;
       if (e.sourceType === "REVERSAL" || e.reversalOfTransactionId) return;
 
@@ -191,20 +203,57 @@ export function CashbookPage() {
       const vTypeLower = vType.toLowerCase();
       if (vTypeLower === "reversal") return;
 
-      // Exclude credit invoices, purchase bills, and pure metal entries from cashbook!
-      // They are credit documents or stock movements, not cash/bank liquidity movements.
+      const sourceTypeUpper = (e.sourceType || "").trim().toUpperCase();
+      const dr = Number(e.debit || e.debitAmount || 0);
+      const cr = Number(e.credit || e.creditAmount || e.settlementDetails?.cashAmount || 0);
+
+      // Exclude pure credit sale invoices (receivables documents, not immediate cash liquidity)
       if (
-        vTypeLower === "purchase" ||
-        vTypeLower.includes("purchase") ||
-        vTypeLower === "credit sale" ||
-        vTypeLower.includes("credit sale") ||
-        e.sourceType === "PURCHASE" ||
-        (e.sourceType === "SALE" && !vTypeLower.includes("cash")) ||
+        (vTypeLower === "credit sale" || vTypeLower === "sales invoice" || sourceTypeUpper === "SALE") &&
+        !vTypeLower.includes("cash") &&
+        !vTypeLower.includes("jama") &&
+        !vTypeLower.includes("receipt")
+      ) {
+        return;
+      }
+
+      // Exclude pure inward purchase bills (payable stock credit documents, not immediate cash liquidity)
+      if (
+        (vTypeLower === "purchase" || sourceTypeUpper === "PURCHASE") &&
+        !vTypeLower.includes("payment") &&
+        !vTypeLower.includes("diya")
+      ) {
+        return;
+      }
+
+      // Exclude Bhaav Kaat (Metal Rate Cut) - non-cash journal book transfers between metal & cash ledgers, not physical cash in hand / gulla
+      if (
+        vTypeLower.includes("bhaav kaat") ||
+        vTypeLower.includes("bhav kaat") ||
+        vTypeLower.includes("rate cut") ||
+        sourceTypeUpper === "BHAV_KAAT" ||
+        sourceTypeUpper === "BHAAV_KAAT" ||
+        (e.voucher && (String(e.voucher).toUpperCase().startsWith("B-KAT") || String(e.voucher).toUpperCase().startsWith("B-KAAT"))) ||
+        (e.vno && (String(e.vno).toUpperCase().startsWith("B-KAT") || String(e.vno).toUpperCase().startsWith("B-KAAT")))
+      ) {
+        return;
+      }
+
+      // Exclude pure physical metal vouchers (which track fine gold/silver grams, not currency cash/bank)
+      const isPureMetal =
+        vTypeLower.includes("gold receive") ||
+        vTypeLower.includes("gold issue") ||
+        vTypeLower.includes("fine gold") ||
+        vTypeLower.includes("fine silver") ||
         vTypeLower.includes("gold jama") ||
         vTypeLower.includes("gold diya") ||
         vTypeLower.includes("silver jama") ||
-        vTypeLower.includes("silver diya")
-      ) {
+        vTypeLower.includes("silver diya") ||
+        (e.account && e.account.toLowerCase().includes("fine gold")) ||
+        (e.account && e.account.toLowerCase().includes("fine silver")) ||
+        (e.particulars && (e.particulars.toLowerCase().includes("fine gold credited") || (e.particulars.toLowerCase().includes("issued") && e.particulars.toLowerCase().includes("fine gold"))));
+
+      if (isPureMetal && !vTypeLower.includes("settlement")) {
         return;
       }
 
@@ -212,57 +261,99 @@ export function CashbookPage() {
         vTypeLower === "transfer" ||
         vTypeLower === "contra" ||
         (e.particulars && e.particulars.toLowerCase().includes("fund transfer"));
-      const isJama =
-        vTypeLower === "jama" ||
-        vTypeLower.includes("jama") ||
-        e.type === "Receipt" ||
-        vTypeLower === "receipt" ||
-        vTypeLower === "cash sale" ||
-        e.sourceType === "CASH_RECEIPT" ||
-        e.sourceType === "SUPPLIER_RECEIPT";
-      const isDiya =
-        vTypeLower === "diya" ||
-        vTypeLower.includes("diya") ||
-        e.type === "Payment" ||
-        vTypeLower === "payment" ||
-        e.sourceType === "PAYMENT_SETTLEMENT" ||
-        e.sourceType === "SUPPLIER_PAYMENT" ||
-        e.sourceType === "CASH_PAYOUT";
-      const isExpense = vTypeLower === "expense" || vTypeLower.includes("expense");
 
-      if (!isTransfer && !isJama && !isDiya && !isExpense) {
+      const isJama =
+        vTypeLower.includes("jama") ||
+        vTypeLower.includes("receipt") ||
+        vTypeLower.includes("cash sale") ||
+        vTypeLower.includes("settlement") ||
+        vTypeLower.includes("advance received") ||
+        sourceTypeUpper === "CASH_RECEIPT" ||
+        sourceTypeUpper === "SUPPLIER_RECEIPT" ||
+        sourceTypeUpper === "MIXED_SETTLEMENT" ||
+        (sourceTypeUpper === "PAYMENT_SETTLEMENT" && cr > 0) ||
+        (!isTransfer && cr > 0 && dr <= 0);
+
+      const isDiya =
+        vTypeLower.includes("diya") ||
+        vTypeLower.includes("payment") ||
+        vTypeLower.includes("expense") ||
+        vTypeLower.includes("payout") ||
+        vTypeLower.includes("advance paid") ||
+        sourceTypeUpper === "SUPPLIER_PAYMENT" ||
+        sourceTypeUpper === "CASH_PAYOUT" ||
+        sourceTypeUpper === "KARIGAR_PAYMENT" ||
+        sourceTypeUpper === "EXPENSE" ||
+        (sourceTypeUpper === "PAYMENT_SETTLEMENT" && dr > 0) ||
+        (!isTransfer && dr > 0 && cr <= 0);
+
+      if (!isTransfer && !isJama && !isDiya) {
         return;
       }
 
-      const mode = (e.paymentMode || "Cash").toUpperCase();
-      const accField = (e.account || "").toUpperCase();
+      // Resolve payment mode & account (CASH / BANK / UPI)
+      const rawMode = (
+        e.paymentMode ||
+        e.settlementDetails?.paymentMode ||
+        e.paymentDetails?.paymentMode ||
+        ""
+      ).toUpperCase();
+      const rawAcc = (e.account || "").toUpperCase();
+
       let acc: "CASH" | "BANK" | "UPI" = "CASH";
       if (
-        mode.includes("BANK") ||
-        mode.includes("CHEQUE") ||
-        mode.includes("NEFT") ||
-        mode.includes("RTGS") ||
-        accField.includes("BANK") ||
-        accField.includes("HDFC")
+        rawAcc.includes("BANK") ||
+        rawAcc.includes("HDFC") ||
+        rawAcc.includes("ICICI") ||
+        rawAcc.includes("SBI") ||
+        rawAcc.includes("AXIS")
       ) {
         acc = "BANK";
       } else if (
-        mode.includes("UPI") ||
-        mode.includes("PAYTM") ||
-        mode.includes("GPAY") ||
-        mode.includes("PHONEPE") ||
-        accField.includes("UPI")
+        rawAcc.includes("UPI") ||
+        rawAcc.includes("PHONEPE") ||
+        rawAcc.includes("GPAY") ||
+        rawAcc.includes("PAYTM")
       ) {
         acc = "UPI";
+      } else if (
+        rawAcc.includes("CASH") ||
+        rawAcc.includes("COUNTER") ||
+        rawAcc.includes("GULLA")
+      ) {
+        acc = "CASH";
+      } else if (
+        rawMode.includes("BANK") ||
+        rawMode.includes("CHEQUE") ||
+        rawMode.includes("NEFT") ||
+        rawMode.includes("RTGS")
+      ) {
+        acc = "BANK";
+      } else if (
+        rawMode.includes("UPI") ||
+        rawMode.includes("PAYTM") ||
+        rawMode.includes("GPAY") ||
+        rawMode.includes("PHONEPE")
+      ) {
+        acc = "UPI";
+      } else {
+        acc = "CASH";
       }
 
       const dateStr: string = e.date || e.createdAt?.split("T")[0] || new Date().toISOString().split("T")[0];
       const entryId = String(e._id || e.id || "");
       if (!entryId) return;
 
+      // Track voucher linkages to prevent duplication with raw invoices/purchase records
+      if (e.linkedInvoiceId) processedLinkedInvIds.add(String(e.linkedInvoiceId));
+      if (e.linkedInvoiceNo) processedLinkedInvNos.add(String(e.linkedInvoiceNo).toUpperCase());
+      if (e.sourceId) processedLinkedInvIds.add(String(e.sourceId));
+      if (e.voucher) processedVouchers.add(String(e.voucher).toUpperCase());
+      if (e.vno) processedVouchers.add(String(e.vno).toUpperCase());
+
       if (isTransfer) {
-        const isTransferIn = (e.credit || 0) > 0;
-        const amt = isTransferIn ? e.credit : (e.debit || 0);
+        const isTransferIn = cr > 0;
+        const amt = isTransferIn ? cr : dr;
         if (amt > 0) {
           list.push({
             id: entryId,
@@ -274,17 +365,26 @@ export function CashbookPage() {
             accountName: acc === "CASH" ? "Cash Counter" : acc === "BANK" ? "HDFC Bank" : "UPI / PhonePe",
             type: isTransferIn ? "INFLOW" : "OUTFLOW",
             category: "Self Transfer",
-            partyName: e.party || "Internal Transfer",
+            partyName: e.party || (isTransferIn ? "Transfer from Source" : "Transfer to Destination"),
             amount: amt,
-            paymentMode: e.paymentMode || "Transfer",
+            paymentMode: e.paymentMode || (acc === "CASH" ? "Cash" : "Bank Transfer"),
             referenceNo: e.referenceNo,
             notes: e.notes || e.particulars,
             createdAt: e.createdAt || e.date || new Date().toISOString(),
           });
         }
       } else if (isJama) {
-        const amt = e.credit || e.creditAmount || e.amount || 0;
+        const amt = cr > 0 ? cr : Number(e.amount || 0);
         if (amt > 0) {
+          let cat = "Customer Receipt (Jama)";
+          if (vTypeLower.includes("mixed settlement") || sourceTypeUpper === "MIXED_SETTLEMENT") {
+            cat = "Due Payment Settlement (Jama)";
+          } else if (vTypeLower.includes("bhaav kaat") || vTypeLower.includes("bhav kaat")) {
+            cat = "Bhaav Kaat Jama";
+          } else if (e.particulars?.toLowerCase().includes("sales bill") || e.linkedInvoiceNo) {
+            cat = "Sales Bill Payment (Jama)";
+          }
+
           list.push({
             id: entryId,
             originalId: entryId,
@@ -294,18 +394,26 @@ export function CashbookPage() {
             account: acc,
             accountName: acc === "CASH" ? "Cash Counter" : acc === "BANK" ? "HDFC Bank" : "UPI / PhonePe",
             type: "INFLOW",
-            category: e.particulars?.includes("Bhaav Kaat") ? "Bhaav Kaat Jama" : "Customer Receipt (Jama)",
+            category: cat,
             partyName: e.party || e.particulars || "Customer",
             amount: amt,
-            paymentMode: e.paymentMode || "Cash",
+            paymentMode: e.paymentMode || (acc === "CASH" ? "Cash" : acc === "BANK" ? "Bank Transfer" : "UPI"),
             referenceNo: e.referenceNo,
             notes: e.notes || e.particulars,
             createdAt: e.createdAt || e.date || new Date().toISOString(),
           });
         }
-      } else if (isDiya || isExpense) {
-        const amt = e.debit || e.debitAmount || e.amount || 0;
+      } else if (isDiya) {
+        const amt = dr > 0 ? dr : Number(e.amount || 0);
         if (amt > 0) {
+          const isExpense = vTypeLower.includes("expense") || sourceTypeUpper === "EXPENSE";
+          let cat = isExpense ? "Store Expense" : "Supplier Payment (Diya)";
+          if (sourceTypeUpper === "KARIGAR_PAYMENT" || vTypeLower.includes("karigar")) {
+            cat = "Karigar Payment (Diya)";
+          } else if (vTypeLower.includes("settlement")) {
+            cat = "Payment Settlement (Diya)";
+          }
+
           list.push({
             id: entryId,
             originalId: entryId,
@@ -315,10 +423,10 @@ export function CashbookPage() {
             account: acc,
             accountName: acc === "CASH" ? "Cash Counter" : acc === "BANK" ? "HDFC Bank" : "UPI / PhonePe",
             type: "OUTFLOW",
-            category: isExpense ? "Store Expense" : "Supplier Payment (Diya)",
+            category: cat,
             partyName: e.party || e.particulars || "Party",
             amount: amt,
-            paymentMode: e.paymentMode || "Cash",
+            paymentMode: e.paymentMode || (acc === "CASH" ? "Cash" : acc === "BANK" ? "Bank Transfer" : "UPI"),
             referenceNo: e.referenceNo,
             notes: e.notes || e.particulars,
             createdAt: e.createdAt || e.date || new Date().toISOString(),
@@ -327,9 +435,103 @@ export function CashbookPage() {
       }
     });
 
+    // Also include payments directly from Invoices (if not already captured as separate ledger vouchers)
+    invoices.forEach((inv) => {
+      if (inv.isCancelled) return;
+      const invId = String(inv._id || "");
+      const invNo = String(inv.no || inv.billNo || "").toUpperCase();
+      const dateStr = inv.date || inv.createdAt?.split("T")[0] || new Date().toISOString().split("T")[0];
+      const party = inv.party || inv.partyName || "Customer";
+
+      const alreadyRecorded =
+        processedLinkedInvIds.has(invId) ||
+        processedLinkedInvNos.has(invNo) ||
+        processedVouchers.has(invNo);
+
+      if (alreadyRecorded) return;
+
+      const cashAmt = Math.round(Number(inv.cashAmount || 0) * 100) / 100;
+      const onlineAmt = Math.round(Number(inv.onlineAmount || 0) * 100) / 100;
+
+      if (cashAmt > 0) {
+        list.push({
+          id: `inv_cash_${invId || invNo}`,
+          isBackend: false,
+          date: dateStr,
+          vno: inv.no || inv.billNo || "-",
+          account: "CASH",
+          accountName: "Cash Counter",
+          type: "INFLOW",
+          category: "Sales Bill Payment (Cash)",
+          partyName: party,
+          amount: cashAmt,
+          paymentMode: "Cash",
+          referenceNo: inv.no || inv.billNo,
+          notes: `Cash payment received against Sales Bill #${inv.no || inv.billNo}`,
+          createdAt: inv.createdAt || inv.date || new Date().toISOString(),
+        });
+      }
+
+      if (onlineAmt > 0) {
+        const isBank = String(inv.onlineType || "").toUpperCase().includes("BANK");
+        list.push({
+          id: `inv_online_${invId || invNo}`,
+          isBackend: false,
+          date: dateStr,
+          vno: inv.no || inv.billNo || "-",
+          account: isBank ? "BANK" : "UPI",
+          accountName: isBank ? "HDFC Bank" : "UPI / PhonePe",
+          type: "INFLOW",
+          category: isBank ? "Sales Bill Payment (Bank)" : "Sales Bill Payment (UPI)",
+          partyName: party,
+          amount: onlineAmt,
+          paymentMode: inv.onlineType || (isBank ? "Bank Transfer" : "UPI"),
+          referenceNo: inv.no || inv.billNo,
+          notes: `Digital payment received against Sales Bill #${inv.no || inv.billNo}`,
+          createdAt: inv.createdAt || inv.date || new Date().toISOString(),
+        });
+      }
+    });
+
+    // Also include payments directly from Purchase Orders (if not already in ledger)
+    purchaseOrders.forEach((po) => {
+      const poNo = String(po.no || "").toUpperCase();
+      const paidCash = Number(po.paidAmount !== undefined ? po.paidAmount : po.paymentDetails?.paidAmount || 0);
+      if (paidCash <= 0) return;
+
+      const alreadyRecorded =
+        processedVouchers.has(`PAY-${poNo}`) ||
+        processedVouchers.has(poNo);
+
+      if (alreadyRecorded) return;
+
+      const pMode = (po.paymentMode || po.paymentDetails?.paymentMode || "CASH").toUpperCase();
+      const isBank = pMode.includes("BANK") || pMode.includes("CHEQUE") || pMode.includes("NEFT") || pMode.includes("RTGS");
+      const isUpi = pMode.includes("UPI") || pMode.includes("ONLINE") || pMode.includes("PAYTM") || pMode.includes("GPAY");
+      const acc = isBank ? "BANK" : isUpi ? "UPI" : "CASH";
+      const dateStr = po.date || po.createdAt?.split("T")[0] || new Date().toISOString().split("T")[0];
+
+      list.push({
+        id: `po_pay_${po._id || poNo}`,
+        isBackend: false,
+        date: dateStr,
+        vno: `PAY-${po.no || "-"}`,
+        account: acc,
+        accountName: acc === "CASH" ? "Cash Counter" : acc === "BANK" ? "HDFC Bank" : "UPI / PhonePe",
+        type: "OUTFLOW",
+        category: "Purchase Bill Payment (Diya)",
+        partyName: po.supplier || "Supplier",
+        amount: paidCash,
+        paymentMode: po.paymentMode || "Cash",
+        referenceNo: po.no,
+        notes: `Payment for Purchase Bill #${po.no} (${po.supplier || "Supplier"})`,
+        createdAt: po.createdAt || po.date || new Date().toISOString(),
+      });
+    });
+
     // Sort descending by date/createdAt
     return list.sort((a, b) => new Date(b.createdAt || b.date).getTime() - new Date(a.createdAt || a.date).getTime());
-  }, [ledgerEntries]);
+  }, [ledgerEntries, invoices, purchaseOrders]);
 
   // Calculate live account balances strictly from database entries
   const balances = useMemo(() => {
@@ -339,6 +541,9 @@ export function CashbookPage() {
     let bankOutflow = 0;
     let upiInflow = 0;
     let upiOutflow = 0;
+
+    let externalInflow = 0;
+    let externalOutflow = 0;
 
     allCashbookEntries.forEach((item) => {
       if (item.account === "CASH") {
@@ -350,6 +555,13 @@ export function CashbookPage() {
       } else if (item.account === "UPI") {
         if (item.type === "INFLOW") upiInflow += item.amount;
         else if (item.type === "OUTFLOW") upiOutflow += item.amount;
+      }
+
+      // External Revenue vs External Expense (Internal Self Transfer does not increase external revenue/expenses)
+      const isSelfTransfer = item.category === "Self Transfer" || item.category?.includes("Transfer");
+      if (!isSelfTransfer) {
+        if (item.type === "INFLOW") externalInflow += item.amount;
+        else if (item.type === "OUTFLOW") externalOutflow += item.amount;
       }
     });
 
@@ -369,10 +581,27 @@ export function CashbookPage() {
       upiOutflow,
       upiCurrent,
       totalLiquidity,
-      totalInflow: cashInflow + bankInflow + upiInflow,
-      totalOutflow: cashOutflow + bankOutflow + upiOutflow,
+      totalInflow: externalInflow,
+      totalOutflow: externalOutflow,
     };
   }, [allCashbookEntries]);
+
+  // Live Customer Udhar / Receivables
+  const customerDueSummary = useMemo(() => {
+    let totalDue = 0;
+    let count = 0;
+    invoices.forEach((inv: any) => {
+      if (inv.isCancelled) return;
+      const total = Number(inv.total || inv.taxable || 0);
+      const paid = Number(inv.cashAmount || 0) + Number(inv.onlineAmount || 0);
+      const due = inv.balanceDue !== undefined && inv.balanceDue !== null ? Number(inv.balanceDue) : Math.max(0, total - paid);
+      if (due > 0) {
+        totalDue += due;
+        count++;
+      }
+    });
+    return { totalDue, count };
+  }, [invoices]);
 
   // Filtered List for Table
   const filteredEntries = useMemo(() => {
@@ -478,16 +707,25 @@ export function CashbookPage() {
       const todayStr = new Date().toISOString().split("T")[0];
       const noteText = transferForm.notes || "Internal Fund Transfer";
 
+      const getAccountLabel = (acc: "CASH" | "BANK" | "UPI") => {
+        if (acc === "CASH") return "Cash Counter";
+        if (acc === "BANK") return "HDFC Bank";
+        return "UPI / PhonePe";
+      };
+
+      const fromLabel = getAccountLabel(transferForm.fromAccount);
+      const toLabel = getAccountLabel(transferForm.toAccount);
+
       // 1. Source Account: Outflow (Debit)
       await createLedgerEntryApi({
         date: todayStr,
         voucherType: "Transfer",
-        account: transferForm.fromAccount === "CASH" ? "Cash Counter" : "HDFC Bank",
-        party: `Transfer to ${transferForm.toAccount === "BANK" ? "Bank" : "Cash Counter"}`,
-        particulars: `Fund transfer out to ${transferForm.toAccount}: ${noteText}`,
+        account: fromLabel,
+        party: `Transfer to ${toLabel}`,
+        particulars: `Fund transfer out from ${fromLabel} to ${toLabel}: ${noteText}`,
         debit: amt,
         credit: 0,
-        paymentMode: transferForm.fromAccount === "CASH" ? "Cash" : "Bank Transfer",
+        paymentMode: transferForm.fromAccount === "CASH" ? "Cash" : transferForm.fromAccount === "BANK" ? "Bank Transfer" : "UPI",
         referenceNo: transferForm.referenceNo,
         notes: noteText,
       });
@@ -496,18 +734,18 @@ export function CashbookPage() {
       await createLedgerEntryApi({
         date: todayStr,
         voucherType: "Transfer",
-        account: transferForm.toAccount === "BANK" ? "HDFC Bank" : "Cash Counter",
-        party: `Transfer from ${transferForm.fromAccount === "CASH" ? "Cash Counter" : "Bank"}`,
-        particulars: `Fund transfer in from ${transferForm.fromAccount}: ${noteText}`,
+        account: toLabel,
+        party: `Transfer from ${fromLabel}`,
+        particulars: `Fund transfer in to ${toLabel} from ${fromLabel}: ${noteText}`,
         credit: amt,
         debit: 0,
-        paymentMode: transferForm.toAccount === "BANK" ? "Bank Transfer" : "Cash",
+        paymentMode: transferForm.toAccount === "CASH" ? "Cash" : transferForm.toAccount === "BANK" ? "Bank Transfer" : "UPI",
         referenceNo: transferForm.referenceNo,
         notes: noteText,
       });
 
       toast.success(
-        `Successfully transferred ${inr(amt)} from ${transferForm.fromAccount} to ${transferForm.toAccount} (saved in database)`
+        `Successfully transferred ${inr(amt)} from ${fromLabel} to ${toLabel} (saved in database)`
       );
       setIsTransferModalOpen(false);
       setTransferForm({
@@ -533,36 +771,36 @@ export function CashbookPage() {
     <div className="space-y-6">
       {/* Header */}
       <PageHeader
-        title="Cashbook & Treasury Management"
+        title="Cashbook & Treasury Management / रोकड़ बही व खजाना"
         description="Track Cash in Hand, Bank Balances, Money Inflow (Jama) & Money Outflow (Diya) with full transparency."
-        eyebrow="TREASURY ACCOUNTS"
+        eyebrow="TREASURY ACCOUNTS / खजाना खाते"
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setIsReconcileModalOpen(true)}
-              className="border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+              className="border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-bold"
             >
               <Calculator className="size-4 mr-1.5 text-emerald-600" />
-              Gulla Counter
+              Gulla Counter / गल्ला मिलान
             </Button>
             <Button
               variant="outline"
               size="sm"
               onClick={() => setIsTransferModalOpen(true)}
-              className="border-sky-500/30 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40"
+              className="border-sky-500/30 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 font-bold"
             >
               <ArrowRightLeft className="size-4 mr-1.5 text-sky-600" />
-              Transfer Funds
+              Transfer Funds / रकम ट्रांसफर
             </Button>
             <Button
               size="sm"
               onClick={() => setIsAddModalOpen(true)}
-              className="bg-amber-600 hover:bg-amber-700 text-white font-semibold shadow-sm"
+              className="bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-sm"
             >
               <Plus className="size-4 mr-1.5" />
-              Add Cash / Bank Entry
+              + Add Cash / Bank Entry (जमा/खर्च)
             </Button>
           </div>
         }
@@ -572,43 +810,43 @@ export function CashbookPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Liquidity */}
         <StatCard
-          label="Total Net Liquidity"
+          label="Total Net Liquidity / कुल रकम"
           value={inr(balances.totalLiquidity)}
-          sub="Combined Cash + Bank + UPI"
+          sub="Combined Cash + Bank + UPI (कुल जमा)"
           icon={Sparkles}
           tone="gold"
         />
 
         {/* Cash in Hand (Gulla) */}
         <StatCard
-          label="Cash in Hand (Gulla)"
+          label="Cash in Hand (गल्ला / नकद)"
           value={inr(balances.cashCurrent)}
-          sub={`Inflow: ${inr(balances.cashInflow)} | Outflow: ${inr(balances.cashOutflow)}`}
+          sub={`आवक: ${inr(balances.cashInflow)} | जावक: ${inr(balances.cashOutflow)}`}
           icon={Coins}
           tone="silver"
         />
 
         {/* Bank Balances */}
         <StatCard
-          label="Bank Balances"
+          label="Bank Balances (बैंक खाता)"
           value={inr(balances.bankCurrent)}
-          sub="NEFT / Cheque / RTGS Accounts"
+          sub="NEFT / Cheque / RTGS Accounts (बैंक बैलेंस)"
           icon={Landmark}
           tone="platinum"
         />
 
         {/* UPI & Digital */}
         <StatCard
-          label="UPI & Digital Receipts"
+          label="UPI & Digital (ऑनलाइन / UPI)"
           value={inr(balances.upiCurrent)}
-          sub="PhonePe / PayTM / GPay Receipts"
+          sub="PhonePe / PayTM / GPay (डिजिटल रसीद)"
           icon={Receipt}
           tone="diamond"
         />
       </div>
 
-      {/* Inflow vs Outflow Summary Bar */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Inflow vs Outflow vs Customer Udhar Summary Bar */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-xl border border-emerald-300/60 dark:border-emerald-900/50 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 flex items-center justify-between shadow-2xs">
           <div className="flex items-center gap-3">
             <div className="size-10 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
@@ -616,15 +854,15 @@ export function CashbookPage() {
             </div>
             <div>
               <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider block">
-                Total Money In (Paisa Aaya)
+                Total Money In / कुल पैसा आया (Inflow)
               </span>
               <span className="text-xl font-black text-emerald-950 dark:text-emerald-100">
                 {inr(balances.totalInflow)}
               </span>
             </div>
           </div>
-          <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300">
-            Jama / Inflow
+          <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300 font-bold">
+            Jama / आवक (जमा)
           </Badge>
         </div>
 
@@ -635,22 +873,44 @@ export function CashbookPage() {
             </div>
             <div>
               <span className="text-xs font-bold text-rose-800 dark:text-rose-300 uppercase tracking-wider block">
-                Total Money Out (Paisa Diya)
+                Total Money Out / कुल पैसा दिया (Outflow)
               </span>
               <span className="text-xl font-black text-rose-950 dark:text-rose-100">
                 {inr(balances.totalOutflow)}
               </span>
             </div>
           </div>
-          <Badge className="bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300">
-            Diya / Expense
+          <Badge className="bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300 font-bold">
+            Diya / खर्च (जावक)
+          </Badge>
+        </div>
+
+        <div className="rounded-xl border border-amber-300/80 dark:border-amber-900/60 bg-amber-50/50 dark:bg-amber-950/20 p-4 flex items-center justify-between shadow-2xs">
+          <div className="flex items-center gap-3">
+            <div className="size-10 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
+              <AlertTriangle className="size-6 text-amber-600" />
+            </div>
+            <div>
+              <span className="text-xs font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wider block">
+                Customer Udhar / ग्राहकों की उधारी (Receivables)
+              </span>
+              <span className="text-xl font-black text-amber-950 dark:text-amber-100">
+                {inr(customerDueSummary.totalDue)}
+              </span>
+              <span className="text-[11px] text-amber-700 dark:text-amber-400 block font-medium">
+                {customerDueSummary.count} {customerDueSummary.count === 1 ? "Bill Pending (बाकी बिल)" : "Bills Pending (बाकी बिल)"}
+              </span>
+            </div>
+          </div>
+          <Badge className="bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-300 font-bold">
+            Udhar / बाकी
           </Badge>
         </div>
       </div>
 
       {/* Main Cashbook Table Panel */}
       <Panel
-        title="Cashbook Transactions & Cash Ledger"
+        title="Cashbook Transactions & Cash Ledger / रोकड़ बही व खाता विवरण"
         subtitle={`Displaying ${filteredEntries.length} cashbook entries`}
         action={
           <div className="flex items-center gap-2">
@@ -680,10 +940,10 @@ export function CashbookPage() {
               <SelectValue placeholder="All Accounts" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Accounts (Cash + Bank + UPI)</SelectItem>
-              <SelectItem value="CASH">Cash Counter (Gulla)</SelectItem>
-              <SelectItem value="BANK">Bank Account (HDFC)</SelectItem>
-              <SelectItem value="UPI">UPI / PhonePe</SelectItem>
+              <SelectItem value="ALL">All Accounts (सभी खाते - Cash + Bank + UPI)</SelectItem>
+              <SelectItem value="CASH">Cash Counter (गल्ला / नकद)</SelectItem>
+              <SelectItem value="BANK">Bank Account (बैंक खाता)</SelectItem>
+              <SelectItem value="UPI">UPI / PhonePe / Paytm</SelectItem>
             </SelectContent>
           </Select>
 
@@ -692,10 +952,10 @@ export function CashbookPage() {
               <SelectValue placeholder="All Flow Types" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Flow Types</SelectItem>
-              <SelectItem value="INFLOW">Paisa Aaya (Inflow)</SelectItem>
-              <SelectItem value="OUTFLOW">Paisa Diya (Outflow)</SelectItem>
-              <SelectItem value="TRANSFER">Self Transfers</SelectItem>
+              <SelectItem value="ALL">All Flow Types (सभी लेन-देन)</SelectItem>
+              <SelectItem value="INFLOW">Paisa Aaya / आवक (Inflow)</SelectItem>
+              <SelectItem value="OUTFLOW">Paisa Diya / जावक (Outflow)</SelectItem>
+              <SelectItem value="TRANSFER">Self Transfers (आंतरिक ट्रांसफर)</SelectItem>
             </SelectContent>
           </Select>
 
@@ -704,9 +964,9 @@ export function CashbookPage() {
               <SelectValue placeholder="Date Range" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Time</SelectItem>
-              <SelectItem value="TODAY">Today Only</SelectItem>
-              <SelectItem value="THIS_MONTH">This Month</SelectItem>
+              <SelectItem value="ALL">All Time (सभी समय)</SelectItem>
+              <SelectItem value="TODAY">Today Only (आज का)</SelectItem>
+              <SelectItem value="THIS_MONTH">This Month (इस महीने)</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -716,14 +976,14 @@ export function CashbookPage() {
           <Table>
             <TableHeader className="bg-muted/50">
               <TableRow>
-                <TableHead className="w-[100px]">Date</TableHead>
-                <TableHead className="w-[100px]">Voucher</TableHead>
-                <TableHead>Account</TableHead>
-                <TableHead>Party / Particulars</TableHead>
-                <TableHead>Category</TableHead>
+                <TableHead className="w-[100px]">Date / दिनांक</TableHead>
+                <TableHead className="w-[100px]">Voucher #</TableHead>
+                <TableHead>Account / खाता</TableHead>
+                <TableHead>Party / Particulars (विवरण)</TableHead>
+                <TableHead>Category / प्रकार</TableHead>
                 <TableHead>Payment Mode</TableHead>
-                <TableHead className="text-right">Inflow (₹)</TableHead>
-                <TableHead className="text-right">Outflow (₹)</TableHead>
+                <TableHead className="text-right">Inflow / आवक (₹)</TableHead>
+                <TableHead className="text-right">Outflow / जावक (₹)</TableHead>
                 <TableHead className="w-[80px] text-center">Action</TableHead>
               </TableRow>
             </TableHeader>
@@ -763,7 +1023,14 @@ export function CashbookPage() {
                         {item.accountName}
                       </Badge>
                     </TableCell>
-                    <TableCell className="font-bold text-xs">{item.partyName}</TableCell>
+                    <TableCell>
+                      <div className="font-bold text-xs text-foreground">{item.partyName}</div>
+                      {item.notes && item.notes !== item.partyName && (
+                        <div className="text-[11px] text-muted-foreground line-clamp-1 max-w-[280px]" title={item.notes}>
+                          {item.notes}
+                        </div>
+                      )}
+                    </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{item.category}</TableCell>
                     <TableCell className="text-xs">
                       <span className="bg-muted px-2 py-0.5 rounded font-mono text-[11px]">
@@ -774,18 +1041,24 @@ export function CashbookPage() {
                       {item.type === "INFLOW" ? inr(item.amount) : "-"}
                     </TableCell>
                     <TableCell className="text-right font-black text-rose-600 dark:text-rose-400 num">
-                      {item.type === "OUTFLOW" || item.type === "TRANSFER" ? inr(item.amount) : "-"}
+                      {item.type === "OUTFLOW" ? inr(item.amount) : "-"}
                     </TableCell>
                     <TableCell className="text-center">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setEntryToDelete(item)}
-                        className="size-7 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50"
-                        title="Delete Transaction"
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
+                      {item.isBackend && item.originalId ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setEntryToDelete(item)}
+                          className="size-7 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+                          title="Delete Transaction"
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      ) : (
+                        <Badge variant="outline" className="text-[10px] bg-muted/40 text-muted-foreground border-slate-300">
+                          Auto
+                        </Badge>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))
@@ -927,33 +1200,35 @@ export function CashbookPage() {
             <div className="grid gap-4 py-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-xs">From (Source)</Label>
+                  <Label className="text-xs font-bold">From (Source Account)</Label>
                   <Select
                     value={transferForm.fromAccount}
                     onValueChange={(val: any) => setTransferForm({ ...transferForm, fromAccount: val })}
                   >
-                    <SelectTrigger className="mt-1 h-9 text-xs">
+                    <SelectTrigger className="mt-1 h-9 text-xs font-semibold">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="CASH">💵 Cash Counter</SelectItem>
-                      <SelectItem value="BANK">🏦 Bank Account</SelectItem>
+                      <SelectItem value="CASH">💵 Cash Counter (Gulla)</SelectItem>
+                      <SelectItem value="BANK">🏦 HDFC Bank Account</SelectItem>
+                      <SelectItem value="UPI">📱 UPI / PhonePe / Paytm</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div>
-                  <Label className="text-xs">To (Destination)</Label>
+                  <Label className="text-xs font-bold">To (Destination Account)</Label>
                   <Select
                     value={transferForm.toAccount}
                     onValueChange={(val: any) => setTransferForm({ ...transferForm, toAccount: val })}
                   >
-                    <SelectTrigger className="mt-1 h-9 text-xs">
+                    <SelectTrigger className="mt-1 h-9 text-xs font-semibold">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="BANK">🏦 Bank Account</SelectItem>
-                      <SelectItem value="CASH">💵 Cash Counter</SelectItem>
+                      <SelectItem value="BANK">🏦 HDFC Bank Account</SelectItem>
+                      <SelectItem value="CASH">💵 Cash Counter (Gulla)</SelectItem>
+                      <SelectItem value="UPI">📱 UPI / PhonePe / Paytm</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

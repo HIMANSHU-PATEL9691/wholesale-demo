@@ -16,9 +16,16 @@ import {
   Bell,
   ArrowUpRight,
   ArrowDownLeft,
-  Sliders,
   ChevronRight,
   Sparkles,
+  Coins,
+  Scale,
+  Search,
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  ShieldCheck,
+  Zap,
 } from "lucide-react";
 
 import {
@@ -31,7 +38,7 @@ import {
   getLotsApi,
   getSuppliersApi,
 } from "@/lib/api";
-import { inr } from "@/lib/erp-data";
+import { inr, grams } from "@/lib/erp-data";
 import { Button } from "@/components/ui/button";
 
 export function Dashboard() {
@@ -57,6 +64,12 @@ export function Dashboard() {
   const [lots, setLots] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
 
+  // Search & Filter states for Customer & Karigar Gold Hub
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [customerTab, setCustomerTab] = useState<"ALL" | "PENDING" | "DENA">("ALL");
+  const [karigarSearch, setKarigarSearch] = useState("");
+  const [karigarTab, setKarigarTab] = useState<"ALL" | "PENDING" | "DENA">("ALL");
+
   // Fetch data
   const refreshData = useCallback(async () => {
     setLoading(true);
@@ -80,8 +93,10 @@ export function Dashboard() {
       setKarigars(kar || []);
       setLots(lt || []);
       setSuppliers(sup || []);
+      toast.success("Dashboard data synced live with database");
     } catch (err) {
       console.error("Error refreshing dashboard data:", err);
+      toast.error("Failed to refresh live data");
     } finally {
       setLoading(false);
     }
@@ -91,127 +106,202 @@ export function Dashboard() {
     refreshData();
   }, [refreshData]);
 
-  // Filtered transactions & metrics for actual software features
-  const dailyStats = useMemo(() => {
-    // 1. Billing POS (Sales Invoices Today)
-    const dailySales = invoices.filter((i) => {
-      const d = i.date || (i.createdAt ? String(i.createdAt).slice(0, 10) : "");
-      return d.startsWith(selectedDate);
-    });
-    const saleCount = dailySales.length;
-    const saleTotal = dailySales.reduce(
-      (sum, i) => sum + Number(i.total || i.totalAmount || i.grandTotal || i.taxable || 0),
-      0
-    );
+  // Karigar Detailed Gold Stats (Total Diya, Total Lena Hai, Total Aaya, Total Dena Hai)
+  const karigarGoldStats = useMemo(() => {
+    let totalGoldLenaHai = 0;
+    let totalGoldDenaHai = 0;
+    let totalCashDena = 0;
 
-    // 2. Purchase Orders Today
-    const dailyPurchases = purchases.filter((p) => {
-      const d = p.date || (p.createdAt ? String(p.createdAt).slice(0, 10) : "");
-      return d.startsWith(selectedDate);
-    });
-    const purchaseCount = dailyPurchases.length;
-    const purchaseTotal = dailyPurchases.reduce(
-      (sum, p) => sum + Number(p.amount || p.totalAmount || p.grandTotal || p.total || 0),
-      0
-    );
+    const list = karigars.map((k) => {
+      const kId = String(k._id || "");
+      const kName = (k.name || "").toLowerCase().trim();
 
-    // 3 & 4. Karigars (Metal Issue & Goods Receive Today)
-    const dailyKv = karigarVouchers.filter((v) => {
-      const d = v.date || (v.createdAt ? String(v.createdAt).slice(0, 10) : "");
-      return d.startsWith(selectedDate);
-    });
-    const issueVouchers = dailyKv.filter((v) => v.type === "ISSUE" || v.voucherType === "ISSUE");
-    const receiveVouchers = dailyKv.filter((v) => v.type === "RECEIVE" || v.voucherType === "RECEIVE");
-
-    const issueCount = issueVouchers.length;
-    const issueTotalGrams = issueVouchers.reduce((sum, v) => sum + Number(v.pureWeightGrams || v.issueWeight || 0), 0);
-
-    const receiveCount = receiveVouchers.length;
-    const receiveTotalGrams = receiveVouchers.reduce((sum, v) => sum + Number(v.pureWeightGrams || v.receiveWeight || 0), 0);
-
-    // 5 & 6. Accounts Ledger (Jama / Cash In & Diya / Cash Out Today)
-    const dailyJama = ledgerEntries.filter((e) => {
-      if (e.isCancelled || e.isReversed) return false;
-      const d = e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : "");
-      const dateMatch = d.startsWith(selectedDate);
-      if (!dateMatch) return false;
-      const vType = (e.voucherType || e.type || "").toLowerCase();
-      const src = (e.sourceType || "").toUpperCase();
-      const vNo = String(e.voucher || e.vno || "");
-      if (src === "PURCHASE" || vType === "purchase" || src === "REVERSAL" || vType === "reversal") return false;
-      return (
-        vType === "jama" ||
-        vType === "receipt" ||
-        src === "CASH_RECEIPT" ||
-        vNo.startsWith("JAM") ||
-        (Number(e.credit || 0) > 0 && src !== "SALE" && !vType.includes("sale"))
+      const kIssueVouchers = karigarVouchers.filter(
+        (v) =>
+          (v.voucherType === "ISSUE" || v.type === "ISSUE") &&
+          (String(v.karigarId) === kId || (v.karigarName || "").toLowerCase().trim() === kName)
       );
-    });
-    const jamaCount = dailyJama.length;
-    const jamaTotal = dailyJama.reduce((sum, e) => sum + Number(e.credit || e.creditAmount || e.amount || 0), 0);
-
-    const dailyDiya = ledgerEntries.filter((e) => {
-      if (e.isCancelled || e.isReversed) return false;
-      const d = e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : "");
-      const dateMatch = d.startsWith(selectedDate);
-      if (!dateMatch) return false;
-      const vType = (e.voucherType || e.type || "").toLowerCase();
-      const src = (e.sourceType || "").toUpperCase();
-      const vNo = String(e.voucher || e.vno || "");
-      if (src === "SALE" || vType.includes("sale") || src === "REVERSAL" || vType === "reversal") return false;
-      return (
-        vType === "diya" ||
-        vType === "payment" ||
-        src === "PAYMENT_SETTLEMENT" ||
-        vNo.startsWith("PAY") ||
-        (Number(e.debit || 0) > 0 && src !== "PURCHASE" && !vType.includes("purchase"))
+      const kRecvVouchers = karigarVouchers.filter(
+        (v) =>
+          (v.voucherType === "RECEIVE" || v.type === "RECEIVE") &&
+          (String(v.karigarId) === kId || (v.karigarName || "").toLowerCase().trim() === kName)
       );
+
+      const voucherIssueFine = kIssueVouchers.reduce((s, v) => {
+        const itemSum = (v.items || []).reduce(
+          (itS: number, it: any) =>
+            itS + Number(it.fineGold || (Number(it.netWeight || 0) * (Number(it.tunch || 91.6) / 100))),
+          0
+        );
+        return s + (itemSum > 0 ? itemSum : Number(v.totalFineGold || v.pureWeightGrams || v.netWeight || 0));
+      }, 0);
+
+      const voucherRecvFine = kRecvVouchers.reduce((s, v) => {
+        const itemSum = (v.items || []).reduce(
+          (itS: number, it: any) =>
+            itS + Number(it.fineGold || (Number(it.netWeight || 0) * (Number(it.tunch || 91.6) / 100))),
+          0
+        );
+        return s + (itemSum > 0 ? itemSum : Number(v.totalFineGold || v.pureWeightGrams || v.netWeight || 0));
+      }, 0);
+
+      const issued = Math.max(Number(k.goldIssued || 0), voucherIssueFine);
+      const returned = Math.max(Number(k.goldReturned || 0), voucherRecvFine);
+      const openingFine = Number(k.openingFineGold || 0);
+
+      // Live Fine Balance:
+      // +ve means Karigar owes Shop gold (Lena Hai: Karigar ke paas sona baki hai)
+      // -ve means Shop owes Karigar gold (Dena Hai: Karigar ne extra sona jama karwaya)
+      const netGoldDue = Number((openingFine + (issued - returned)).toFixed(3));
+      const cashBal = Number(k.cashKhataBalance ?? k.cashBalance ?? 0);
+      const jobMat = Number(k.jobMaterialBalance || 0);
+
+      if (netGoldDue > 0) {
+        totalGoldLenaHai += netGoldDue;
+      } else if (netGoldDue < 0) {
+        totalGoldDenaHai += Math.abs(netGoldDue);
+      }
+
+      if (cashBal < 0) {
+        totalCashDena += Math.abs(cashBal);
+      }
+
+      return {
+        ...k,
+        issued,
+        returned,
+        fineBal: netGoldDue,
+        jobMat,
+        netGoldDue,
+        cashBal,
+      };
     });
-    const diyaCount = dailyDiya.length;
-    const diyaTotal = dailyDiya.reduce((sum, e) => sum + Number(e.debit || e.debitAmount || e.amount || 0), 0);
 
-    // 7. Store Expense Vouchers Today
-    const dailyExpenses = ledgerEntries.filter((e) => {
-      if (e.isCancelled || e.isReversed) return false;
-      const d = e.date || (e.createdAt ? String(e.createdAt).slice(0, 10) : "");
-      return d.startsWith(selectedDate) && ((e.voucherType || "").toLowerCase() === "expense" || (e.sourceType || "").toUpperCase() === "EXPENSE");
-    });
-    const expenseCount = dailyExpenses.length;
-    const expenseTotal = dailyExpenses.reduce((sum, e) => sum + Number(e.amount || e.debit || e.debitAmount || 0), 0);
-
-    // 8. Inventory Vault Stock (Low Stock Alert & Total Lots)
-    const lowStockCount = lots.filter((l) => (l.quantity || 0) <= 2).length;
-    const lotTotalCount = lots.length;
-
-    // 9. Customers & Khata (Total & Outstanding Balances)
-    const customerCount = customers.length;
-    const totalReceivables = customers.reduce((sum, c) => sum + Math.max(0, Number(c.outstanding ?? c.balance ?? 0)), 0);
-
-    // 10. Suppliers Directory
-    const supplierCount = suppliers.length;
+    const totalGoldDiya = list.reduce((sum, k) => sum + k.issued, 0);
+    const totalGoldWapasAaya = list.reduce((sum, k) => sum + k.returned, 0);
 
     return {
-      saleCount,
-      saleTotal,
-      purchaseCount,
-      purchaseTotal,
-      issueCount,
-      issueTotalGrams,
-      receiveCount,
-      receiveTotalGrams,
-      jamaCount,
-      jamaTotal,
-      diyaCount,
-      diyaTotal,
-      expenseCount,
-      expenseTotal,
-      lowStockCount,
-      lotTotalCount,
-      customerCount,
-      totalReceivables,
-      supplierCount,
+      totalGoldDiya,
+      totalGoldWapasAaya,
+      totalGoldLenaHai,
+      totalGoldDenaHai,
+      totalCashDena,
+      list,
     };
-  }, [invoices, purchases, ledgerEntries, karigarVouchers, lots, customers, suppliers, selectedDate]);
+  }, [karigars, karigarVouchers]);
+
+  // Customer Detailed Gold Stats (Total Diya, Total Lena Hai, Total Aaya, Total Dena Hai)
+  const customerGoldStats = useMemo(() => {
+    let totalGoldLenaHai = 0;
+    let totalGoldDenaHai = 0;
+
+    const list = customers.map((c) => {
+      const cId = String(c._id || "");
+      const cName = (c.name || "").toLowerCase().trim();
+
+      const cEntries = ledgerEntries.filter(
+        (e) =>
+          !e.isCancelled &&
+          !e.isReversed &&
+          (String(e.partyId) === cId || (e.party || "").toLowerCase().trim() === cName)
+      );
+
+      const cInvoices = invoices.filter(
+        (inv) =>
+          !inv.isCancelled &&
+          (String(inv.partyId) === cId || (inv.party || inv.partyName || "").toLowerCase().trim() === cName)
+      );
+
+      const ledgerGoldDebit = cEntries.reduce((s, e) => s + Number(e.goldDebit || 0), 0);
+      const ledgerGoldCredit = cEntries.reduce((s, e) => s + Number(e.goldCredit || 0), 0);
+
+      const invoiceFineGold = cInvoices.reduce(
+        (s, inv) =>
+          s +
+          (inv.items?.reduce(
+            (itS: number, it: any) =>
+              itS + (Number(it.fineGold) || Number((Number(it.netWt || 0) * (Number(it.touch || 91.6) / 100)).toFixed(3))),
+            0
+          ) || 0),
+        0
+      );
+      const invoiceOldGold = cInvoices.reduce((s, inv) => s + Number(inv.oldGoldFine || inv.oldGoldWeight || 0), 0);
+
+      const issued = Number((ledgerGoldDebit + invoiceFineGold + Number(c.totalGoldIssued || 0)).toFixed(3));
+      const received = Number((ledgerGoldCredit + invoiceOldGold + Number(c.totalGoldReceived || 0)).toFixed(3));
+      const openingGold = Number(c.openingGoldFine || c.openingGoldBalance || 0);
+
+      const gBal = Number((openingGold + (issued - received)).toFixed(3));
+
+      // Live Cash Dues from DB + Unpaid Invoices
+      const invoiceCashDue = cInvoices.reduce(
+        (s, inv) =>
+          s +
+          (inv.balanceDue !== undefined && inv.balanceDue !== null
+            ? Number(inv.balanceDue)
+            : Math.max(0, Number(inv.total || inv.taxable || 0) - (Number(inv.cashAmount || 0) + Number(inv.onlineAmount || 0)))),
+        0
+      );
+      const cashBal = Math.max(Number(c.outstanding ?? c.balance ?? 0), invoiceCashDue);
+
+      if (gBal > 0) {
+        totalGoldLenaHai += gBal;
+      } else if (gBal < 0) {
+        totalGoldDenaHai += Math.abs(gBal);
+      }
+
+      return {
+        ...c,
+        issued,
+        received,
+        gBal,
+        cashBal,
+      };
+    });
+
+    const totalGoldDiya = list.reduce((sum, c) => sum + c.issued, 0);
+    const totalGoldAaya = list.reduce((sum, c) => sum + c.received, 0);
+
+    return {
+      totalGoldDiya,
+      totalGoldAaya,
+      totalGoldLenaHai,
+      totalGoldDenaHai,
+      list,
+    };
+  }, [customers, ledgerEntries, invoices]);
+
+  // Filtered Customer List
+  const filteredCustomerList = useMemo(() => {
+    return customerGoldStats.list.filter((c) => {
+      if (customerTab === "PENDING" && c.gBal <= 0) return false;
+      if (customerTab === "DENA" && c.gBal >= 0) return false;
+      if (!customerSearch.trim()) return true;
+      const q = customerSearch.toLowerCase().trim();
+      return (
+        (c.name || "").toLowerCase().includes(q) ||
+        (c.code || "").toLowerCase().includes(q) ||
+        (c.phone || "").toLowerCase().includes(q) ||
+        (c.city || "").toLowerCase().includes(q)
+      );
+    });
+  }, [customerGoldStats.list, customerSearch, customerTab]);
+
+  // Filtered Karigar List
+  const filteredKarigarList = useMemo(() => {
+    return karigarGoldStats.list.filter((k) => {
+      if (karigarTab === "PENDING" && k.netGoldDue <= 0) return false;
+      if (karigarTab === "DENA" && k.netGoldDue >= 0) return false;
+      if (!karigarSearch.trim()) return true;
+      const q = karigarSearch.toLowerCase().trim();
+      return (
+        (k.name || "").toLowerCase().includes(q) ||
+        (k.code || "").toLowerCase().includes(q) ||
+        (k.phone || "").toLowerCase().includes(q) ||
+        (k.specialization || "").toLowerCase().includes(q)
+      );
+    });
+  }, [karigarGoldStats.list, karigarSearch, karigarTab]);
 
   // Overall Financial & Khata Metrics requested by user
   const khataMetrics = useMemo(() => {
@@ -223,6 +313,7 @@ export function Dashboard() {
 
     // 2. Supplier Paid & Outstanding (supplier ko kitna diya & kitna lena/dena hai)
     const supplierNames = new Set(suppliers.map((s) => (s.name || "").toLowerCase().trim()));
+    const customerNames = new Set(customers.map((c) => (c.name || "").toLowerCase().trim()));
     const supplierPaid = ledgerEntries
       .filter((e) => {
         if (e.isCancelled || e.isReversed) return false;
@@ -245,33 +336,7 @@ export function Dashboard() {
       0
     );
 
-    // 3. Karigar Dues (karigar ko kitna dena hai & kitna lena hai)
-    let karigarDenaGoldGrams = 0;
-    let karigarDenaCashAmt = 0;
-    let karigarLenaGoldGrams = 0;
-
-    karigars.forEach((k) => {
-      const fineBal = Number(k.fineGoldKhata ?? k.fineGoldBalance ?? 0);
-      const cashBal = Number(k.cashKhataBalance ?? k.cashBalance ?? 0);
-      const jobMat = Number(k.jobMaterialBalance || 0);
-
-      if (fineBal < 0) {
-        karigarDenaGoldGrams += Math.abs(fineBal);
-      } else if (fineBal > 0) {
-        karigarLenaGoldGrams += fineBal;
-      }
-
-      if (cashBal < 0) {
-        karigarDenaCashAmt += Math.abs(cashBal);
-      }
-
-      if (jobMat > 0) {
-        karigarLenaGoldGrams += jobMat;
-      }
-    });
-
-    // 4. Customer Credit & Collection (customer ko kitna udhar diya & kitna aaya)
-    const customerNames = new Set(customers.map((c) => (c.name || "").toLowerCase().trim()));
+    // 3. Customer Cash Udhaar & Collection
     const customerTotalUdhaar = customers.reduce(
       (sum, c) => sum + Math.max(0, Number(c.outstanding ?? c.balance ?? 0)),
       0
@@ -303,13 +368,19 @@ export function Dashboard() {
       totalPurchase,
       supplierPaid,
       supplierOutstanding,
-      karigarDenaGoldGrams,
-      karigarDenaCashAmt,
-      karigarLenaGoldGrams,
+      karigarTotalGoldDiya: karigarGoldStats.totalGoldDiya,
+      karigarTotalGoldLenaHai: karigarGoldStats.totalGoldLenaHai,
+      karigarTotalGoldWapasAaya: karigarGoldStats.totalGoldWapasAaya,
+      karigarTotalGoldDenaHai: karigarGoldStats.totalGoldDenaHai,
+      karigarDenaCashAmt: karigarGoldStats.totalCashDena,
+      customerTotalGoldDiya: customerGoldStats.totalGoldDiya,
+      customerTotalGoldLenaHai: customerGoldStats.totalGoldLenaHai,
+      customerTotalGoldAaya: customerGoldStats.totalGoldAaya,
+      customerTotalGoldDenaHai: customerGoldStats.totalGoldDenaHai,
       customerTotalUdhaar,
       customerTotalAaya,
     };
-  }, [purchases, ledgerEntries, suppliers, karigars, customers]);
+  }, [purchases, ledgerEntries, suppliers, karigarGoldStats, customerGoldStats, customers]);
 
   // Overall Inventory & Vault Stock Metrics
   const inventoryMetrics = useMemo(() => {
@@ -386,7 +457,7 @@ export function Dashboard() {
     };
   }, [lots]);
 
-  // Global Keyboard Shortcuts Listener for software links
+  // Global Keyboard Shortcuts Listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
@@ -515,70 +586,78 @@ export function Dashboard() {
     return `${day}/${month}/${year}`;
   }, [selectedDate]);
 
-  // All 10 actual software modules list
-  const softwareModules = [
-    { title: "Billing & POS Invoices", url: "/billing", fkey: "F1", letter: "A", icon: FileText, color: "sky" },
-    { title: "Inventory & Vault Stock", url: "/inventory", fkey: "F2", letter: "B", icon: Boxes, color: "emerald" },
-    { title: "Karigar & Jobwork Hub", url: "/karigars", fkey: "F3", letter: "C", icon: UserCheck, color: "amber" },
-    { title: "Inward Purchase Orders", url: "/purchase", fkey: "F4", letter: "D", icon: ShoppingCart, color: "blue" },
-    { title: "Accounts & Metal Ledger", url: "/accounts", fkey: "F5", letter: "E", icon: Landmark, color: "purple" },
-    { title: "Suppliers Directory", url: "/suppliers", fkey: "F6", letter: "F", icon: Truck, color: "teal" },
-    { title: "Customers & Khata", url: "/customers", fkey: "F7", letter: "G", icon: Users, color: "indigo" },
-    { title: "Expense Vouchers", url: "/expenses", fkey: "F8", letter: "H", icon: Receipt, color: "rose" },
-    { title: "Reports & Tax MIS", url: "/reports", fkey: "F9", letter: "I", icon: BarChart3, color: "orange" },
-    { title: "Notifications & System Alerts", url: "/notifications", fkey: "F10", letter: "J", icon: Bell, color: "slate" },
+  // Fast shortcut buttons for bottom quick bar
+  const quickModules = [
+    { label: "1. Billing POS", url: "/billing", icon: FileText, color: "text-sky-600 dark:text-sky-400" },
+    { label: "2. Inward Purchase", url: "/purchase", icon: ShoppingCart, color: "text-blue-600 dark:text-blue-400" },
+    { label: "3. Karigar Hub", url: "/karigars", icon: UserCheck, color: "text-amber-600 dark:text-amber-400" },
+    { label: "4. Inventory Vault", url: "/inventory", icon: Boxes, color: "text-emerald-600 dark:text-emerald-400" },
+    { label: "5. Accounts Ledger", url: "/accounts", icon: Landmark, color: "text-purple-600 dark:text-purple-400" },
+    { label: "6. Customers Khata", url: "/customers", icon: Users, color: "text-indigo-600 dark:text-indigo-400" },
+    { label: "7. Suppliers Directory", url: "/suppliers", icon: Truck, color: "text-teal-600 dark:text-teal-400" },
+    { label: "8. Store Expenses", url: "/expenses", icon: Receipt, color: "text-rose-600 dark:text-rose-400" },
+    { label: "9. Reports MIS", url: "/reports", icon: BarChart3, color: "text-orange-600 dark:text-orange-400" },
   ];
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-4 pb-12 font-sans select-none">
-      {/* Main ERP Daily Entry Dashboard Outer Panel */}
+    <div className="mx-auto max-w-[1440px] space-y-4 pb-12 font-sans select-none">
+      {/* Outer Dashboard Container */}
       <div className="rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-950/80 p-3.5 md:p-5 shadow-xl space-y-4">
-        {/* Header Title & Date + Cash Summary Section */}
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-gradient-to-r from-amber-50/50 via-card to-amber-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900/90 p-4 shadow-sm">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            {/* Title & Date */}
+        {/* Header Title & Date Bar */}
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-gradient-to-r from-amber-50/60 via-card to-amber-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900/90 p-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="size-3 rounded-full bg-amber-500 animate-pulse" />
             <div>
-              <div className="flex items-center gap-2">
-                <span className="size-2.5 rounded-full bg-amber-500 animate-pulse" />
-                <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-3">
-                  Daily Transaction As On
-                </h1>
-              </div>
-
-              <div className="mt-2 flex items-center gap-3 flex-wrap">
-                <div className="flex items-center gap-2 bg-card border border-border px-3 py-1.5 rounded-lg shadow-2xs">
-                  <CalendarIcon className="size-4 text-amber-600 dark:text-amber-400" />
-                  <input
-                    type="date"
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className="bg-transparent text-sm font-black text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer"
-                  />
-                  <span className="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
-                    {formattedDateDisplay}
-                  </span>
-                </div>
-                <div className="text-sm font-black text-slate-700 dark:text-slate-300 px-3 py-1.5 rounded-lg bg-card border border-border/80 min-w-[100px] text-center">
-                  {formattedDay}
-                </div>
-              </div>
+              <h1 className="text-xl md:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2">
+                Jewellarify ERP Live Dashboard
+              </h1>
+              <p className="text-xs text-muted-foreground font-semibold">
+                Customer & Karigar Live Gold Khata, Outstanding & Dues Overview
+              </p>
             </div>
+          </div>
 
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center gap-2 bg-card border border-border px-3 py-1.5 rounded-lg shadow-2xs">
+              <CalendarIcon className="size-4 text-amber-600 dark:text-amber-400" />
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="bg-transparent text-sm font-black text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer"
+              />
+              <span className="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
+                {formattedDateDisplay}
+              </span>
+            </div>
+            <div className="text-xs font-black text-slate-700 dark:text-slate-300 px-3 py-2 rounded-lg bg-card border border-border/80 text-center">
+              {formattedDay}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={refreshData}
+              disabled={loading}
+              className="gap-1.5 text-xs font-bold h-9 bg-card hover:bg-amber-500/10 hover:border-amber-500/50"
+            >
+              <RefreshCw className={`size-3.5 text-amber-600 ${loading ? "animate-spin" : ""}`} />
+              Sync
+            </Button>
           </div>
         </div>
 
-        {/* Financial & Khata Live Summary Panel */}
+        {/* Top 4 Live Summary Cards (Purchases, Karigars, Customers, Stock) */}
         <div className="rounded-xl border border-slate-300 dark:border-slate-800 bg-card p-4 shadow-sm space-y-3">
           <div className="flex items-center justify-between border-b border-border pb-2">
             <span className="text-xs font-black tracking-wider uppercase text-slate-700 dark:text-slate-300 flex items-center gap-2">
               <Sparkles className="size-4 text-amber-500" />
               Financial & Khata Overview (खाता व बकाया सारांश)
             </span>
-            <span className="text-[11px] font-bold text-muted-foreground">Real-time Account Balances</span>
+            <span className="text-[11px] font-bold text-muted-foreground">Real-time Live Balances</span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-            {/* 1. Purchase & Supplier */}
+            {/* 1. Purchases & Suppliers */}
             <div className="rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
@@ -605,12 +684,12 @@ export function Dashboard() {
               </div>
             </div>
 
-            {/* 2. Karigar Dues */}
+            {/* 2. Karigar Live Metal & Balances */}
             <div className="rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20 p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
                   <UserCheck className="size-3.5 text-amber-600 dark:text-amber-400" />
-                  Karigar Balances
+                  Karigar Metal & Dues
                 </span>
                 <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-600/10 text-amber-700 dark:text-amber-400">
                   {karigars.length} Karigars
@@ -618,26 +697,32 @@ export function Dashboard() {
               </div>
               <div className="space-y-1 text-xs">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground font-semibold">Karigar ko kitna dena hai:</span>
-                  <span className="font-extrabold text-amber-700 dark:text-amber-400">
-                    {khataMetrics.karigarDenaGoldGrams.toFixed(3)}g Fine {khataMetrics.karigarDenaCashAmt > 0 ? `+ ${inr(khataMetrics.karigarDenaCashAmt)}` : ""}
+                  <span className="text-muted-foreground font-semibold">Karigar ko kitna diya:</span>
+                  <span className="font-black text-amber-700 dark:text-amber-400">
+                    {khataMetrics.karigarTotalGoldDiya.toFixed(3)}g Fine
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground font-semibold">Karigar se wapas aaya:</span>
+                  <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
+                    {khataMetrics.karigarTotalGoldWapasAaya.toFixed(3)}g Fine
                   </span>
                 </div>
                 <div className="flex justify-between items-center pt-1 border-t border-amber-200/60 dark:border-amber-900/40">
-                  <span className="font-bold text-slate-800 dark:text-slate-200">Karigar se kitna lena hai:</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Karigar se lena hai:</span>
                   <span className="font-black text-rose-600 dark:text-rose-400">
-                    {khataMetrics.karigarLenaGoldGrams.toFixed(3)}g Fine & Job Stock
+                    {khataMetrics.karigarTotalGoldLenaHai.toFixed(3)}g Fine
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* 3. Customer Udhaar & Collection */}
+            {/* 3. Customer Gold & Cash Udhaar */}
             <div className="rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 p-3 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5">
                   <Users className="size-3.5 text-indigo-600 dark:text-indigo-400" />
-                  Customer Udhaar & Collection
+                  Customer Gold & Khata
                 </span>
                 <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-600/10 text-indigo-700 dark:text-indigo-400">
                   {customers.length} Customers
@@ -645,12 +730,20 @@ export function Dashboard() {
               </div>
               <div className="space-y-1 text-xs">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground font-semibold">Customer ko kitna udhaar diya:</span>
-                  <span className="font-extrabold text-indigo-700 dark:text-indigo-400">{inr(khataMetrics.customerTotalUdhaar)}</span>
+                  <span className="text-muted-foreground font-semibold">Customer ko gold diya:</span>
+                  <span className="font-black text-indigo-700 dark:text-indigo-400">
+                    {khataMetrics.customerTotalGoldDiya.toFixed(3)}g Fine
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-muted-foreground font-semibold">Customer se gold lena hai:</span>
+                  <span className="font-black text-rose-600 dark:text-rose-400">
+                    {khataMetrics.customerTotalGoldLenaHai.toFixed(3)}g Fine
+                  </span>
                 </div>
                 <div className="flex justify-between items-center pt-1 border-t border-indigo-200/60 dark:border-indigo-900/40">
-                  <span className="font-bold text-slate-800 dark:text-slate-200">Customer se kitna aaya:</span>
-                  <span className="font-black text-emerald-600 dark:text-emerald-400">{inr(khataMetrics.customerTotalAaya)}</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Cash Udhaar (Dues):</span>
+                  <span className="font-black text-indigo-700 dark:text-indigo-400">{inr(khataMetrics.customerTotalUdhaar)}</span>
                 </div>
               </div>
             </div>
@@ -663,13 +756,13 @@ export function Dashboard() {
                   Inventory & Vault Stock
                 </span>
                 <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-teal-600/10 text-teal-700 dark:text-teal-400">
-                  {inventoryMetrics.inStockCount > 0 ? `${inventoryMetrics.inStockCount} In Stock` : `${inventoryMetrics.totalLots} Lots (${inventoryMetrics.outOfStockCount} Sold)`}
+                  {inventoryMetrics.inStockCount > 0 ? `${inventoryMetrics.inStockCount} In Stock` : `${inventoryMetrics.totalLots} Lots`}
                 </span>
               </div>
               <div className="space-y-1 text-xs">
                 <div className="flex justify-between items-center">
                   <span className="text-muted-foreground font-semibold">Available Gold Stock:</span>
-                  <span className={`font-extrabold ${inventoryMetrics.totalFineGoldWeight > 0 ? "text-amber-600 dark:text-amber-400" : "text-slate-600 dark:text-slate-400"}`}>
+                  <span className="font-black text-amber-600 dark:text-amber-400">
                     {inventoryMetrics.totalFineGoldWeight.toFixed(3)}g Fine
                   </span>
                 </div>
@@ -688,177 +781,418 @@ export function Dashboard() {
           </div>
         </div>
 
-        {/* Main Grid: 2 Columns of Software Feature Cards + Right Sidebars */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Daily Software Feature Counters Grid (8 Columns on LG) */}
-          <div className="lg:col-span-8 space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-black tracking-wider uppercase text-muted-foreground flex items-center gap-1.5">
-                <Sliders className="size-3.5 text-amber-500" />
-                Software Modules & Daily Activity (Press 1..9, 0)
-              </span>
+        {/* PRIMARY LIVE GOLD BALANCES HUB: CUSTOMER GOLD & KARIGAR GOLD */}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          {/* ================= PANEL 1: CUSTOMER GOLD KHATA ================= */}
+          <div className="rounded-xl border border-indigo-200 dark:border-indigo-900/70 bg-card p-4 shadow-sm flex flex-col justify-between space-y-3.5">
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-2.5">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                  <Coins className="size-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm md:text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    Customer Gold Balances (ग्राहक सोना हिसाब)
+                  </h2>
+                  <p className="text-[11px] font-semibold text-muted-foreground">
+                    Total Gold Diya, Lena Hai & Received from Customers
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800">
+                  {customers.length} Accounts
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => navigate("/customers")}
+                  className="h-7 text-xs font-bold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 p-1.5"
+                >
+                  View Khata <ChevronRight className="size-3.5" />
+                </Button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Left Column Software Modules */}
-              <div className="space-y-2.5">
-                {/* 1. Billing POS */}
-                <SoftwareModuleCard
-                  shortcut="1"
-                  label="Billing POS Invoices"
-                  count={dailyStats.saleCount}
-                  value={inr(dailyStats.saleTotal)}
-                  tone="sky"
-                  icon={FileText}
-                  onClick={() => navigate("/billing")}
-                />
-
-                {/* 3. Karigars Metal Issue */}
-                <SoftwareModuleCard
-                  shortcut="3"
-                  label="Karigar Metal Issue"
-                  count={dailyStats.issueCount}
-                  value={`${dailyStats.issueTotalGrams.toFixed(3)} g`}
-                  tone="amber"
-                  icon={UserCheck}
-                  onClick={() => navigate("/karigars")}
-                />
-
-                {/* 5. Accounts Cash Jama */}
-                <SoftwareModuleCard
-                  shortcut="5"
-                  label="Accounts Cash Receipt (Jama)"
-                  count={dailyStats.jamaCount}
-                  value={inr(dailyStats.jamaTotal)}
-                  tone="emerald"
-                  icon={Landmark}
-                  onClick={() => navigate("/accounts")}
-                />
-
-                {/* 7. Store Expense Vouchers */}
-                <SoftwareModuleCard
-                  shortcut="7"
-                  label="Expense Vouchers"
-                  count={dailyStats.expenseCount}
-                  value={inr(dailyStats.expenseTotal)}
-                  tone="rose"
-                  icon={Receipt}
-                  onClick={() => navigate("/expenses")}
-                />
-
-                {/* 9. Customers & Khata */}
-                <SoftwareModuleCard
-                  shortcut="9"
-                  label="Customers & Khata"
-                  count={dailyStats.customerCount}
-                  value={`Dues: ${inr(dailyStats.totalReceivables)}`}
-                  tone="indigo"
-                  icon={Users}
-                  onClick={() => navigate("/customers")}
-                />
+            {/* 4 Stat Tiles for Customer Gold */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {/* 1. Customer ko Gold Diya */}
+              <div className="rounded-lg border border-amber-300/80 dark:border-amber-900/60 bg-gradient-to-br from-amber-50/80 to-amber-100/30 dark:from-amber-950/30 dark:to-slate-900 p-2.5 space-y-1">
+                <span className="text-[10px] font-black uppercase text-amber-800 dark:text-amber-300 flex items-center gap-1">
+                  <ArrowUpRight className="size-3 text-amber-600" />
+                  Gold Diya
+                </span>
+                <div className="text-sm md:text-base font-black text-amber-700 dark:text-amber-400">
+                  {customerGoldStats.totalGoldDiya.toFixed(3)} <span className="text-xs font-bold">g</span>
+                </div>
+                <div className="text-[10px] text-muted-foreground font-medium">Customer ko diya</div>
               </div>
 
-              {/* Right Column Software Modules */}
-              <div className="space-y-2.5">
-                {/* 2. Inward Purchase Orders */}
-                <SoftwareModuleCard
-                  shortcut="2"
-                  label="Inward Purchase Orders"
-                  count={dailyStats.purchaseCount}
-                  value={inr(dailyStats.purchaseTotal)}
-                  tone="blue"
-                  icon={ShoppingCart}
-                  onClick={() => navigate("/purchase")}
-                />
+              {/* 2. Customer se Gold Lena Hai */}
+              <div className="rounded-lg border border-rose-300/80 dark:border-rose-900/60 bg-gradient-to-br from-rose-50/80 to-rose-100/30 dark:from-rose-950/30 dark:to-slate-900 p-2.5 space-y-1">
+                <span className="text-[10px] font-black uppercase text-rose-800 dark:text-rose-300 flex items-center gap-1">
+                  <AlertTriangle className="size-3 text-rose-600" />
+                  Gold Lena Hai
+                </span>
+                <div className="text-sm md:text-base font-black text-rose-600 dark:text-rose-400">
+                  {customerGoldStats.totalGoldLenaHai.toFixed(3)} <span className="text-xs font-bold">g</span>
+                </div>
+                <div className="text-[10px] text-muted-foreground font-medium">Pending Dues (बाकी)</div>
+              </div>
 
-                {/* 4. Karigars Goods Receive */}
-                <SoftwareModuleCard
-                  shortcut="4"
-                  label="Karigar Goods Receive"
-                  count={dailyStats.receiveCount}
-                  value={`${dailyStats.receiveTotalGrams.toFixed(3)} g`}
-                  tone="emerald"
-                  icon={UserCheck}
-                  onClick={() => navigate("/karigars")}
-                />
+              {/* 3. Customer se Gold Aaya */}
+              <div className="rounded-lg border border-emerald-300/80 dark:border-emerald-900/60 bg-gradient-to-br from-emerald-50/80 to-emerald-100/30 dark:from-emerald-950/30 dark:to-slate-900 p-2.5 space-y-1">
+                <span className="text-[10px] font-black uppercase text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
+                  <ArrowDownLeft className="size-3 text-emerald-600" />
+                  Gold Aaya
+                </span>
+                <div className="text-sm md:text-base font-black text-emerald-600 dark:text-emerald-400">
+                  {customerGoldStats.totalGoldAaya.toFixed(3)} <span className="text-xs font-bold">g</span>
+                </div>
+                <div className="text-[10px] text-muted-foreground font-medium">Jama / Old Gold</div>
+              </div>
 
-                {/* 6. Accounts Cash Diya */}
-                <SoftwareModuleCard
-                  shortcut="6"
-                  label="Accounts Cash Payment (Diya)"
-                  count={dailyStats.diyaCount}
-                  value={inr(dailyStats.diyaTotal)}
-                  tone="purple"
-                  icon={Landmark}
-                  onClick={() => navigate("/accounts")}
-                />
+              {/* 4. Customer ko Gold Dena Hai */}
+              <div className="rounded-lg border border-indigo-300/80 dark:border-indigo-900/60 bg-gradient-to-br from-indigo-50/80 to-indigo-100/30 dark:from-indigo-950/30 dark:to-slate-900 p-2.5 space-y-1">
+                <span className="text-[10px] font-black uppercase text-indigo-800 dark:text-indigo-300 flex items-center gap-1">
+                  <ShieldCheck className="size-3 text-indigo-600" />
+                  Gold Dena Hai
+                </span>
+                <div className="text-sm md:text-base font-black text-indigo-700 dark:text-indigo-400">
+                  {customerGoldStats.totalGoldDenaHai.toFixed(3)} <span className="text-xs font-bold">g</span>
+                </div>
+                <div className="text-[10px] text-muted-foreground font-medium">Advance Deposit</div>
+              </div>
+            </div>
 
-                {/* 8. Inventory & Vault Stock */}
-                <SoftwareModuleCard
-                  shortcut="8"
-                  label="Inventory & Vault Stock"
-                  count={inventoryMetrics.totalPieces > 0 ? inventoryMetrics.totalPieces : inventoryMetrics.inStockCount}
-                  value={
-                    inventoryMetrics.totalNetWeight > 0
-                      ? `${inventoryMetrics.totalNetWeight.toFixed(3)} g • ${inr(inventoryMetrics.totalValuation)}`
-                      : inventoryMetrics.totalLots > 0
-                      ? `0.000 g (${inventoryMetrics.outOfStockCount} Lots Sold Out)`
-                      : "0.000 g (Empty)"
-                  }
-                  tone="teal"
-                  icon={Boxes}
-                  onClick={() => navigate("/inventory")}
+            {/* Filter Bar & Search */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+              <div className="relative flex-1">
+                <Search className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  placeholder="Search customer by name, phone or code..."
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
+              </div>
+              <div className="flex items-center gap-1 self-end sm:self-auto">
+                <button
+                  onClick={() => setCustomerTab("ALL")}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-md transition-colors ${
+                    customerTab === "ALL"
+                      ? "bg-indigo-600 text-white shadow-2xs"
+                      : "bg-muted text-muted-foreground hover:bg-muted/80"
+                  }`}
+                >
+                  All ({customerGoldStats.list.length})
+                </button>
+                <button
+                  onClick={() => setCustomerTab("PENDING")}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-md transition-colors ${
+                    customerTab === "PENDING"
+                      ? "bg-rose-600 text-white shadow-2xs"
+                      : "bg-muted text-muted-foreground hover:bg-muted/80"
+                  }`}
+                >
+                  Lena Hai ({customerGoldStats.list.filter((c) => c.gBal > 0).length})
+                </button>
+                <button
+                  onClick={() => setCustomerTab("DENA")}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-md transition-colors ${
+                    customerTab === "DENA"
+                      ? "bg-indigo-700 text-white shadow-2xs"
+                      : "bg-muted text-muted-foreground hover:bg-muted/80"
+                  }`}
+                >
+                  Dena Hai ({customerGoldStats.list.filter((c) => c.gBal < 0).length})
+                </button>
+              </div>
+            </div>
 
-                {/* 0. Suppliers Directory */}
-                <SoftwareModuleCard
-                  shortcut="0"
-                  label="Suppliers Directory"
-                  count={dailyStats.supplierCount}
-                  value="Directory Active"
-                  tone="slate"
-                  icon={Truck}
-                  onClick={() => navigate("/suppliers")}
-                />
+            {/* Customer List Live Breakdown */}
+            <div className="rounded-lg border border-border bg-slate-50/50 dark:bg-slate-900/40 overflow-hidden">
+              <div className="max-h-[280px] overflow-y-auto divide-y divide-border">
+                {filteredCustomerList.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-muted-foreground font-semibold">
+                    No customers found matching filter
+                  </div>
+                ) : (
+                  filteredCustomerList.map((c) => {
+                    const isLena = c.gBal > 0;
+                    const isDena = c.gBal < 0;
+                    return (
+                      <div
+                        key={c._id || c.code}
+                        onClick={() => navigate(`/customers?id=${c._id}`)}
+                        className="p-2.5 hover:bg-indigo-50/60 dark:hover:bg-indigo-950/30 transition-colors flex items-center justify-between gap-3 cursor-pointer group"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-black text-slate-800 dark:text-slate-100 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                              {c.name}
+                            </span>
+                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-muted text-muted-foreground">
+                              {c.code || "CUST"}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-muted-foreground font-semibold flex items-center gap-2 mt-0.5">
+                            {c.city && <span>{c.city}</span>}
+                            {c.phone && <span>• {c.phone}</span>}
+                            <span>• Cash Dues: <strong className="text-slate-700 dark:text-slate-300">{inr(c.cashBal)}</strong></span>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0 space-y-1">
+                          {isLena ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-900">
+                              <AlertTriangle className="size-3" />
+                              Lena: {c.gBal.toFixed(3)}g
+                            </span>
+                          ) : isDena ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-900">
+                              <ShieldCheck className="size-3" />
+                              Dena: {Math.abs(c.gBal).toFixed(3)}g
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/60">
+                              <CheckCircle2 className="size-3" />
+                              Gold Settled (0g)
+                            </span>
+                          )}
+                          <div className="text-[10px] text-muted-foreground font-mono">
+                            Diya: {c.issued.toFixed(3)}g | Aaya: {c.received.toFixed(3)}g
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>
 
-          {/* Right Action Sidebars (4 Columns on LG) */}
-          <div className="lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-3">
-            {/* Sidebar 1: Letter Shortcuts A - J */}
-            <div className="rounded-xl border border-slate-300 dark:border-slate-800 bg-card p-3 shadow-sm space-y-2">
-              <span className="text-[11px] font-black tracking-wider uppercase text-slate-600 dark:text-slate-400 block pb-1 border-b border-border">
-                Modules Quick Link (A-J)
-              </span>
-              <div className="space-y-1.5 max-h-[460px] overflow-y-auto pr-1">
-                {softwareModules.map((m) => (
-                  <SidebarActionButton
-                    key={m.letter}
-                    letter={m.letter}
-                    title={m.title}
-                    onClick={() => navigate(m.url)}
-                  />
-                ))}
+          {/* ================= PANEL 2: KARIGAR GOLD KHATA ================= */}
+          <div className="rounded-xl border border-amber-200 dark:border-amber-900/70 bg-card p-4 shadow-sm flex flex-col justify-between space-y-3.5">
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-2.5">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                  <Scale className="size-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm md:text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    Karigar Metal Balances (कारीगर सोना हिसाब)
+                  </h2>
+                  <p className="text-[11px] font-semibold text-muted-foreground">
+                    Total Gold Diya, Lena Hai & Received from Karigars
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                  {karigars.length} Karigars
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => navigate("/karigars")}
+                  className="h-7 text-xs font-bold text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/50 p-1.5"
+                >
+                  View Jobwork <ChevronRight className="size-3.5" />
+                </Button>
               </div>
             </div>
 
-            {/* Sidebar 2: Function Keys F1 - F10 */}
-            <div className="rounded-xl border border-slate-300 dark:border-slate-800 bg-card p-3 shadow-sm space-y-2">
-              <span className="text-[11px] font-black tracking-wider uppercase text-purple-600 dark:text-purple-400 block pb-1 border-b border-border">
-                Function Keys (F1-F10)
-              </span>
-              <div className="space-y-1.5">
-                {softwareModules.map((m) => (
-                  <SidebarFunctionButton
-                    key={m.fkey}
-                    fkey={m.fkey}
-                    title={m.title.split(" ")[0] || m.title}
-                    onClick={() => navigate(m.url)}
-                  />
-                ))}
+            {/* 4 Stat Tiles for Karigar Gold */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {/* 1. Karigar ko Gold Diya */}
+              <div className="rounded-lg border border-amber-300/80 dark:border-amber-900/60 bg-gradient-to-br from-amber-50/80 to-amber-100/30 dark:from-amber-950/30 dark:to-slate-900 p-2.5 space-y-1">
+                <span className="text-[10px] font-black uppercase text-amber-800 dark:text-amber-300 flex items-center gap-1">
+                  <ArrowUpRight className="size-3 text-amber-600" />
+                  Gold Diya
+                </span>
+                <div className="text-sm md:text-base font-black text-amber-700 dark:text-amber-400">
+                  {karigarGoldStats.totalGoldDiya.toFixed(3)} <span className="text-xs font-bold">g</span>
+                </div>
+                <div className="text-[10px] text-muted-foreground font-medium">Metal Issued (दी)</div>
+              </div>
+
+              {/* 2. Karigar se Gold Lena Hai */}
+              <div className="rounded-lg border border-rose-300/80 dark:border-rose-900/60 bg-gradient-to-br from-rose-50/80 to-rose-100/30 dark:from-rose-950/30 dark:to-slate-900 p-2.5 space-y-1">
+                <span className="text-[10px] font-black uppercase text-rose-800 dark:text-rose-300 flex items-center gap-1">
+                  <AlertTriangle className="size-3 text-rose-600" />
+                  Gold Lena Hai
+                </span>
+                <div className="text-sm md:text-base font-black text-rose-600 dark:text-rose-400">
+                  {karigarGoldStats.totalGoldLenaHai.toFixed(3)} <span className="text-xs font-bold">g</span>
+                </div>
+                <div className="text-[10px] text-muted-foreground font-medium">Pending with Karigar</div>
+              </div>
+
+              {/* 3. Karigar se Wapas Aaya */}
+              <div className="rounded-lg border border-emerald-300/80 dark:border-emerald-900/60 bg-gradient-to-br from-emerald-50/80 to-emerald-100/30 dark:from-emerald-950/30 dark:to-slate-900 p-2.5 space-y-1">
+                <span className="text-[10px] font-black uppercase text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
+                  <ArrowDownLeft className="size-3 text-emerald-600" />
+                  Wapas Aaya
+                </span>
+                <div className="text-sm md:text-base font-black text-emerald-600 dark:text-emerald-400">
+                  {karigarGoldStats.totalGoldWapasAaya.toFixed(3)} <span className="text-xs font-bold">g</span>
+                </div>
+                <div className="text-[10px] text-muted-foreground font-medium">Goods Received</div>
+              </div>
+
+              {/* 4. Karigar ko Gold Dena Hai */}
+              <div className="rounded-lg border border-blue-300/80 dark:border-blue-900/60 bg-gradient-to-br from-blue-50/80 to-blue-100/30 dark:from-blue-950/30 dark:to-slate-900 p-2.5 space-y-1">
+                <span className="text-[10px] font-black uppercase text-blue-800 dark:text-blue-300 flex items-center gap-1">
+                  <ShieldCheck className="size-3 text-blue-600" />
+                  Gold Dena Hai
+                </span>
+                <div className="text-sm md:text-base font-black text-blue-700 dark:text-blue-400">
+                  {karigarGoldStats.totalGoldDenaHai.toFixed(3)} <span className="text-xs font-bold">g</span>
+                </div>
+                <div className="text-[10px] text-muted-foreground font-medium">Credit Balance</div>
               </div>
             </div>
+
+            {/* Filter Bar & Search */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+              <div className="relative flex-1">
+                <Search className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  placeholder="Search karigar by name, code or specialization..."
+                  value={karigarSearch}
+                  onChange={(e) => setKarigarSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border bg-background focus:outline-none focus:ring-1 focus:ring-amber-500"
+                />
+              </div>
+              <div className="flex items-center gap-1 self-end sm:self-auto">
+                <button
+                  onClick={() => setKarigarTab("ALL")}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-md transition-colors ${
+                    karigarTab === "ALL"
+                      ? "bg-amber-600 text-white shadow-2xs"
+                      : "bg-muted text-muted-foreground hover:bg-muted/80"
+                  }`}
+                >
+                  All ({karigarGoldStats.list.length})
+                </button>
+                <button
+                  onClick={() => setKarigarTab("PENDING")}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-md transition-colors ${
+                    karigarTab === "PENDING"
+                      ? "bg-rose-600 text-white shadow-2xs"
+                      : "bg-muted text-muted-foreground hover:bg-muted/80"
+                  }`}
+                >
+                  Lena Hai ({karigarGoldStats.list.filter((k) => k.netGoldDue > 0).length})
+                </button>
+                <button
+                  onClick={() => setKarigarTab("DENA")}
+                  className={`px-2 py-1 text-[11px] font-bold rounded-md transition-colors ${
+                    karigarTab === "DENA"
+                      ? "bg-blue-700 text-white shadow-2xs"
+                      : "bg-muted text-muted-foreground hover:bg-muted/80"
+                  }`}
+                >
+                  Dena Hai ({karigarGoldStats.list.filter((k) => k.netGoldDue < 0).length})
+                </button>
+              </div>
+            </div>
+
+            {/* Karigar List Live Breakdown */}
+            <div className="rounded-lg border border-border bg-slate-50/50 dark:bg-slate-900/40 overflow-hidden">
+              <div className="max-h-[280px] overflow-y-auto divide-y divide-border">
+                {filteredKarigarList.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-muted-foreground font-semibold">
+                    No karigars found matching filter
+                  </div>
+                ) : (
+                  filteredKarigarList.map((k) => {
+                    const isLena = k.netGoldDue > 0;
+                    const isDena = k.netGoldDue < 0;
+                    return (
+                      <div
+                        key={k._id || k.code}
+                        onClick={() => navigate(`/karigars?id=${k._id}`)}
+                        className="p-2.5 hover:bg-amber-50/60 dark:hover:bg-amber-950/30 transition-colors flex items-center justify-between gap-3 cursor-pointer group"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-black text-slate-800 dark:text-slate-100 truncate group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                              {k.name}
+                            </span>
+                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-muted text-muted-foreground">
+                              {k.code || "KG"}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-muted-foreground font-semibold flex items-center gap-2 mt-0.5">
+                            <span>{k.specialization || "General Ornaments"}</span>
+                            {k.phone && <span>• {k.phone}</span>}
+                            {k.jobMat > 0 && (
+                              <span className="text-amber-700 dark:text-amber-400">
+                                • Job Stock: {k.jobMat.toFixed(3)}g
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0 space-y-1">
+                          {isLena ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-900">
+                              <AlertTriangle className="size-3" />
+                              Lena Hai: {k.netGoldDue.toFixed(3)}g
+                            </span>
+                          ) : isDena ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-900">
+                              <ShieldCheck className="size-3" />
+                              Dena Hai: {Math.abs(k.netGoldDue).toFixed(3)}g
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/60">
+                              <CheckCircle2 className="size-3" />
+                              Settled (0g)
+                            </span>
+                          )}
+                          <div className="text-[10px] text-muted-foreground font-mono">
+                            Diya: {k.issued.toFixed(3)}g | Aaya: {k.returned.toFixed(3)}g
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* COMPACT BOTTOM QUICK MODULE NAVIGATION BAR */}
+        <div className="rounded-xl border border-slate-300 dark:border-slate-800 bg-card p-3 shadow-xs space-y-2">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] font-black uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <Zap className="size-3.5 text-amber-500" />
+              Quick Module Navigation (Press 1..9, 0 or A..J)
+            </span>
+            <span className="text-[10px] font-bold text-muted-foreground">Press number key to navigate anywhere</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-9 gap-2">
+            {quickModules.map((m) => {
+              const Icon = m.icon;
+              return (
+                <button
+                  key={m.url}
+                  onClick={() => navigate(m.url)}
+                  className="flex items-center gap-2 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60 hover:bg-amber-500/10 hover:border-amber-500/50 text-left text-xs font-bold text-slate-800 dark:text-slate-200 transition-all hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer group"
+                >
+                  <Icon className={`size-3.5 ${m.color} group-hover:scale-110 transition-transform`} />
+                  <span className="truncate">{m.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -867,132 +1201,12 @@ export function Dashboard() {
       <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-2 text-xs text-muted-foreground font-semibold">
         <div className="flex items-center gap-2">
           <span className="font-extrabold text-slate-800 dark:text-slate-200">Jewellarify ERP</span>
-          <span>• Software Navigation & Daily Transaction Control</span>
+          <span>• Customer & Karigar Live Metal Khata</span>
         </div>
         <div className="flex items-center gap-4">
           <span>Shortcuts: <kbd className="px-1.5 py-0.5 rounded bg-muted border border-border">1..0</kbd> Modules, <kbd className="px-1.5 py-0.5 rounded bg-muted border border-border">A..J</kbd> Quick Link, <kbd className="px-1.5 py-0.5 rounded bg-muted border border-border">F1..F10</kbd> Function Keys</span>
         </div>
       </div>
     </div>
-  );
-}
-
-{/* Helper UI Components */}
-
-function SoftwareModuleCard({
-  shortcut,
-  label,
-  count,
-  value,
-  tone,
-  icon: Icon,
-  onClick,
-}: {
-  shortcut: string;
-  label: string;
-  count: number;
-  value: string;
-  tone: "sky" | "emerald" | "rose" | "indigo" | "amber" | "purple" | "blue" | "teal" | "slate";
-  icon: any;
-  onClick: () => void;
-}) {
-  const badgeStyle = {
-    sky: "bg-sky-600 text-white dark:bg-sky-500",
-    emerald: "bg-emerald-600 text-white dark:bg-emerald-500",
-    rose: "bg-rose-600 text-white dark:bg-rose-500",
-    indigo: "bg-indigo-600 text-white dark:bg-indigo-500",
-    amber: "bg-amber-600 text-white dark:bg-amber-500",
-    purple: "bg-purple-600 text-white dark:bg-purple-500",
-    blue: "bg-blue-600 text-white dark:bg-blue-500",
-    teal: "bg-teal-600 text-white dark:bg-teal-500",
-    slate: "bg-slate-700 text-white dark:bg-slate-600",
-  }[tone];
-
-  const hoverStyle = {
-    sky: "hover:border-sky-400 hover:bg-sky-500/10",
-    emerald: "hover:border-emerald-400 hover:bg-emerald-500/10",
-    rose: "hover:border-rose-400 hover:bg-rose-500/10",
-    indigo: "hover:border-indigo-400 hover:bg-indigo-500/10",
-    amber: "hover:border-amber-400 hover:bg-amber-500/10",
-    purple: "hover:border-purple-400 hover:bg-purple-500/10",
-    blue: "hover:border-blue-400 hover:bg-blue-500/10",
-    teal: "hover:border-teal-400 hover:bg-teal-500/10",
-    slate: "hover:border-slate-400 hover:bg-slate-500/10",
-  }[tone];
-
-  return (
-    <div
-      onClick={onClick}
-      className={`group flex items-center justify-between gap-3 rounded-lg border border-slate-300 dark:border-slate-800 bg-card p-3 shadow-xs transition-all duration-150 cursor-pointer ${hoverStyle} hover:shadow-md active:scale-[0.99]`}
-    >
-      <div className="flex items-center gap-2.5 min-w-0">
-        <span
-          className={`grid size-7 place-items-center rounded-md text-xs font-black shrink-0 shadow-xs ${badgeStyle}`}
-        >
-          {shortcut}
-        </span>
-        <div className="truncate">
-          <div className="flex items-center gap-1.5">
-            <Icon className="size-3.5 text-muted-foreground group-hover:text-amber-500 transition-colors" />
-            <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200 truncate group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-              {label}
-            </span>
-          </div>
-          <span className="text-[11px] font-bold text-muted-foreground num block mt-0.5">
-            {value}
-          </span>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-1.5 shrink-0">
-        <span className="num text-xs font-black px-2 py-0.5 rounded-md bg-muted border border-border text-slate-700 dark:text-slate-300">
-          {count}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function SidebarActionButton({
-  letter,
-  title,
-  onClick,
-}: {
-  letter: string;
-  title: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-amber-500/60 bg-slate-50/60 dark:bg-slate-900/60 hover:bg-amber-500/10 text-left text-xs font-bold text-slate-800 dark:text-slate-200 transition-all hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer group"
-    >
-      <span className="size-5 grid place-items-center rounded bg-slate-800 dark:bg-slate-950 text-amber-400 text-[11px] font-black shrink-0 shadow-2xs group-hover:bg-amber-500 group-hover:text-white transition-colors">
-        {letter}
-      </span>
-      <span className="truncate">{title}</span>
-    </button>
-  );
-}
-
-function SidebarFunctionButton({
-  fkey,
-  title,
-  onClick,
-}: {
-  fkey: string;
-  title: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-purple-200/70 dark:border-purple-900/50 hover:border-purple-500/70 bg-purple-50/40 dark:bg-purple-950/30 hover:bg-purple-500/10 text-left text-xs font-extrabold text-slate-800 dark:text-slate-200 transition-all hover:text-purple-600 dark:hover:text-purple-300 cursor-pointer group"
-    >
-      <span className="truncate">{title}</span>
-      <span className="px-1.5 py-0.5 rounded bg-purple-600 text-white text-[10px] font-black shrink-0 shadow-2xs group-hover:bg-purple-700">
-        {fkey}
-      </span>
-    </button>
   );
 }

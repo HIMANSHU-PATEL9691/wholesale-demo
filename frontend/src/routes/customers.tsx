@@ -368,9 +368,10 @@ export function CustomersPage() {
   const [goldDiyaNotes, setGoldDiyaNotes] = useState("");
 
   // Form State: Bhaav Kaat (Rate Cut Gold <-> Cash)
+  const [bhaavCashAmount, setBhaavCashAmount] = useState("");
   const [bhaavFineWeight, setBhaavFineWeight] = useState("");
   const [bhaavRatePerGram, setBhaavRatePerGram] = useState("7200");
-  const [bhaavConversionType, setBhaavConversionType] = useState<"GoldToCash" | "CashToGold">("GoldToCash");
+  const [bhaavConversionType, setBhaavConversionType] = useState<"GoldToCash" | "CashToGold">("CashToGold");
   const [bhaavDate, setBhaavDate] = useState(new Date().toISOString().split("T")[0]);
   const [bhaavNotes, setBhaavNotes] = useState("");
 
@@ -821,18 +822,55 @@ export function CustomersPage() {
     }
   };
 
+  // Open & intelligently initialize Bhaav Kaat Modal based on party's active balances
+  const handleOpenBhaavKaatModal = () => {
+    if (!selectedParty) return;
+    const dueCash = Number(selectedParty.outstanding || 0);
+    const dueGold = Number(selectedParty.goldBalance || 0);
+    const rate = 7200;
+    setBhaavRatePerGram(String(rate));
+    setBhaavNotes("");
+    setBhaavDate(new Date().toISOString().split("T")[0]);
+
+    if (dueCash > 0 && dueGold <= 0) {
+      setBhaavConversionType("CashToGold");
+      setBhaavCashAmount(String(dueCash));
+      setBhaavFineWeight((dueCash / rate).toFixed(3));
+    } else if (dueGold > 0 && dueCash <= 0) {
+      setBhaavConversionType("GoldToCash");
+      setBhaavFineWeight(String(dueGold));
+      setBhaavCashAmount((dueGold * rate).toFixed(2));
+    } else {
+      setBhaavConversionType("CashToGold");
+      setBhaavCashAmount(dueCash > 0 ? String(dueCash) : "");
+      setBhaavFineWeight(dueCash > 0 ? (dueCash / rate).toFixed(3) : "");
+    }
+    setIsBhaavKaatOpen(true);
+  };
+
   // Submit Bhaav Kaat (Metal Rate Cut) Voucher
   const handleSaveBhaavKaatVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedParty || !bhaavFineWeight || !bhaavRatePerGram || Number(bhaavFineWeight) <= 0) {
-      toast.error("Please enter fine weight and rate per gram");
+    const rate = Number(bhaavRatePerGram);
+    if (!rate || rate <= 0) {
+      toast.error("Please enter a valid rate per gram");
       return;
     }
 
-    const fine = Number(bhaavFineWeight);
-    const rate = Number(bhaavRatePerGram);
+    let fine = Number(bhaavFineWeight);
+    if (bhaavConversionType === "CashToGold") {
+      const cashAmt = Number(bhaavCashAmount);
+      if ((!fine || fine <= 0) && cashAmt > 0) {
+        fine = Math.round((cashAmt / rate) * 1000) / 1000;
+      }
+    }
 
-    // Available metal balance check
+    if (!selectedParty || !fine || fine <= 0) {
+      toast.error(bhaavConversionType === "CashToGold" ? "Please enter valid cash amount to convert" : "Please enter fine weight and rate per gram");
+      return;
+    }
+
+    // Available metal balance check (for Gold -> Cash)
     if (bhaavConversionType === "GoldToCash" && bhaavMetalType === "Gold") {
       const avail = Number(selectedParty?.goldBalance || 0);
       if (avail > 0 && fine > avail) {
@@ -861,6 +899,7 @@ export function CustomersPage() {
       toast.success(res?.message || `Bhav Kaat voucher recorded for ${fine}g @ ₹${rate}/g`);
       setIsBhaavKaatOpen(false);
       setBhaavFineWeight("");
+      setBhaavCashAmount("");
       setBhaavNotes("");
       await loadData();
       if (selectedParty) handleOpenPartyProfile(selectedParty);
@@ -1983,28 +2022,9 @@ export function CustomersPage() {
               <Button
                 size="sm"
                 className="font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs gap-1.5 h-8.5 text-xs"
-                onClick={() => {
-                  setBhaavFineWeight("");
-                  setBhaavRatePerGram("7200");
-                  setIsBhaavKaatOpen(true);
-                }}
+                onClick={() => handleOpenBhaavKaatModal()}
               >
                 <Sparkles className="size-3.5" /> Bhav Kaat (Rate Cut)
-              </Button>
-
-              <Button
-                size="sm"
-                className="font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-xs gap-1.5 h-8.5 text-xs"
-                onClick={() => {
-                  setMixedCashAmount("");
-                  setMixedGoldGross("");
-                  setMixedSilverGross("");
-                  setMixedNotes("");
-                  setMixedRefNo("");
-                  setIsMixedSettlementOpen(true);
-                }}
-              >
-                <Layers className="size-3.5" /> Mixed Settlement
               </Button>
             </div>
 
@@ -2283,11 +2303,7 @@ export function CustomersPage() {
                     <Button
                       size="sm"
                       className="h-8 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white gap-1"
-                      onClick={() => {
-                        setBhaavFineWeight("");
-                        setBhaavRatePerGram("7200");
-                        setIsBhaavKaatOpen(true);
-                      }}
+                      onClick={() => handleOpenBhaavKaatModal()}
                     >
                       <Sparkles className="size-3.5" /> + Bhaav Kaat
                     </Button>
@@ -3790,26 +3806,57 @@ export function CustomersPage() {
 
       {/* BHAAV KAAT (GOLD RATE FIXING) MODAL */}
       <Dialog open={isBhaavKaatOpen} onOpenChange={setIsBhaavKaatOpen}>
-        <DialogContent className="sm:max-w-lg border-indigo-500 shadow-2xl rounded-2xl p-6">
+        <DialogContent className="sm:max-w-xl max-w-[95vw] border-indigo-500/80 shadow-2xl rounded-2xl p-6">
           <form onSubmit={handleSaveBhaavKaatVoucher}>
             <DialogHeader className="border-b border-border pb-3">
               <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-indigo-950 dark:text-indigo-100">
-                <Sparkles className="size-5 text-indigo-600" />
-                Bhaav Kaat (Gold Rate Cut / Fix Rate) — Voucher
+                <Sparkles className="size-5 text-indigo-600 shrink-0" />
+                <span>Bhaav Kaat (Gold Rate Cut / Fix Rate) — Voucher</span>
               </DialogTitle>
             </DialogHeader>
 
             <div className="py-4 space-y-3.5 text-xs">
-              <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-300">
-                <p className="text-[11px] font-bold text-indigo-900 dark:text-indigo-200">Customer / Party Name</p>
-                <p className="text-sm font-black text-foreground">{selectedParty?.name}</p>
-                <p className="text-[11px] text-indigo-700 dark:text-indigo-300">
-                  Current Balances: Cash {inr(selectedParty?.outstanding || 0)} | Fine Gold {grams(selectedParty?.goldBalance || 0)}
-                </p>
-              </div>
+              {/* CURRENT BALANCE VS PROJECTED BALANCE SIMULATION */}
+              {(() => {
+                const curCash = Number(selectedParty?.outstanding || 0);
+                const curGold = Number(selectedParty?.goldBalance || 0);
+                const rate = Number(bhaavRatePerGram) || 0;
+                const fine = Number(bhaavFineWeight) || 0;
+                const cashAmt = Number(bhaavCashAmount) || (fine * rate);
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="grid gap-1">
+                const projCash = bhaavConversionType === "CashToGold"
+                  ? Math.round((curCash - cashAmt) * 100) / 100
+                  : Math.round((curCash + (fine * rate)) * 100) / 100;
+
+                const projGold = bhaavConversionType === "CashToGold"
+                  ? Math.round((curGold + fine) * 1000) / 1000
+                  : Math.round((curGold - fine) * 1000) / 1000;
+
+                return (
+                  <div className="p-3.5 rounded-xl bg-gradient-to-r from-indigo-50/90 to-blue-50/90 dark:from-indigo-950/40 dark:to-blue-950/40 border border-indigo-200 dark:border-indigo-800/60 shadow-xs space-y-2">
+                    <div className="flex justify-between items-center">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-900 dark:text-indigo-200">Customer / Party Name</span>
+                      <span className="text-xs font-black text-indigo-950 dark:text-indigo-100">{selectedParty?.name}</span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-indigo-200/70 dark:border-indigo-800/40 text-[11px]">
+                      <div className="p-2 rounded-lg bg-background/80 border border-border/60">
+                        <p className="text-muted-foreground font-semibold">Current Balance:</p>
+                        <p className="font-extrabold text-foreground mt-0.5">Cash {inr(curCash)}</p>
+                        <p className="font-bold text-amber-700 dark:text-amber-300">Fine Gold {grams(curGold)}</p>
+                      </div>
+                      <div className="p-2 rounded-lg bg-indigo-100/60 dark:bg-indigo-900/40 border border-indigo-300 dark:border-indigo-700">
+                        <p className="text-indigo-900 dark:text-indigo-200 font-bold">After Voucher Posting:</p>
+                        <p className="font-extrabold text-indigo-950 dark:text-indigo-100 mt-0.5">Cash {inr(projCash)}</p>
+                        <p className="font-extrabold text-amber-800 dark:text-amber-200">Fine Gold {grams(projGold)}</p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid gap-1 min-w-0">
                   <Label className="font-extrabold text-foreground">Metal Type</Label>
                   <Select
                     value={bhaavMetalType}
@@ -3819,7 +3866,7 @@ export function CustomersPage() {
                       if (v === "Gold" && bhaavRatePerGram === "95") setBhaavRatePerGram("7200");
                     }}
                   >
-                    <SelectTrigger className="bg-background font-bold text-xs h-9">
+                    <SelectTrigger className="bg-background font-bold text-xs h-9 w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -3829,66 +3876,204 @@ export function CustomersPage() {
                   </Select>
                 </div>
 
-                <div className="grid gap-1">
-                  <Label className="font-extrabold text-foreground">Direction</Label>
-                <Select
-                  value={bhaavConversionType}
-                  onValueChange={(v: "GoldToCash" | "CashToGold") => setBhaavConversionType(v)}
-                >
-                  <SelectTrigger className="bg-background font-bold text-xs h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="GoldToCash">
-                      Gold → Cash (Convert Fine Gold to Cash Dues)
-                    </SelectItem>
-                    <SelectItem value="CashToGold">
-                      Cash → Gold (Convert Cash Amount to Fine Gold)
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
+                <div className="grid gap-1 min-w-0">
+                  <Label className="font-extrabold text-foreground">Direction / Conversion</Label>
+                  <Select
+                    value={bhaavConversionType}
+                    onValueChange={(v: "GoldToCash" | "CashToGold") => {
+                      setBhaavConversionType(v);
+                      if (v === "CashToGold") {
+                        const currentDue = selectedParty?.outstanding && Number(selectedParty.outstanding) > 0 ? String(selectedParty.outstanding) : "";
+                        if (currentDue && !bhaavCashAmount) {
+                          setBhaavCashAmount(currentDue);
+                          const r = Number(bhaavRatePerGram) || 7200;
+                          setBhaavFineWeight((Number(currentDue) / r).toFixed(3));
+                        } else if (Number(bhaavFineWeight) > 0 && Number(bhaavRatePerGram) > 0 && !bhaavCashAmount) {
+                          setBhaavCashAmount((Number(bhaavFineWeight) * Number(bhaavRatePerGram)).toFixed(2));
+                        }
+                      } else {
+                        const currentGold = selectedParty?.goldBalance && Number(selectedParty.goldBalance) > 0 ? String(selectedParty.goldBalance) : "";
+                        if (currentGold && !bhaavFineWeight) {
+                          setBhaavFineWeight(currentGold);
+                          const r = Number(bhaavRatePerGram) || 7200;
+                          setBhaavCashAmount((Number(currentGold) * r).toFixed(2));
+                        }
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="bg-background font-bold text-xs h-9 w-full min-w-0 truncate text-left">
+                      <SelectValue className="truncate" />
+                    </SelectTrigger>
+                    <SelectContent className="max-w-[340px] sm:max-w-[420px]">
+                      <SelectItem value="CashToGold">
+                        Cash → Gold (रुपये से सोना - Cash Udhar convert to Gold)
+                      </SelectItem>
+                      <SelectItem value="GoldToCash">
+                        Gold → Cash (सोने से नकद - Gold Udhar fix to Cash)
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="grid gap-1">
-                  <Label className="font-extrabold text-foreground">Fine {bhaavMetalType} Weight (g) *</Label>
-                  <Input
-                    type="number"
-                    step="0.001"
-                    value={bhaavFineWeight}
-                    onChange={(e) => setBhaavFineWeight(e.target.value)}
-                    placeholder="e.g. 10.000"
-                    className="font-extrabold text-sm text-indigo-700 bg-background"
-                    required
-                  />
-                </div>
-
-                <div className="grid gap-1">
-                  <Label className="font-extrabold text-foreground">Gold Rate (₹ / Gram) *</Label>
-                  <Input
-                    type="number"
-                    value={bhaavRatePerGram}
-                    onChange={(e) => setBhaavRatePerGram(e.target.value)}
-                    placeholder="e.g. 7200"
-                    className="font-extrabold text-sm text-indigo-700 bg-background"
-                    required
-                  />
-                </div>
+              {/* HELPFUL DIRECTION EXPLANATION BANNER */}
+              <div className="p-2.5 rounded-lg bg-muted/70 border border-border/80 text-[11px] leading-snug">
+                {bhaavConversionType === "CashToGold" ? (
+                  <p className="text-indigo-900 dark:text-indigo-200">
+                    💡 <strong>Cash → Gold:</strong> Party ka <strong>Cash Udhar khatam hoga</strong> aur badle mein <strong>Fine Gold Lena (Gold Udhar)</strong> ban jayega.
+                  </p>
+                ) : (
+                  <p className="text-amber-900 dark:text-amber-200">
+                    💡 <strong>Gold → Cash:</strong> Party ka <strong>Gold Udhar rate fix hokar</strong> ab <strong>Cash Lena (Cash Udhar)</strong> ban jayega.
+                  </p>
+                )}
               </div>
 
-              {/* Live calculated total cash value badge */}
-              {Number(bhaavFineWeight) > 0 && Number(bhaavRatePerGram) > 0 && (
-                <div className="p-3 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-300 flex justify-between items-center">
-                  <span className="font-bold text-indigo-900 dark:text-indigo-200">Total Bhaav Kaat Cash Value:</span>
-                  <Badge className="bg-indigo-600 text-white font-black text-sm px-3 py-1">
-                    {inr(Number(bhaavFineWeight) * Number(bhaavRatePerGram))}
-                  </Badge>
-                </div>
+              {bhaavConversionType === "CashToGold" ? (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid gap-1 min-w-0">
+                      <Label className="font-extrabold text-foreground">Cash Amount (₹) *</Label>
+                      <Input
+                        type="number"
+                        value={bhaavCashAmount}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setBhaavCashAmount(val);
+                          const r = Number(bhaavRatePerGram) || 0;
+                          if (Number(val) > 0 && r > 0) {
+                            setBhaavFineWeight((Number(val) / r).toFixed(3));
+                          } else if (!val) {
+                            setBhaavFineWeight("");
+                          }
+                        }}
+                        placeholder="e.g. 72000"
+                        className="font-extrabold text-sm text-indigo-700 dark:text-indigo-300 bg-background"
+                        required
+                      />
+                    </div>
+
+                    <div className="grid gap-1 min-w-0">
+                      <Label className="font-extrabold text-foreground">Today {bhaavMetalType} Rate (₹ / Gram) *</Label>
+                      <Input
+                        type="number"
+                        value={bhaavRatePerGram}
+                        onChange={(e) => {
+                          const r = e.target.value;
+                          setBhaavRatePerGram(r);
+                          const amt = Number(bhaavCashAmount) || 0;
+                          if (amt > 0 && Number(r) > 0) {
+                            setBhaavFineWeight((amt / Number(r)).toFixed(3));
+                          }
+                        }}
+                        placeholder={bhaavMetalType === "Silver" ? "e.g. 95" : "e.g. 7200"}
+                        className="font-extrabold text-sm text-indigo-700 dark:text-indigo-300 bg-background"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-1">
+                    <Label className="font-extrabold text-foreground">Calculated Fine {bhaavMetalType} Weight (g) *</Label>
+                    <Input
+                      type="number"
+                      step="0.001"
+                      value={bhaavFineWeight}
+                      onChange={(e) => {
+                        const w = e.target.value;
+                        setBhaavFineWeight(w);
+                        const r = Number(bhaavRatePerGram) || 0;
+                        if (Number(w) > 0 && r > 0) {
+                          setBhaavCashAmount((Number(w) * r).toFixed(2));
+                        }
+                      }}
+                      placeholder="e.g. 10.000"
+                      className="font-extrabold text-sm text-emerald-700 dark:text-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-700"
+                      required
+                    />
+                  </div>
+
+                  {/* Live calculated Gold badge for Cash -> Gold */}
+                  {Number(bhaavCashAmount) > 0 && Number(bhaavRatePerGram) > 0 && (
+                    <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-500/10 via-indigo-500/10 to-amber-500/10 border border-amber-300/80 dark:border-amber-700/80 flex justify-between items-center shadow-xs">
+                      <div className="min-w-0 pr-2">
+                        <span className="font-extrabold text-amber-950 dark:text-amber-200 block text-xs">
+                          Converted Fine {bhaavMetalType} (सोना मिला):
+                        </span>
+                        <span className="text-[11px] text-muted-foreground font-semibold">
+                          Cash {inr(Number(bhaavCashAmount))} @ ₹{Number(bhaavRatePerGram)}/g
+                        </span>
+                      </div>
+                      <Badge className="bg-amber-600 text-white font-black text-sm px-3.5 py-1 shrink-0 shadow-sm">
+                        {Number(bhaavFineWeight || 0).toFixed(3)} g
+                      </Badge>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid gap-1 min-w-0">
+                      <Label className="font-extrabold text-foreground">Fine {bhaavMetalType} Weight (g) *</Label>
+                      <Input
+                        type="number"
+                        step="0.001"
+                        value={bhaavFineWeight}
+                        onChange={(e) => {
+                          const w = e.target.value;
+                          setBhaavFineWeight(w);
+                          const r = Number(bhaavRatePerGram) || 0;
+                          if (Number(w) > 0 && r > 0) {
+                            setBhaavCashAmount((Number(w) * r).toFixed(2));
+                          }
+                        }}
+                        placeholder="e.g. 10.000"
+                        className="font-extrabold text-sm text-indigo-700 dark:text-indigo-300 bg-background"
+                        required
+                      />
+                    </div>
+
+                    <div className="grid gap-1 min-w-0">
+                      <Label className="font-extrabold text-foreground">Today {bhaavMetalType} Rate (₹ / Gram) *</Label>
+                      <Input
+                        type="number"
+                        value={bhaavRatePerGram}
+                        onChange={(e) => {
+                          const r = e.target.value;
+                          setBhaavRatePerGram(r);
+                          const w = Number(bhaavFineWeight) || 0;
+                          if (w > 0 && Number(r) > 0) {
+                            setBhaavCashAmount((w * Number(r)).toFixed(2));
+                          }
+                        }}
+                        placeholder={bhaavMetalType === "Silver" ? "e.g. 95" : "e.g. 7200"}
+                        className="font-extrabold text-sm text-indigo-700 dark:text-indigo-300 bg-background"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  {/* Live calculated cash value badge for Gold -> Cash */}
+                  {Number(bhaavFineWeight) > 0 && Number(bhaavRatePerGram) > 0 && (
+                    <div className="p-3.5 rounded-xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-indigo-500/10 border border-indigo-300/80 dark:border-indigo-700/80 flex justify-between items-center shadow-xs">
+                      <div className="min-w-0 pr-2">
+                        <span className="font-extrabold text-indigo-950 dark:text-indigo-200 block text-xs">
+                          Total Bhaav Kaat Cash Value:
+                        </span>
+                        <span className="text-[11px] text-muted-foreground font-semibold">
+                          {Number(bhaavFineWeight).toFixed(3)}g Fine @ ₹{Number(bhaavRatePerGram)}/g
+                        </span>
+                      </div>
+                      <Badge className="bg-indigo-600 text-white font-black text-sm px-3.5 py-1 shrink-0 shadow-sm">
+                        {inr(Number(bhaavFineWeight) * Number(bhaavRatePerGram))}
+                      </Badge>
+                    </div>
+                  )}
+                </>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="grid gap-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid gap-1 min-w-0">
                   <Label className="font-semibold text-foreground">Rate Cut Date</Label>
                   <Input
                     type="date"
@@ -3898,7 +4083,7 @@ export function CustomersPage() {
                   />
                 </div>
 
-                <div className="grid gap-1">
+                <div className="grid gap-1 min-w-0">
                   <Label className="font-semibold text-foreground">Notes / Remarks</Label>
                   <Input
                     value={bhaavNotes}
@@ -3914,7 +4099,7 @@ export function CustomersPage() {
               <Button type="button" variant="outline" onClick={() => setIsBhaavKaatOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" className="font-bold bg-indigo-600 hover:bg-indigo-700 text-white">
+              <Button type="submit" className="font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
                 <CheckCircle2 className="size-4 mr-1" /> Post Bhaav Kaat Voucher
               </Button>
             </DialogFooter>

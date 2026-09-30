@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -15,6 +15,11 @@ import {
   Hammer,
   CheckCircle2,
   ArrowRight,
+  ArrowUpRight,
+  ArrowDownLeft,
+  AlertTriangle,
+  ShieldCheck,
+  Coins,
   Boxes,
   Scale,
   Receipt,
@@ -1093,17 +1098,80 @@ export function KarigarsPage() {
     setIsCredentialOpen(true);
   };
 
-  const totalFineGoldPurchased = purchaseOrders.reduce((sum, po) => sum + (po.weight || 0), 0);
-  const totalFineGoldIssuedToKarigars = karigarList.reduce((sum, k) => sum + (k.fineGoldBalance || 0), 0);
-  
-  // Calculate Fine Gold Inwarded / Returned to Stock Vault from Karigar Vouchers
-  const receiveVouchersFine = (vouchersList || [])
-    .filter((v: any) => v.voucherType === "RECEIVE" || v.series === "STK RECEIVE M")
-    .reduce((sum: number, v: any) => sum + (Number(v.totalFineGold) || 0), 0);
+  // Live Comprehensive Karigar Gold Stats (Total Diya, Total Lena Hai, Total Aaya, Total Dena Hai)
+  const karigarLiveStats = useMemo(() => {
+    let totalGoldLenaHai = 0;
+    let totalGoldDenaHai = 0;
 
-  const totalFineGoldReturnedFromKarigars = parseFloat(receiveVouchersFine.toFixed(3));
+    const list = karigarList.map((k) => {
+      const kId = String(k._id || "");
+      const kCode = String(k.code || "");
+      const kName = (k.name || "").toLowerCase().trim();
 
-  const filteredKarigars = karigarList.filter((k) => {
+      const kIssueVouchers = (vouchersList || []).filter(
+        (v: any) =>
+          (v.voucherType === "ISSUE" || v.type === "ISSUE" || v.series === "STK ISSUE M") &&
+          (String(v.karigarId) === kId || String(v.karigarId) === kCode || (v.karigarName || "").toLowerCase().trim() === kName)
+      );
+      const kRecvVouchers = (vouchersList || []).filter(
+        (v: any) =>
+          (v.voucherType === "RECEIVE" || v.type === "RECEIVE" || v.series === "STK RECEIVE M") &&
+          (String(v.karigarId) === kId || String(v.karigarId) === kCode || (v.karigarName || "").toLowerCase().trim() === kName)
+      );
+
+      const voucherIssueFine = kIssueVouchers.reduce((s: number, v: any) => {
+        const itemSum = (v.items || []).reduce(
+          (itS: number, it: any) =>
+            itS + Number(it.fineGold || (Number(it.netWeight || 0) * (Number(it.tunch || 91.6) / 100))),
+          0
+        );
+        return s + (itemSum > 0 ? itemSum : Number(v.totalFineGold || v.pureWeightGrams || v.netWeight || 0));
+      }, 0);
+
+      const voucherRecvFine = kRecvVouchers.reduce((s: number, v: any) => {
+        const itemSum = (v.items || []).reduce(
+          (itS: number, it: any) =>
+            itS + Number(it.fineGold || (Number(it.netWeight || 0) * (Number(it.tunch || 91.6) / 100))),
+          0
+        );
+        return s + (itemSum > 0 ? itemSum : Number(v.totalFineGold || v.pureWeightGrams || v.netWeight || 0));
+      }, 0);
+
+      const issued = Math.max(Number(k.goldIssued || 0), voucherIssueFine);
+      const returned = Math.max(Number(k.goldReturned || 0), voucherRecvFine);
+      const openingFine = Number(k.openingFineGold || 0);
+
+      // +ve means Karigar owes Shop gold (Lena Hai)
+      // -ve means Shop owes Karigar gold (Dena Hai)
+      const netGoldDue = Number((openingFine + (issued - returned)).toFixed(3));
+
+      if (netGoldDue > 0) {
+        totalGoldLenaHai += netGoldDue;
+      } else if (netGoldDue < 0) {
+        totalGoldDenaHai += Math.abs(netGoldDue);
+      }
+
+      return {
+        ...k,
+        issued,
+        returned,
+        netGoldDue,
+      };
+    });
+
+    const totalGoldDiya = list.reduce((sum, k) => sum + k.issued, 0);
+    const totalGoldWapasAaya = list.reduce((sum, k) => sum + k.returned, 0);
+
+    return {
+      list,
+      totalGoldDiya,
+      totalGoldLenaHai,
+      totalGoldWapasAaya,
+      totalGoldDenaHai,
+    };
+  }, [karigarList, vouchersList]);
+
+  const filteredKarigars = karigarLiveStats.list.filter((k) => {
     if (isKarigarUser) {
       return (
         k.name.toLowerCase() === loggedKarigarName.toLowerCase() ||
@@ -1156,39 +1224,35 @@ export function KarigarsPage() {
         }
       />
 
-      {/* KPI Stats */}
+      {/* KPI Stats: Gold Diya, Gold Lena Hai, Wapas Aaya, Gold Dena Hai */}
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          label="Procured Fine Gold"
-          value={grams(totalFineGoldPurchased)}
-          sub="Fine Bullion Stock"
+          label="Gold Diya (सोना दिया)"
+          value={grams(karigarLiveStats.totalGoldDiya)}
+          sub="Metal Issued to Artisans (दी)"
           tone="gold"
-          icon={ShoppingCart}
+          icon={ArrowUpRight}
         />
         <StatCard
-          label="Karigar Fine Gold Balance"
-          value={
-            totalFineGoldIssuedToKarigars < 0
-              ? `+${grams(Math.abs(totalFineGoldIssuedToKarigars))} (Cr)`
-              : grams(totalFineGoldIssuedToKarigars)
-          }
-          sub="Net Metal in Hand / Cr"
+          label="Gold Lena Hai (कारीगर से लेना है)"
+          value={grams(karigarLiveStats.totalGoldLenaHai)}
+          sub="Pending with Artisans (बाकी)"
           tone="diamond"
-          icon={Hammer}
+          icon={AlertTriangle}
         />
         <StatCard
-          label="Fine Gold Returned"
-          value={grams(totalFineGoldReturnedFromKarigars)}
-          sub="Inwarded to Stock Vault"
+          label="Wapas Aaya (वापस आया)"
+          value={grams(karigarLiveStats.totalGoldWapasAaya)}
+          sub="Goods Received / Stock Inward"
           tone="platinum"
-          icon={Boxes}
+          icon={ArrowDownLeft}
         />
         <StatCard
-          label="Active Goldsmith Profiles"
-          value={String(karigarList.filter((k) => k.status === "Active").length)}
-          sub="Registered Artisans"
-          tone="gold"
-          icon={UserCheck}
+          label="Gold Dena Hai (कारीगर को देना है)"
+          value={grams(karigarLiveStats.totalGoldDenaHai)}
+          sub="Artisans Credit Balance (जमा)"
+          tone="silver"
+          icon={ShieldCheck}
         />
       </div>
 
@@ -1262,9 +1326,9 @@ export function KarigarsPage() {
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Artisan / Karigar Name</TableHead>
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Phone</TableHead>
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Specialization</TableHead>
-                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Gold Issued</TableHead>
-                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Gold Returned</TableHead>
-                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Fine Balance</TableHead>
+                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Gold Issued (दिया)</TableHead>
+                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Gold Returned (वापस आया)</TableHead>
+                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-foreground">Fine Balance (लेना / देना)</TableHead>
                     <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Cash Balance</TableHead>
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Status</TableHead>
                     <TableHead className="text-right w-44 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Actions</TableHead>
@@ -1326,10 +1390,10 @@ export function KarigarsPage() {
                         <TableCell className="num text-right font-bold text-amber-900 dark:text-amber-200">
                           <div className="flex flex-col items-end">
                             <span className="font-mono font-black text-xs text-amber-900 dark:text-amber-300">
-                              {(Number(k.goldIssued ?? k.totalIssuedFine) || 0).toFixed(3)} g
+                              {(Number(k.issued || 0)).toFixed(3)} g
                             </span>
                             <span className="text-[9px] text-muted-foreground font-semibold">
-                              Issued / Input
+                              Issued / सोना दिया
                             </span>
                           </div>
                         </TableCell>
@@ -1338,37 +1402,42 @@ export function KarigarsPage() {
                         <TableCell className="num text-right font-bold text-emerald-900 dark:text-emerald-200">
                           <div className="flex flex-col items-end">
                             <span className="font-mono font-black text-xs text-emerald-700 dark:text-emerald-300">
-                              {(Number(k.goldReturned ?? k.totalReceivedFine) || 0).toFixed(3)} g
+                              {(Number(k.returned || 0)).toFixed(3)} g
                             </span>
                             <span className="text-[9px] text-muted-foreground font-semibold">
-                              Returned / Output
+                              Returned / वापस आया
                             </span>
                           </div>
                         </TableCell>
 
+                        {/* FINE BALANCE (LENA / DENA) */}
                         <TableCell className="num text-right font-black bg-amber-500/5 px-3">
                           {(() => {
-                            const bal = k.fineGoldBalance || 0;
-                            if (bal < 0) {
+                            const bal = k.netGoldDue || 0;
+                            if (bal > 0) {
                               return (
                                 <div className="flex flex-col items-end">
-                                  <span className="text-emerald-700 dark:text-emerald-300 font-black text-xs">+{grams(Math.abs(bal))}</span>
-                                  <Badge className="bg-emerald-100 text-emerald-900 border-emerald-300 font-black text-[9px] px-1 py-0">
-                                    Metal Added (Cr)
+                                  <span className="text-rose-700 dark:text-rose-300 font-black text-xs font-mono">
+                                    ⚠️ लेना है: {bal.toFixed(3)} g
+                                  </span>
+                                  <Badge className="bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300 font-extrabold text-[9px] px-1.5 py-0">
+                                    कारीगर के पास बाकी
                                   </Badge>
                                 </div>
                               );
-                            } else if (bal > 0) {
+                            } else if (bal < 0) {
                               return (
                                 <div className="flex flex-col items-end">
-                                  <span className="text-rose-700 dark:text-rose-300 font-black text-xs">-{grams(bal)}</span>
-                                  <Badge className="bg-rose-100 text-rose-900 border-rose-300 font-extrabold text-[9px] px-1 py-0">
-                                    {(k.jobCount || 0) > 0 && (k.goldReturned || 0) === 0 ? "Metal in Hand (Dr)" : "Metal Loss / Deducted (Dr)"}
+                                  <span className="text-emerald-700 dark:text-emerald-300 font-black text-xs font-mono">
+                                    ✓ देना है: {Math.abs(bal).toFixed(3)} g
+                                  </span>
+                                  <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300 font-black text-[9px] px-1.5 py-0">
+                                    कारीगर का जमा (Cr)
                                   </Badge>
                                 </div>
                               );
                             }
-                            return <span className="text-muted-foreground font-semibold text-xs">0.000 g (Settled)</span>;
+                            return <span className="text-muted-foreground font-semibold text-xs">0.000 g (चुकता)</span>;
                           })()}
                         </TableCell>
                         <TableCell className="num text-right font-bold text-emerald-700">
@@ -1877,7 +1946,7 @@ export function KarigarsPage() {
                             {idx + 1}
                           </TableCell>
 
-                          {/* Inventory Lot Selector */}
+                          {/* Inventory Lot Selector Dropdown */}
                           <TableCell className="p-2 align-middle">
                             <Select
                               value={row.sourceLotId || "manual"}
@@ -1921,31 +1990,31 @@ export function KarigarsPage() {
                               value={row.stamp}
                               onChange={(e) => updateVchRow(idx, "stamp", e.target.value)}
                               placeholder="24K, 22K"
-                              className="h-9 text-xs font-bold text-center bg-background"
+                              className="h-9 text-xs font-bold text-center bg-background uppercase"
                             />
                           </TableCell>
 
-                          {/* Weight */}
+                          {/* Weight (Clean Manual Input) */}
                           <TableCell className="p-2 align-middle">
                             <Input
                               type="number"
-                              step="0.001"
+                              step="any"
                               value={row.grossWeight === 0 ? "" : row.grossWeight}
                               onChange={(e) => updateVchRow(idx, "grossWeight", e.target.value)}
                               placeholder="0.000"
-                              className="h-9 text-xs font-mono text-right font-bold bg-background"
+                              className="h-9 text-xs font-mono text-right font-bold bg-background [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             />
                           </TableCell>
 
-                          {/* Tounch */}
+                          {/* Tounch (Clean Manual Input) */}
                           <TableCell className="p-2 align-middle">
                             <Input
                               type="number"
-                              step="0.1"
+                              step="any"
                               value={row.tunch === 0 ? "" : row.tunch}
                               onChange={(e) => updateVchRow(idx, "tunch", e.target.value)}
                               placeholder="99.9"
-                              className="h-9 text-xs font-mono text-right font-semibold bg-background"
+                              className="h-9 text-xs font-mono text-right font-semibold bg-background [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             />
                           </TableCell>
 

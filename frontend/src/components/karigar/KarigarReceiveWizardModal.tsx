@@ -110,6 +110,7 @@ export function KarigarReceiveWizardModal({
 
   // STEP 3 STATE: 3rd Karigar (Polisher / Finisher) & Inventory Inward
   const [selectedKarigar3Id, setSelectedKarigar3Id] = useState<string>("");
+  const [k3TotalWeight, setK3TotalWeight] = useState(""); // placeholder: e.g. 20.300
   const [labourType, setLabourType] = useState<"percentage_metal" | "rate_per_gram">("percentage_metal");
   const [labourRate, setLabourRate] = useState(""); // placeholder: e.g. 0.6
   const [labourFineMg, setLabourFineMg] = useState(""); // placeholder: e.g. 630
@@ -181,10 +182,25 @@ export function KarigarReceiveWizardModal({
     ? ((extraWeight > 0 && effectiveTouch > 0) ? parseFloat(((extraWeight * effectiveTouch) / 100).toFixed(3)) : 0)
     : Math.max(0, extraWeight);
 
-  // Calculations for Step 3: Polish Labour
+  // Calculations for Step 3: Polish Labour, Weight Difference & Left Amount
+  const incomingK3Weight = grossWt > 0 ? grossWt : baseWt;
+  const k3NewGrossWt = Number(k3TotalWeight) > 0 ? Number(k3TotalWeight) : incomingK3Weight;
+  const k3WeightDiff = (incomingK3Weight > 0 && Number(k3TotalWeight) > 0)
+    ? parseFloat((incomingK3Weight - Number(k3TotalWeight)).toFixed(3))
+    : 0;
+
   const lbrRateNum = Number(labourRate) || 0;
-  const calculatedLabourFine = (grossWt > 0 && lbrRateNum > 0) ? parseFloat(((grossWt * lbrRateNum) / 100).toFixed(3)) : 0;
-  const k3FineCredit = Number(labourFineMg) > 0 ? parseFloat((Number(labourFineMg) / 1000).toFixed(3)) : calculatedLabourFine;
+  const calculatedLabourFine = (k3NewGrossWt > 0 && lbrRateNum > 0)
+    ? parseFloat(((k3NewGrossWt * lbrRateNum) / 100).toFixed(3))
+    : 0;
+  const k3GrossFineCredit = Number(labourFineMg) > 0
+    ? parseFloat((Number(labourFineMg) / 1000).toFixed(3))
+    : calculatedLabourFine;
+
+  // Net Left Amount (Fine Gold) credited to Karigar 3 after deducting difference:
+  const k3LeftCredit = parseFloat((k3GrossFineCredit - k3WeightDiff).toFixed(3));
+  const k3FineCredit = k3LeftCredit;
+  const k3LeftMg = Math.round(k3LeftCredit * 1000);
 
   // Handle Quick Issue in Step 1
   const handlePerformQuickIssue = async () => {
@@ -258,6 +274,10 @@ export function KarigarReceiveWizardModal({
       toast.error("Please select 1st Karigar (Goldsmith)");
       return;
     }
+    if (!selectedKarigar3Id) {
+      toast.error("Please select 3rd Karigar (Polisher / Finisher)");
+      return;
+    }
     if (!itemName || !itemName.trim()) {
       toast.error("Please enter Item Name");
       return;
@@ -269,12 +289,13 @@ export function KarigarReceiveWizardModal({
 
     setLoading(true);
     try {
-      const finalGross = grossWt > 0 ? grossWt : baseWt;
+      const finalGross = Number(k3TotalWeight) > 0 ? Number(k3TotalWeight) : (grossWt > 0 ? grossWt : baseWt);
       const finalExtra = extraWeight > 0 ? extraWeight : 0;
-      const finalNet = baseWt > 0 ? baseWt : finalGross;
-      const finalFine = k1FineGoldCredit > 0 ? k1FineGoldCredit : 0;
+      const finalNet = Math.max(0, finalGross - finalExtra);
+      const invEffTouch = effectiveTouch > 0 ? effectiveTouch : (tchVal || 91.6);
+      const invFineGold = parseFloat(((finalNet * invEffTouch) / 100).toFixed(3));
       const finalLabRate = lbrRateNum > 0 ? lbrRateNum : 0;
-      const finalLabFine = k3FineCredit > 0 ? k3FineCredit : (finalGross > 0 && finalLabRate > 0 ? parseFloat(((finalGross * finalLabRate) / 100).toFixed(3)) : 0);
+      const finalLabFine = k3LeftCredit;
 
       const payload = {
         date: new Date().toISOString().split("T")[0],
@@ -284,24 +305,24 @@ export function KarigarReceiveWizardModal({
         category: "Gold Jewellery",
         pieces: pieces === "" || pieces === undefined ? 1 : Number(pieces),
         destinationVault: warehouse || "HQ Vault",
-        narration: narration || `Multi-Karigar Jewellery Production: K1 (${karigar1?.name || "K1"}): ${grams(finalNet)} @ ${tchVal}T + ${labWstgVal}L = ${grams(finalFine)} Fine | K2 (${karigar2?.name || "None"}): +${grams(finalExtra)} Stone | K3 (${karigar3?.name || "None"}): Polish Lab ${grams(finalLabFine)}`,
+        narration: narration || `Multi-Karigar Jewellery Production: K1 (${karigar1?.name || "K1"}): ${grams(baseWt)} @ ${tchVal}T + ${labWstgVal}L = ${grams(k1FineGoldCredit)} Fine | K2 (${karigar2?.name || "None"}): +${grams(finalExtra)} Stone | K3 (${karigar3?.name || "None"}): Inward ${incomingK3Weight}g -> New Total ${finalGross}g (Diff: ${k3WeightDiff}g) -> Left Amount ${grams(finalLabFine)} Fine`,
         
         karigar1: {
           karigarId: selectedKarigar1Id,
           karigarName: karigar1?.name,
-          baseGoldWeight: finalNet,
+          baseGoldWeight: baseWt,
           tunch: tchVal,
           labWastage: labWstgVal,
           effectiveTouch: effectiveTouch,
-          fineGold: finalFine,
+          fineGold: k1FineGoldCredit,
           role: "Goldsmith (Ghadai)",
         },
 
         karigar2: selectedKarigar2Id ? {
           karigarId: selectedKarigar2Id,
           karigarName: karigar2?.name,
-          incomingWeight: finalNet,
-          totalGrossWeight: finalGross,
+          incomingWeight: baseWt,
+          totalGrossWeight: grossWt,
           stoneWeight: finalExtra,
           fineGoldCredit: k2FineCredit > 0 ? k2FineCredit : finalExtra,
           creditMode: k2CreditMode,
@@ -311,8 +332,12 @@ export function KarigarReceiveWizardModal({
         karigar3: selectedKarigar3Id ? {
           karigarId: selectedKarigar3Id,
           karigarName: karigar3?.name,
+          incomingWeight: incomingK3Weight,
+          newTotalWeight: finalGross,
           itemWeight: finalGross,
+          weightDifference: k3WeightDiff,
           labourPercent: finalLabRate,
+          grossLabourFineGold: k3GrossFineCredit,
           labourFineGold: finalLabFine,
           role: "Polishing & Finishing",
         } : undefined,
@@ -321,7 +346,9 @@ export function KarigarReceiveWizardModal({
           grossWeight: finalGross,
           stoneWeight: finalExtra,
           netWeight: finalNet,
-          fineWeight: finalFine,
+          tunch: invEffTouch,
+          wstg: labWstgVal || 0,
+          fineWeight: invFineGold,
           warehouse: warehouse || "HQ Vault",
           pieces: pieces === "" || pieces === undefined ? 1 : Number(pieces),
           status: "In Stock",
@@ -331,7 +358,7 @@ export function KarigarReceiveWizardModal({
       const res = await createMultiKarigarProductionSettleApi(payload);
 
       toast.success(
-        `Successfully produced ${payload.itemName} (${grams(finalGross)})! Credited K1 (${grams(finalFine)} Fine)${karigar2 ? `, K2 (+${grams(finalExtra)} Stone)` : ""}${karigar3 ? `, K3 (${(finalLabFine * 1000).toFixed(0)}mg Polish Lab)` : ""}. Added to Inventory ready for sale!`
+        `Successfully produced ${payload.itemName} (${grams(finalGross)})! Credited K1 (${grams(k1FineGoldCredit)} Fine)${karigar2 ? `, K2 (+${grams(finalExtra)} Stone)` : ""}${karigar3 ? `, K3 (${(finalLabFine * 1000).toFixed(0)}mg Left Polish Credit)` : ""}. Added to Inventory ready for sale!`
       );
 
       onSuccess?.();
@@ -357,6 +384,7 @@ export function KarigarReceiveWizardModal({
     setLabourWastagePercent("");
     setActualGrossWeight("");
     setStoneMinaWeight("");
+    setK3TotalWeight("");
     setLabourRate("");
     setLabourFineMg("");
     setPieces("");
@@ -975,7 +1003,7 @@ export function KarigarReceiveWizardModal({
               <div className="bg-amber-500/10 border border-amber-400/40 rounded-xl p-3 text-xs text-amber-950 dark:text-amber-200 flex items-center gap-2">
                 <Award className="size-4 text-amber-600 shrink-0" />
                 <span>
-                  <strong>(3) Karigar 3 Polishing & Inventory Inward:</strong> Studded item ({itemName || "Item"}{grossWt > 0 ? `, ${grossWt}g` : ""}) goes to 3rd Karigar for polishing. Polish labour is credited to 3rd Karigar's khata, and finished piece is saved to Inventory ready for sale!
+                  <strong>(3) Karigar 3 Polishing & Inventory Inward:</strong> Studded item ({itemName || "Item"}{incomingK3Weight > 0 ? `, ${incomingK3Weight}g incoming` : ""}) goes to 3rd Karigar for polishing. Enter new total weight after polishing to deduct difference & calculate net left credit for 3rd Karigar, and finished piece is saved to Inventory ready for sale!
                 </span>
               </div>
 
@@ -1020,21 +1048,53 @@ export function KarigarReceiveWizardModal({
                 )}
               </div>
 
-              {/* Polish Labour Calculation */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-muted/30 p-4 rounded-xl border border-border text-xs">
+              {/* Weight Comparison, New Total Weight & Polish Labour Calculation */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-muted/30 p-4 rounded-xl border border-border text-xs">
+                {/* 1. Incoming Weight for Polishing (from K2) */}
                 <div className="space-y-1.5 bg-amber-50 dark:bg-slate-900 p-2.5 rounded-lg border border-amber-200">
                   <Label className="font-extrabold text-xs text-amber-900 dark:text-amber-300">
-                    Piece Weight for Polishing
+                    Incoming Weight (from K2)
                   </Label>
                   <div className="text-lg font-black font-mono text-amber-950 dark:text-amber-100">
-                    {grams(grossWt)}
+                    {grams(incomingK3Weight)}
                   </div>
-                  <p className="text-[10px] text-muted-foreground">Total studded piece</p>
+                  <p className="text-[10px] text-muted-foreground">Received from {karigar2?.name || "2nd Karigar"}</p>
                 </div>
 
+                {/* 2. New Total Weight (after Polishing / Finished) */}
+                <div className="space-y-1.5 bg-emerald-50/50 dark:bg-slate-900 p-2.5 rounded-lg border border-emerald-300 dark:border-emerald-800">
+                  <Label className="font-extrabold text-xs text-emerald-950 dark:text-emerald-300 flex items-center justify-between">
+                    <span>New Total Weight (g) *</span>
+                    <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100 dark:bg-emerald-950/80 px-1 rounded">For Inventory</span>
+                  </Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={k3TotalWeight}
+                    onChange={(e) => setK3TotalWeight(e.target.value)}
+                    placeholder={incomingK3Weight > 0 ? incomingK3Weight.toFixed(3) : "e.g. 20.300"}
+                    className="h-9 text-xs font-mono font-black text-right bg-background border-emerald-400 text-emerald-950 dark:text-emerald-100"
+                  />
+                  <p className="text-[10px] text-emerald-700 font-semibold">Weight going to inventory for sale</p>
+                </div>
+
+                {/* 3. Polishing Difference (Deducted) */}
+                <div className="space-y-1.5 bg-rose-50/50 dark:bg-slate-900 p-2.5 rounded-lg border border-rose-300 dark:border-rose-900">
+                  <Label className="font-extrabold text-xs text-rose-900 dark:text-rose-300">
+                    Difference (Polish Loss / Deduct)
+                  </Label>
+                  <div className={`text-lg font-black font-mono ${k3WeightDiff > 0 ? "text-rose-700 dark:text-rose-400" : "text-slate-600 dark:text-slate-400"}`}>
+                    {k3WeightDiff > 0 ? `-${grams(k3WeightDiff)}` : k3WeightDiff < 0 ? `+${grams(Math.abs(k3WeightDiff))}` : "0.000 g"}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">
+                    {k3WeightDiff > 0 ? `${incomingK3Weight}g - ${k3NewGrossWt}g = ${k3WeightDiff}g deducted` : "Weight difference deducted"}
+                  </p>
+                </div>
+
+                {/* 4. Polish Labour Rate (%) or Fine Override */}
                 <div className="space-y-1.5">
                   <Label className="font-extrabold text-xs">Polish Lab Rate (%)</Label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <Input
                       type="number"
                       step="0.01"
@@ -1042,8 +1102,8 @@ export function KarigarReceiveWizardModal({
                       onChange={(e) => {
                         const r = e.target.value;
                         setLabourRate(r);
-                        if (r && grossWt > 0) {
-                          const mg = Math.round(grossWt * (Number(r) || 0) * 10);
+                        if (r && k3NewGrossWt > 0) {
+                          const mg = Math.round(k3NewGrossWt * (Number(r) || 0) * 10);
                           setLabourFineMg(String(mg));
                         } else {
                           setLabourFineMg("");
@@ -1054,39 +1114,46 @@ export function KarigarReceiveWizardModal({
                     />
                     <span className="font-bold text-xs text-muted-foreground">%</span>
                   </div>
-                  <p className="text-[10px] text-muted-foreground">e.g. 0.6% on item weight</p>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className="font-extrabold text-xs">
-                    Labour Fine Credit (mg)
-                  </Label>
-                  <Input
-                    type="number"
-                    step="1"
-                    value={labourFineMg}
-                    onChange={(e) => setLabourFineMg(e.target.value)}
-                    placeholder="e.g. 630"
-                    className="h-9 text-xs font-mono font-black text-right bg-background text-amber-700 dark:text-amber-400"
-                  />
-                  <p className="text-[10px] text-muted-foreground">{grams(k3FineCredit)} fine gold</p>
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <span>Gross: {(k3GrossFineCredit * 1000).toFixed(0)}mg</span>
+                    <Input
+                      type="number"
+                      step="1"
+                      value={labourFineMg}
+                      onChange={(e) => setLabourFineMg(e.target.value)}
+                      placeholder="mg"
+                      className="h-6 w-16 text-[10.5px] font-mono font-bold text-right p-1"
+                    />
+                  </div>
                 </div>
               </div>
 
               {/* 3rd Karigar Khata Credit Card */}
               <div className="bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-transparent border-2 border-amber-400 dark:border-amber-700/80 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <span className="text-xs uppercase font-extrabold tracking-wider text-muted-foreground">
-                    Polish Labour Credited to 3rd Karigar ({karigar3?.name || "K3"}) Khata:
-                  </span>
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs uppercase font-extrabold tracking-wider text-muted-foreground">
+                      3rd Karigar ({karigar3?.name || "K3"}) Khata Settlement Breakdown:
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <span className="bg-rose-100 dark:bg-rose-950/60 border border-rose-300 text-rose-800 dark:text-rose-300 px-2 py-0.5 rounded-md font-bold font-mono">
+                      Deducted: {k3WeightDiff > 0 ? `-${grams(k3WeightDiff)}` : "0.000g"} (Dr)
+                    </span>
+                    <span className="bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-md font-bold font-mono">
+                      Work Added: +{grams(k3GrossFineCredit)} ({(k3GrossFineCredit * 1000).toFixed(0)}mg Cr)
+                    </span>
+                  </div>
                   <div className="text-2xl sm:text-3xl font-black font-mono text-amber-900 dark:text-amber-300">
-                    {(k3FineCredit * 1000).toFixed(0)} mg Fine Gold ({grams(k3FineCredit)})
+                    Net Left: {k3LeftCredit < 0 ? `-${grams(Math.abs(k3LeftCredit))}` : `+${grams(k3LeftCredit)}`} ({Math.abs(k3LeftMg)} mg)
                   </div>
                   <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                    {k3FineCredit > 0 ? (
-                      `✓ ${grossWt}g × ${lbrRateNum}% = ${(k3FineCredit * 1000).toFixed(0)}mg Fine Gold labour`
+                    {k3WeightDiff > 0 ? (
+                      `✓ Polishing diff ${grams(k3WeightDiff)} debited/deducted & work ${grams(k3GrossFineCredit)} credited to ${karigar3?.name || "K3"}'s profile passbook.`
+                    ) : k3GrossFineCredit > 0 ? (
+                      `✓ ${k3NewGrossWt}g × ${lbrRateNum}% = ${(k3GrossFineCredit * 1000).toFixed(0)}mg Fine Gold polish labour credited.`
                     ) : (
-                      "Enter polish lab rate to calculate Karigar 3 credit"
+                      "Enter New Total Weight and Polish Lab Rate to calculate Karigar 3 credit"
                     )}
                   </div>
                 </div>
@@ -1095,7 +1162,7 @@ export function KarigarReceiveWizardModal({
                   <div>3rd Karigar: <strong className="text-foreground">{karigar3?.name || "—"}</strong></div>
                   <div>Current Balance: <strong className="text-amber-700 font-mono">{grams(karigar3?.fineGoldBalance || 0)}</strong></div>
                   <div className="text-emerald-700 dark:text-emerald-400 font-extrabold">
-                    After Credit: {grams((karigar3?.fineGoldBalance || 0) - k3FineCredit)}
+                    New Khata Balance: {grams((karigar3?.fineGoldBalance || 0) + (k3WeightDiff - k3GrossFineCredit))}
                   </div>
                 </div>
               </div>
@@ -1168,7 +1235,7 @@ export function KarigarReceiveWizardModal({
                     <div className="text-[11px] text-muted-foreground font-semibold">✨ 3rd Karigar (Polish)</div>
                     <div className="font-extrabold text-foreground truncate">{karigar3?.name || "K3 (Select)"}</div>
                     <div className="text-xs font-mono font-bold text-indigo-700">
-                      Credited: {k3FineCredit > 0 ? `${(k3FineCredit * 1000).toFixed(0)}mg Polish Lab` : "0 mg Polish Lab"}
+                      Credited: {k3LeftMg} mg ({grams(k3LeftCredit)}) Left Amount
                     </div>
                   </div>
                 </div>
@@ -1177,7 +1244,7 @@ export function KarigarReceiveWizardModal({
                   <div className="flex items-center gap-2">
                     <PackageCheck className="size-4 text-emerald-600" />
                     <span>
-                      Adding Finished Lot to Inventory: <strong>{(itemName || "ITEM").toUpperCase()}</strong> ({stamp}, {grossWt > 0 ? grams(grossWt) : "0.000g"} Gross, {baseWt > 0 ? grams(baseWt) : "0.000g"} Net Gold, {extraWeight > 0 ? grams(extraWeight) : "0.000g"} Stones)
+                      Adding Finished Lot to Inventory: <strong>{(itemName || "ITEM").toUpperCase()}</strong> ({stamp}, {k3NewGrossWt > 0 ? grams(k3NewGrossWt) : "0.000g"} Gross, {Math.max(0, k3NewGrossWt - (extraWeight > 0 ? extraWeight : 0)) > 0 ? grams(Math.max(0, k3NewGrossWt - (extraWeight > 0 ? extraWeight : 0))) : "0.000g"} Net Gold, {extraWeight > 0 ? grams(extraWeight) : "0.000g"} Stones · Fine Gold: {grams(parseFloat(((Math.max(0, k3NewGrossWt - (extraWeight > 0 ? extraWeight : 0)) * (effectiveTouch > 0 ? effectiveTouch : (tchVal || 91.6))) / 100).toFixed(3)))})
                     </span>
                   </div>
                   <span className="font-semibold text-muted-foreground">Vault: {warehouse}</span>
@@ -1242,7 +1309,7 @@ export function KarigarReceiveWizardModal({
               <Button
                 type="button"
                 size="sm"
-                disabled={loading || (grossWt <= 0 && baseWt <= 0)}
+                disabled={loading || !selectedKarigar3Id || (grossWt <= 0 && baseWt <= 0)}
                 onClick={handleCompleteAndInward}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-black gap-1.5 text-xs shadow-sm"
               >

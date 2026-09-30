@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { FileText, Plus, Trash2, Printer, Share2, Check, Eye, X, Boxes, Sparkles, User, MapPin, Phone, FileCheck, Search, UserPlus, Pencil, Calculator, Calendar, CreditCard, CheckCircle2, Receipt, BadgeDollarSign, Package, AlertCircle } from "lucide-react";
@@ -117,6 +117,16 @@ export interface WholesaleBill {
   onlineType?: string;
   balanceDue?: number;
   status?: string;
+  metalReceipts?: any[];
+  metalPaids?: any[];
+  goldBhavs?: any[];
+  silvBhavs?: any[];
+  settlements?: any[];
+  receipts?: any[];
+  payments?: any[];
+  adjustments?: any[];
+  balAdjustments?: any[];
+  commisions?: any[];
   [key: string]: any;
 }
 
@@ -622,19 +632,22 @@ export function BillingPage() {
     const party = bill.partyName || bill.party || "Valued Customer";
     const date = bill.date || new Date().toLocaleDateString("en-IN");
     const closingGold = (bill.closingBalGold || bill.closingBal || 0).toFixed(3);
+    const grandTotal = Number(bill.total || bill.grandTotal || 0);
+    const paid = Number(bill.cashAmount || 0) + Number(bill.onlineAmount || 0);
+    const due = bill.balanceDue !== undefined && bill.balanceDue !== null ? Number(bill.balanceDue) : Math.max(0, grandTotal - paid);
 
     const text = `*ANKIT JEWELLERS*
-Manufacturer & Trader of Gold Jewellery
-
-*Wholesale Invoice Details*
-----------------------------
+Govt. Approved BIS Hallmarked Jewellery Wholesaler
+---------------------------------------
 📜 *Bill No:* ${billNo}
 📅 *Date:* ${date}
-👤 *Customer:* ${party}
-✨ *Closing Fine Gold:* ${closingGold} g Fine
-
-Thank you for your business!
-_For inquiries, contact: 95161 66101 / 88718 80761_`;
+👤 *Party:* ${party}
+✨ *Fine Gold:* ${closingGold} g
+💰 *Total Amount:* ${inr(grandTotal)}
+💵 *Paid Amount:* ${inr(paid)}
+⚠️ *Balance Due:* ${inr(due)} (${due <= 0 ? "PAID IN FULL" : "DUE"})
+---------------------------------------
+Thank you for your business!`;
 
     const cleanPhone = phone ? phone.replace(/\D/g, "").slice(-10) : "";
     const targetUrl = cleanPhone
@@ -653,22 +666,29 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
     let totalNetWt = 0;
     let totalFineGold = 0;
     let totalAmount = 0;
+    let totalLabour = 0;
 
     const itemsHtml = (bill.items || [])
       .map((item: any) => {
         const typePrefix = item.type || "S";
-        const desc = item.description || item.itemName || "chain";
+        const desc = item.description || item.itemName || "Jewellery Item";
         const stamp = item.stamp || "22K";
         const pcs = Number(item.pieces ?? 1);
         const gross = Number(item.grossWeight || item.netWt || 0);
         const less = Number(item.lessWeight || 0);
         const net = Number(item.netWt || 0);
         const touch = Number(item.touch || item.tunch || 92.0);
-        const wastage = Number(item.wstg || item.wastage || 4.0);
+        const wastage = Number(item.wstg || item.wastage || 0);
         const labour = Number(item.labour || 0);
         const effectiveTouch = touch + wastage;
         const fineGold = Number(item.fineGold) || Number((net * (effectiveTouch / 100)).toFixed(3));
-        const amt = Number(item.amount || item.total || 0);
+        let amt = Number(item.amount || item.total || 0);
+        if (amt === 0 && Number(item.rate || 0) > 0) {
+          amt = Math.round((fineGold || net) * Number(item.rate) + labour);
+        }
+        if (amt === 0 && Number(bill.total || 0) > 0 && (bill.items || []).length === 1) {
+          amt = Number(bill.total);
+        }
 
         totalPcs += pcs;
         totalGrossWt += gross;
@@ -676,6 +696,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         totalNetWt += net;
         totalFineGold += fineGold;
         totalAmount += amt;
+        totalLabour += labour;
 
         return `
         <tr style="font-weight: normal; font-family: Arial, sans-serif;">
@@ -683,31 +704,100 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
             <span style="font-weight: normal; margin-right: 6px;">${typePrefix}</span> ${desc}
           </td>
           <td style="padding: 5px 6px; border: 1px solid #000000; text-align: center; font-weight: normal;">${stamp}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${gross > 0 ? gross.toFixed(3) : ''}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${less > 0 ? less.toFixed(3) : ''}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${net > 0 ? net.toFixed(3) : ''}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${touch > 0 ? touch.toFixed(2) : ''}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${wastage > 0 ? wastage.toFixed(2) : ''}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: center; font-weight: normal;">${pcs > 0 ? pcs : ''}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${labour > 0 ? labour.toFixed(2) : ''}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${fineGold > 0 ? fineGold.toFixed(3) : ''}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${amt > 0 ? amt.toFixed(2) : ''}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${gross > 0 ? gross.toFixed(3) : '—'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${less > 0 ? less.toFixed(3) : '—'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${net > 0 ? net.toFixed(3) : '—'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${touch > 0 ? touch.toFixed(2) : '—'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${wastage > 0 ? wastage.toFixed(2) : '—'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: center; font-weight: normal;">${pcs > 0 ? pcs : '1'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${labour > 0 ? labour.toFixed(2) : '—'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${fineGold > 0 ? fineGold.toFixed(3) : '—'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${amt > 0 ? amt.toFixed(2) : '0.00'}</td>
         </tr>
       `;
       })
       .join("");
 
-    const grandTotalAmt = bill.total || bill.grandTotal || totalAmount;
+    const discountAmt = Number(bill.discount || 0);
+    const oldGoldAmt = Number(bill.oldGold || 0);
+    const roundOffAmt = Number(bill.roundOff || 0);
+    const subtotalAmt = Number(bill.subtotal ?? bill.taxable ?? (totalAmount > 0 ? totalAmount : bill.total ?? 0));
+    const grandTotalAmt = Number(bill.total !== undefined && bill.total !== null ? bill.total : Math.max(0, subtotalAmt - discountAmt - oldGoldAmt + roundOffAmt));
     const cashAmt = Number(bill.cashAmount || 0);
     const onlineAmt = Number(bill.onlineAmount || 0);
+    const onlineType = bill.onlineType || "UPI";
     const totalPaidAmt = cashAmt + onlineAmt;
-    const balanceDueAmt = bill.balanceDue ?? Math.max(0, grandTotalAmt - totalPaidAmt);
+    const balanceDueAmt = bill.balanceDue !== undefined && bill.balanceDue !== null ? Number(bill.balanceDue) : Math.max(0, grandTotalAmt - totalPaidAmt);
+
+    // Real settlements only
+    const metalReceipts = bill.metalReceipts && Array.isArray(bill.metalReceipts) ? bill.metalReceipts : [];
+    const goldBhavs = bill.goldBhavs && Array.isArray(bill.goldBhavs) ? bill.goldBhavs : [];
+    const settlements = bill.settlements && Array.isArray(bill.settlements) ? bill.settlements : [];
+
+    const settlementsHtml = [
+      ...metalReceipts.map((mr: any) => `
+        <tr style="font-weight: normal; font-family: Arial, sans-serif; background: #fffbeb;">
+          <td colspan="2" style="padding: 5px 6px; border: 1px solid #000000; font-weight: bold;">${mr.description || "METAL JAMA (RECEIPT)"}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${Number(mr.grossWeight || mr.grossWt || 0).toFixed(3)}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${Number(mr.netWeight || mr.netWt || 0).toFixed(3)}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${Number(mr.touch || mr.tunch || 0).toFixed(2)}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
+          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
+          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; color: #78350f; font-weight: bold;">-${Number(mr.fineGold || 0).toFixed(3)}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${Number(mr.amount || 0) > 0 ? Number(mr.amount).toFixed(2) : '—'}</td>
+        </tr>
+      `),
+      ...goldBhavs.map((gb: any) => `
+        <tr style="font-weight: normal; font-family: Arial, sans-serif; background: #fffbeb;">
+          <td colspan="9" style="padding: 5px 6px; border: 1px solid #000000; font-weight: bold;">${gb.description || `P.GOLD BHAV @${gb.rate || ""}`}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${Number(gb.fineGold || 0).toFixed(3)}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; color: #be123c;">-${Number(gb.amount || 0).toFixed(2)}</td>
+        </tr>
+      `),
+      ...settlements.map((s: any) => `
+        <tr style="font-weight: normal; font-family: Arial, sans-serif;">
+          <td colspan="2" style="padding: 5px 6px; border: 1px solid #000000;">${s.description || s.name || 'Settlement'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${s.grossWt ? Number(s.grossWt).toFixed(3) : '—'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${s.netWt ? Number(s.netWt).toFixed(3) : '—'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${s.tunch ? Number(s.tunch).toFixed(2) : '—'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
+          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
+          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${s.goldFine ? Number(s.goldFine).toFixed(3) : '—'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${s.amount ? Number(s.amount).toFixed(2) : '—'}</td>
+        </tr>
+      `),
+    ].join("");
+
+    const deductionsHtml = `
+      ${discountAmt > 0 ? `
+        <tr style="font-weight: bold; background: #fff1f2;">
+          <td colspan="10" style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">Less Discount (-)</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; color: #be123c;">-${discountAmt.toFixed(2)}</td>
+        </tr>
+      ` : ''}
+      ${oldGoldAmt > 0 ? `
+        <tr style="font-weight: bold; background: #fff1f2;">
+          <td colspan="10" style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">Less Old Gold Return (-)</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; color: #be123c;">-${oldGoldAmt.toFixed(2)}</td>
+        </tr>
+      ` : ''}
+      ${roundOffAmt !== 0 ? `
+        <tr style="font-weight: bold;">
+          <td colspan="10" style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">Round Off (±)</td>
+          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${roundOffAmt > 0 ? `+${roundOffAmt.toFixed(2)}` : roundOffAmt.toFixed(2)}</td>
+        </tr>
+      ` : ''}
+    `;
 
     const content = `
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Wholesale Invoice #${bill.billNo || bill.no || "0001"} - ${bill.partyName || bill.party || "HIMANSHU"}</title>
+          <title>Wholesale Invoice #${bill.billNo || bill.no || "0001"} - ${bill.partyName || bill.party || "Customer"}</title>
           <style>
             @page { size: A4 portrait; margin: 8mm 8mm 8mm 8mm; }
             * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; box-sizing: border-box; }
@@ -735,7 +825,13 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
             .font-mono { font-family: monospace; }
             
             .total-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #f1f5f9 !important; color: #000000 !important; }
+            .grand-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 1px solid #000000; background: #f8fafc !important; color: #000000 !important; }
+            .paid-row td { font-weight: bold; border-bottom: 1px solid #000000; background: #ecfdf5 !important; color: #000000 !important; }
+            .due-row td { font-weight: 900; border-bottom: 2px solid #000000; }
             .closing-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #0f172a !important; color: #ffffff !important; font-size: 12px; }
+            
+            .summary-cards { display: flex; gap: 8px; margin-bottom: 10px; }
+            .summary-card { flex: 1; border: 1.5px solid #cbd5e1; border-radius: 4px; padding: 6px 10px; text-align: center; }
             
             .terms-box { border-top: 2px solid #000000; padding-top: 10px; margin-top: 10px; display: flex; justify-content: space-between; align-items: flex-end; }
             .terms-list { font-size: 9.5px; color: #000000; max-width: 520px; line-height: 1.3; font-weight: 600; }
@@ -776,8 +872,8 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
             </table>
 
             <div class="party-banner">
-              <span>Billed To Party: <b style="text-transform: uppercase;">${bill.partyName || bill.party || "HIMANSHU"}</b></span>
-              ${bill.phone ? `<span>Mobile: <b style="font-family: monospace;">${bill.phone}</b></span>` : ''}
+              <span>Billed To Party: <b style="text-transform: uppercase;">${bill.partyName || bill.party || "Customer"}</b></span>
+              ${bill.phone && bill.phone !== "—" ? `<span>Mobile: <b style="font-family: monospace;">${bill.phone}</b></span>` : ''}
             </div>
 
             <table class="invoice-table">
@@ -799,64 +895,89 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
               <tbody>
                 ${itemsHtml}
                 
+                <!-- 1. Total of Items -->
                 <tr class="total-row font-bold">
-                  <td colspan="2">Total</td>
-                  <td class="text-right font-mono">${totalGrossWt > 0 ? totalGrossWt.toFixed(3) : ''}</td>
-                  <td class="text-right font-mono">${totalLessWt > 0 ? totalLessWt.toFixed(3) : ''}</td>
-                  <td class="text-right font-mono">${totalNetWt > 0 ? totalNetWt.toFixed(3) : ''}</td>
+                  <td colspan="2">TOTAL</td>
+                  <td class="text-right font-mono">${totalGrossWt > 0 ? totalGrossWt.toFixed(3) : '—'}</td>
+                  <td class="text-right font-mono">${totalLessWt > 0 ? totalLessWt.toFixed(3) : '—'}</td>
+                  <td class="text-right font-mono">${totalNetWt > 0 ? totalNetWt.toFixed(3) : '—'}</td>
                   <td></td>
                   <td></td>
-                  <td class="text-center font-mono">${totalPcs > 0 ? totalPcs : ''}</td>
-                  <td></td>
+                  <td class="text-center font-mono">${totalPcs > 0 ? totalPcs : '1'}</td>
+                  <td class="text-right font-mono">${totalLabour > 0 ? totalLabour.toFixed(2) : '—'}</td>
                   <td class="text-right font-mono">G ${totalFineGold.toFixed(3)}</td>
-                  <td class="text-right font-mono">${totalAmount > 0 ? totalAmount.toFixed(2) : ''}</td>
+                  <td class="text-right font-mono">${totalAmount > 0 ? totalAmount.toFixed(2) : (grandTotalAmt > 0 ? grandTotalAmt.toFixed(2) : '0.00')}</td>
                 </tr>
 
-                ${bill.settlements && bill.settlements.length > 0 ? bill.settlements.map((s: any) => `
-                <tr style="font-weight: normal; font-family: Arial, sans-serif;">
-                  <td colspan="2">${s.description || s.name || 'MR GOLD'}</td>
-                  <td class="text-right">${s.grossWt ? Number(s.grossWt).toFixed(3) : ''}</td>
-                  <td></td>
-                  <td class="text-right">${s.netWt ? Number(s.netWt).toFixed(3) : ''}</td>
-                  <td class="text-right">${s.tunch ? Number(s.tunch).toFixed(2) : ''}</td>
-                  <td></td>
-                  <td></td>
-                  <td></td>
-                  <td class="text-right">${s.goldFine ? Number(s.goldFine).toFixed(3) : ''}</td>
-                  <td class="text-right">${s.amount ? Number(s.amount).toFixed(2) : ''}</td>
-                </tr>
-                `).join('') : `
-                <tr style="font-weight: normal; font-family: Arial, sans-serif;">
-                  <td colspan="2">MR GOLD</td>
-                  <td class="text-right">-80.000</td>
-                  <td></td>
-                  <td class="text-right">100.000</td>
-                  <td></td>
-                  <td></td>
-                  <td></td>
-                  <td></td>
-                  <td class="text-right">-80.000</td>
-                  <td></td>
-                </tr>
-                <tr style="font-weight: normal; font-family: Arial, sans-serif;">
-                  <td colspan="9">P.GOLD BHAV @6400</td>
-                  <td class="text-right">2.350</td>
-                  <td class="text-right">-15040</td>
-                </tr>
-                <tr style="font-weight: normal; font-family: Arial, sans-serif;">
-                  <td colspan="9">LB Last Bal.</td>
-                  <td class="text-right">G 34.000</td>
-                  <td></td>
-                </tr>
-                `}
+                <!-- 2. Real Settlements (if any) -->
+                ${settlementsHtml}
 
+                <!-- 3. Deductions (Discount / Old Gold) -->
+                ${deductionsHtml}
+
+                <!-- 4. Grand Total Row -->
+                <tr class="grand-row font-bold">
+                  <td colspan="9" class="text-right" style="text-transform: uppercase; font-size: 11px;">Grand Total (Invoice Amount)</td>
+                  <td class="text-right font-mono" style="font-weight: 900; color: #78350f;">G ${totalFineGold.toFixed(3)}</td>
+                  <td class="text-right font-mono" style="font-weight: 900; font-size: 12px;">₹${grandTotalAmt.toFixed(2)}</td>
+                </tr>
+
+                <!-- 5. Payment Received (Paid) Row -->
+                <tr class="paid-row">
+                  <td colspan="9" class="text-right" style="font-size: 11px;">
+                    <span style="font-weight: 900; text-transform: uppercase; color: #065f46; margin-right: 8px;">Payment Received (Paid):</span>
+                    ${cashAmt > 0 ? `<span style="font-family: monospace; color: #1e293b; margin-right: 8px;">Cash: ₹${cashAmt.toFixed(2)}</span>` : ''}
+                    ${onlineAmt > 0 ? `<span style="font-family: monospace; color: #1e293b;">${onlineType}: ₹${onlineAmt.toFixed(2)}</span>` : ''}
+                    ${totalPaidAmt === 0 ? `<span style="color: #64748b; font-style: italic;">No advance payment recorded</span>` : ''}
+                  </td>
+                  <td class="text-right font-mono" style="font-weight: bold; color: #065f46;">${totalPaidAmt > 0 ? 'PAID' : 'NIL'}</td>
+                  <td class="text-right font-mono" style="font-weight: 900; color: #047857; font-size: 12px;">₹${totalPaidAmt.toFixed(2)}</td>
+                </tr>
+
+                <!-- 6. Balance Due / Pending Row -->
+                <tr class="due-row" style="background: ${balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4'}; color: ${balanceDueAmt > 0 ? '#881337' : '#14532d'};">
+                  <td colspan="9" class="text-right" style="text-transform: uppercase; font-size: 11px;">
+                    ${balanceDueAmt > 0 ? 'Balance Due (Pending Amount)' : 'Balance Due (Status: Fully Settled)'}
+                  </td>
+                  <td class="text-right font-mono" style="font-weight: 900; color: ${balanceDueAmt > 0 ? '#b91c1c' : '#15803d'};">
+                    ${balanceDueAmt > 0 ? 'DUE' : 'PAID'}
+                  </td>
+                  <td class="text-right font-mono" style="font-weight: 900; font-size: 13px; color: ${balanceDueAmt > 0 ? '#b91c1c' : '#15803d'};">
+                    ₹${balanceDueAmt.toFixed(2)}
+                  </td>
+                </tr>
+
+                <!-- 7. Closing Balance Summary Row -->
                 <tr class="closing-row font-bold">
-                  <td colspan="9" class="text-right" style="text-transform: uppercase;">Closing Balance</td>
-                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">Nil</td>
-                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">${balanceDueAmt > 0 ? `-${balanceDueAmt.toFixed(2)} Cr.` : (grandTotalAmt > 0 ? `-${grandTotalAmt.toFixed(2)} Cr.` : '-17600.00 Cr.')}</td>
+                  <td colspan="9" class="text-right" style="text-transform: uppercase;">Closing Balance Summary</td>
+                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">${totalFineGold > 0 ? `G ${totalFineGold.toFixed(3)}` : 'Nil'}</td>
+                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">${balanceDueAmt > 0 ? `₹${balanceDueAmt.toFixed(2)} Due` : '₹0.00 (Nil)'}</td>
                 </tr>
               </tbody>
             </table>
+
+            <!-- 3-Box Financial Summary Cards -->
+            <div class="summary-cards">
+              <div class="summary-card" style="background: #ffffff;">
+                <div style="font-size: 9.5px; font-weight: bold; color: #64748b; text-transform: uppercase;">Total Bill Amount</div>
+                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: #0f172a; margin-top: 2px;">₹${grandTotalAmt.toFixed(2)}</div>
+                <div style="font-size: 9.5px; font-weight: bold; color: #78350f; font-family: monospace;">Fine: ${totalFineGold.toFixed(3)}g</div>
+              </div>
+              <div class="summary-card" style="background: #f0fdf4; border-color: #a7f3d0;">
+                <div style="font-size: 9.5px; font-weight: bold; color: #065f46; text-transform: uppercase;">Amount Paid</div>
+                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: #047857; margin-top: 2px;">₹${totalPaidAmt.toFixed(2)}</div>
+                <div style="font-size: 9.5px; color: #047857; font-weight: 600;">
+                  ${cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : `₹0 Paid`}
+                </div>
+              </div>
+              <div class="summary-card" style="background: ${balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4'}; border-color: ${balanceDueAmt > 0 ? '#fecdd3' : '#a7f3d0'};">
+                <div style="font-size: 9.5px; font-weight: bold; color: ${balanceDueAmt > 0 ? '#9f1239' : '#065f46'}; text-transform: uppercase;">Balance Due</div>
+                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: ${balanceDueAmt > 0 ? '#be123c' : '#047857'}; margin-top: 2px;">₹${balanceDueAmt.toFixed(2)}</div>
+                <div style="font-size: 9.5px; font-weight: bold; color: ${balanceDueAmt > 0 ? '#be123c' : '#047857'}; text-transform: uppercase;">
+                  ${balanceDueAmt > 0 ? '● Pending Payment' : '✓ Paid in Full'}
+                </div>
+              </div>
+            </div>
 
             <div class="terms-box">
               <div class="terms-list">
@@ -918,30 +1039,52 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
       date: toIsoDate(formDate),
       partyName: formParty || "Retailer Customer",
       party: formParty || "Retailer Customer",
-      phone: (cust as any).phone || "—",
-      address: (cust as any).address || "Main Market, Rajkot",
+      phone: (cust as any).phone || formPhone || "—",
+      address: (cust as any).address || formAddress || "Main Market, Rajkot",
       series: formSeries,
       narration: formNarration,
-      items: lineItems.map((i: any) => ({
-        id: i.id,
-        description: i.itemName || i.description || "Jewellery Item",
-        itemName: i.itemName || i.description || "Jewellery Item",
-        pieces: Number(i.pieces) || 1,
-        grossWeight: Number(i.grossWeight) || 0,
-        lessWeight: Number(i.lessWeight) || 0,
-        netWt: Number(i.netWeight || i.netWt || 0),
-        touch: Number(i.tunch || i.touch || 91.6),
-        labour: Number(i.labour) || 0,
-        fineGold: Number(i.fineGold) || 0,
-        rate: Number(i.rate) || 0,
-        amount: Number(i.total || i.amount || 0),
-        remark: i.remarks || i.remark || "",
-      })),
+      items: lineItems.map((i: any) => {
+        const itemNet = Number(i.netWeight || i.netWt || 0);
+        const itemTouch = Number(i.tunch || i.touch || 91.6);
+        const itemWstg = Number(i.wstg || 0);
+        const itemFine = Number(i.fineGold || Number((itemNet * ((itemTouch + itemWstg) / 100)).toFixed(3)));
+        const itemRate = Number(i.rate || 0);
+        let itemAmt = Number(i.total || i.amount || 0);
+        if (itemAmt === 0 && itemRate > 0) {
+          itemAmt = Math.round((itemFine || itemNet) * itemRate + (Number(i.labour) || 0));
+        }
+        return {
+          id: i.id,
+          description: i.itemName || i.description || "Jewellery Item",
+          itemName: i.itemName || i.description || "Jewellery Item",
+          stamp: i.stamp || "22K",
+          pieces: Number(i.pieces) || 1,
+          grossWeight: Number(i.grossWeight) || 0,
+          lessWeight: Number(i.lessWeight) || 0,
+          netWt: itemNet,
+          touch: itemTouch,
+          wstg: itemWstg,
+          labour: Number(i.labour) || 0,
+          fineGold: itemFine,
+          rate: itemRate,
+          amount: itemAmt,
+          remark: i.remarks || i.remark || "",
+        };
+      }),
       subtotal: subtotal,
+      discount: discount,
+      oldGold: oldGold,
+      roundOff: roundOff,
       total: grandTotal,
       cashAmount: Number(cashAmountInput) || 0,
       onlineAmount: Number(onlineAmountInput) || 0,
-      onlineType: onlineType || "Online",
+      onlineType: onlineType || "UPI",
+      balanceDue: balanceDue,
+      status: balanceDue <= 0 ? "Paid" : (Number(cashAmountInput) + Number(onlineAmountInput)) > 0 ? "Partially Paid" : "Unpaid",
+      settlements: [],
+      metalReceipts: metalRcptList,
+      metalPaids: metalPaidList,
+      goldBhavs: goldBhavList,
     };
   };
 
@@ -998,7 +1141,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
           else if (s === "24K" || s === "24" || s === "999") updated.touch = 99.9;
         }
 
-        // Calculate Fine Metal & Line Total
+        // Fine Metal Wt (g)
         const nw = Number(updated.netWt) || 0;
         const tch = Number(updated.touch) || 0;
         const wst = Number(updated.wstg) || 0;
@@ -1009,8 +1152,18 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         const oth = Number(updated.otherCharges) || 0;
         const disc = Number(updated.discount) || 0;
 
-        // Fine Metal Wt (g)
         updated.fineGold = Number((nw * ((tch + wst) / 100)).toFixed(3));
+
+        // If user directly modifies amount
+        if (field === "amount") {
+          updated.amount = Math.max(0, Number(value) || 0);
+          if (updated.fineGold > 0) {
+            updated.rate = Math.round(updated.amount / updated.fineGold);
+          } else if (updated.netWt > 0) {
+            updated.rate = Math.round(updated.amount / updated.netWt);
+          }
+          return updated;
+        }
 
         // Labour Amount (₹)
         let lbrAmt = 0;
@@ -1024,8 +1177,10 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         }
 
         // Line Total (₹) calculated using Fine Wt (fineGold) * Gold Rate
-        const baseAmt = updated.fineGold * rt;
-        updated.amount = Math.round(baseAmt + lbrAmt + oth - disc);
+        if (rt > 0 || lbr > 0 || oth > 0 || disc > 0 || !updated.amount) {
+          const baseAmt = updated.fineGold * rt;
+          updated.amount = Math.round(baseAmt + lbrAmt + oth - disc);
+        }
 
         return updated;
       })
@@ -1047,7 +1202,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
   // Keyboard navigation helper for 2D Grid Traversal (Arrow Keys & Backspace / Enter)
   const handleKeyDownGrid = (e: React.KeyboardEvent, rIdx: number, cIdx: number) => {
-    const maxCols = 15;
+    const maxCols = 16;
     const inputEl = e.target as HTMLInputElement;
 
     // Arrow Up
@@ -1568,6 +1723,13 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         );
       }
       if (found) {
+        const foundSubtotal = found.subtotal ?? found.taxable ?? found.total ?? 0;
+        const foundCash = Number(found.cashAmount || 0);
+        const foundOnline = Number(found.onlineAmount || 0);
+        const foundPaid = foundCash + foundOnline;
+        const foundTotal = Number(found.total ?? foundSubtotal ?? 0);
+        const foundDue = found.balanceDue !== undefined && found.balanceDue !== null ? Number(found.balanceDue) : Math.max(0, foundTotal - foundPaid);
+
         setActiveBill({
           ...found,
           billNo: found.billNo || found.no || "INV-0001",
@@ -1576,19 +1738,41 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
           phone: found.phone || "",
           address: found.address || "",
           firmName: found.firmName || company.name || "ANKIT JEWELLERS",
-          items: found.items && found.items.length > 0 ? found.items : [
-            { id: "1", type: "S", description: "GOLD JEWELLERY", netWt: 0, touch: 92.0, labour: 0, fineGold: 0, amount: found.total || 0 }
-          ],
-          subtotal: found.subtotal ?? found.taxable ?? found.total ?? 0,
-          discount: found.discount || 0,
-          oldGold: found.oldGold || 0,
-          roundOff: found.roundOff || 0,
-          total: found.total || 0,
-          cashAmount: found.cashAmount || 0,
-          onlineAmount: found.onlineAmount || 0,
+          items: (found.items && found.items.length > 0 ? found.items : [
+            { id: "1", type: "S", description: "GOLD JEWELLERY", netWt: 0, touch: 92.0, labour: 0, fineGold: 0, amount: foundTotal }
+          ]).map((it: any) => {
+            const itemNet = Number(it.netWt || it.netWeight || 0);
+            const itemTouch = Number(it.touch || it.tunch || 92.0);
+            const itemWstg = Number(it.wstg || it.wastage || 0);
+            const itemFine = Number(it.fineGold || it.fine || (itemNet * (itemTouch + itemWstg) / 100));
+            const itemRate = Number(it.rate || 0);
+            let itemAmt = Number(it.amount || it.total || 0);
+            if (itemAmt === 0 && itemRate > 0) {
+              itemAmt = Math.round((itemFine || itemNet) * itemRate + (Number(it.labour) || 0));
+            }
+            if (itemAmt === 0 && foundTotal > 0 && (found.items || []).length === 1) {
+              itemAmt = foundTotal;
+            }
+            return {
+              ...it,
+              netWt: itemNet,
+              touch: itemTouch,
+              wstg: itemWstg,
+              fineGold: itemFine,
+              rate: itemRate,
+              amount: itemAmt,
+            };
+          }),
+          subtotal: foundSubtotal,
+          discount: Number(found.discount || 0),
+          oldGold: Number(found.oldGold || 0),
+          roundOff: Number(found.roundOff || 0),
+          total: foundTotal,
+          cashAmount: foundCash,
+          onlineAmount: foundOnline,
           onlineType: found.onlineType || "UPI",
-          balanceDue: found.balanceDue ?? 0,
-          status: found.status || "Paid",
+          balanceDue: foundDue,
+          status: found.status || (foundDue <= 0 ? "Paid" : foundPaid > 0 ? "Partially Paid" : "Unpaid"),
         });
       }
     }
@@ -1635,6 +1819,24 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
     return true;
   });
 
+  const totalPendingDue = useMemo(() => {
+    return invoiceList.reduce((sum, i) => {
+      const totalAmt = Number(i.total || i.taxable || 0);
+      const paidAmt = Number(i.cashAmount || 0) + Number(i.onlineAmount || 0);
+      const balanceDue = i.balanceDue !== undefined && i.balanceDue !== null ? Number(i.balanceDue) : Math.max(0, totalAmt - paidAmt);
+      return sum + balanceDue;
+    }, 0);
+  }, [invoiceList]);
+
+  const dueInvoicesCount = useMemo(() => {
+    return invoiceList.filter((i) => {
+      const totalAmt = Number(i.total || i.taxable || 0);
+      const paidAmt = Number(i.cashAmount || 0) + Number(i.onlineAmount || 0);
+      const balanceDue = i.balanceDue !== undefined && i.balanceDue !== null ? Number(i.balanceDue) : Math.max(0, totalAmt - paidAmt);
+      return balanceDue > 0;
+    }).length;
+  }, [invoiceList]);
+
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       <PageHeader
@@ -1651,8 +1853,14 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Invoices Total" value={String(invoiceList.length)} sub={inr(totalInvoiceValue)} tone="gold" />
+        <StatCard
+          label="Customer Due / Udhar (बाकी)"
+          value={inr(totalPendingDue)}
+          sub={`${dueInvoicesCount} Pending / Udhar Invoices`}
+          tone="gold"
+        />
         <StatCard label="Active Wholesale Bills" value={String(invoiceList.length)} sub="Live Metal Balances" tone="silver" />
         <StatCard label="Fine Gold Balance" value={`${totalFineGoldSum > 0 ? totalFineGoldSum.toFixed(3) : "0.000"} g Dr.`} tone="diamond" />
       </div>
@@ -1725,7 +1933,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                 <TableHead className="text-right">Fine Gold (g)</TableHead>
                 <TableHead className="text-right">Bill Total (₹)</TableHead>
                 <TableHead className="text-right">Balance Due (₹)</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead className="text-center">Status (उधार / चुकता)</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -1733,7 +1941,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
               {filteredInvoices.map((i, idx) => {
                 const totalAmt = Number(i.total || i.taxable || 0);
                 const paidAmt = Number(i.cashAmount || 0) + Number(i.onlineAmount || 0);
-                const balanceDue = i.balanceDue ?? Math.max(0, totalAmt - paidAmt);
+                const balanceDue = i.balanceDue !== undefined && i.balanceDue !== null ? Number(i.balanceDue) : Math.max(0, totalAmt - paidAmt);
 
                 const itemsCount = i.items && Array.isArray(i.items) ? i.items.length : 1;
                 const grossWtSum = i.items?.reduce((s: number, it: any) => s + (Number(it.grossWeight || it.netWt || 0)), 0) || 0;
@@ -1753,7 +1961,16 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                     <TableCell className="num font-semibold text-primary">{i.no || i.billNo}</TableCell>
                     <TableCell className="text-muted-foreground">{i.type}</TableCell>
                     <TableCell className="num text-muted-foreground">{i.date}</TableCell>
-                    <TableCell className="font-semibold text-foreground">{i.party || i.partyName}</TableCell>
+                    <TableCell className="font-semibold text-foreground">
+                      <div className="flex items-center gap-1.5">
+                        <span>{i.party || i.partyName}</span>
+                        {balanceDue > 0 && (
+                          <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 bg-rose-100 dark:bg-rose-950 px-1.5 py-0.2 rounded border border-rose-300">
+                            उधार
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell className="text-center font-extrabold text-amber-900 dark:text-amber-200">
                       <span className="bg-amber-100 dark:bg-amber-950 px-2 py-0.5 rounded-full text-xs border border-amber-300">
                         {itemsCount} {itemsCount === 1 ? "Item" : "Items"}
@@ -1768,7 +1985,7 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                     <TableCell className="num text-right font-black text-slate-950 dark:text-slate-100">{inr(totalAmt)}</TableCell>
                     <TableCell className="num text-right font-black">
                       {balanceDue > 0 ? (
-                        <span className="text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20 text-xs">
+                        <span className="text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20 text-xs font-black">
                           {inr(balanceDue)}
                         </span>
                       ) : (
@@ -1777,16 +1994,16 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="num text-xs text-muted-foreground">{i.ewb}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-col gap-0.5">
-                        <StatusPill status={i.status} />
-                        {balanceDue > 0 && (
-                          <span className="text-[10px] text-rose-600 dark:text-rose-400 font-bold">
-                            Left: {inr(balanceDue)}
-                          </span>
-                        )}
-                      </div>
+                    <TableCell className="text-center">
+                      {balanceDue > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 shadow-2xs">
+                          ⚠️ उधार (Due: {inr(balanceDue)})
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 shadow-2xs">
+                          ✓ चुकता (Paid)
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-2.5">
@@ -2215,19 +2432,15 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
                         {/* Unit */}
                         <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
-                          <select
+                          <input
                             data-so-r={index}
                             data-so-c={4}
                             value={item.unit || "Gm"}
                             onChange={(e) => updateLineItem(item.id, "unit", e.target.value)}
                             onKeyDown={(e) => handleKeyDownGrid(e, index, 4)}
-                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-slate-100 dark:focus:bg-slate-800 cursor-pointer"
-                          >
-                            <option value="Gm">Gm</option>
-                            <option value="Pcs">Pcs</option>
-                            <option value="Carat">Carat</option>
-                            <option value="Kg">Kg</option>
-                          </select>
+                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-slate-100 dark:focus:bg-slate-800 text-center"
+                            placeholder="Gm"
+                          />
                         </TableCell>
 
                         {/* Pc */}
@@ -2349,18 +2562,15 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
 
                         {/* On */}
                         <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
-                          <select
+                          <input
                             data-so-r={index}
                             data-so-c={13}
                             value={item.labourOn || "Wt"}
                             onChange={(e) => updateLineItem(item.id, "labourOn", e.target.value)}
                             onKeyDown={(e) => handleKeyDownGrid(e, index, 13)}
-                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-slate-100 dark:focus:bg-slate-800 cursor-pointer"
-                          >
-                            <option value="Wt">Wt</option>
-                            <option value="Pc">Pc</option>
-                            <option value="%">%</option>
-                          </select>
+                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-slate-100 dark:focus:bg-slate-800 text-center"
+                            placeholder="Wt"
+                          />
                         </TableCell>
 
                         {/* Other */}
@@ -2397,8 +2607,17 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                         </TableCell>
 
                         {/* Total Amount */}
-                        <TableCell className="p-1 border-r border-slate-200 dark:border-slate-800 text-right font-black text-slate-900 dark:text-white bg-slate-100/40 dark:bg-slate-800/40 text-xs">
-                          {inr(item.amount || 0)}
+                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800 bg-slate-100/40 dark:bg-slate-800/40">
+                          <input
+                            data-so-r={index}
+                            data-so-c={16}
+                            type="number"
+                            placeholder="0"
+                            value={item.amount || ""}
+                            onChange={(e) => updateLineItem(item.id, "amount", Number(e.target.value))}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 16)}
+                            className="w-full h-7 px-1 text-xs text-right font-black bg-transparent border-0 rounded-none focus:bg-slate-200 dark:focus:bg-slate-800 text-slate-900 dark:text-white"
+                          />
                         </TableCell>
 
                         {/* Action */}
@@ -2994,18 +3213,24 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                 <tbody className="divide-y divide-slate-300 font-medium text-[11px]">
                   {activeBill.items.map((item, idx) => {
                     const typePrefix = item.type || "S";
-                    const desc = item.description || item.itemName || "chain";
+                    const desc = item.description || item.itemName || "Jewellery Item";
                     const stamp = item.stamp || "22K";
                     const pcs = Number(item.pieces ?? 1);
                     const gross = Number(item.grossWeight || item.netWt || 0);
                     const less = Number(item.lessWeight || 0);
                     const net = Number(item.netWt ?? 0);
                     const touch = Number(item.touch || 92.0);
-                    const wastage = Number(item.wstg || (item as any).wastage || 4.0);
+                    const wastage = Number(item.wstg || (item as any).wastage || 0);
                     const labour = Number(item.labour || 0);
                     const effectiveTouch = touch + wastage;
                     const fineGold = Number(item.fineGold) || Number((net * (effectiveTouch / 100)).toFixed(3));
-                    const amt = Number(item.amount || (item as any).total || 0);
+                    let amt = Number(item.amount || (item as any).total || 0);
+                    if (amt === 0 && Number(item.rate || 0) > 0) {
+                      amt = Math.round((fineGold || net) * Number(item.rate) + labour);
+                    }
+                    if (amt === 0 && Number(activeBill.total || 0) > 0 && activeBill.items.length === 1) {
+                      amt = Number(activeBill.total);
+                    }
 
                     return (
                       <tr key={item.id || idx} className="hover:bg-slate-50 font-normal text-slate-900">
@@ -3014,20 +3239,20 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                           {desc}
                         </td>
                         <td className="border-r border-slate-900 p-1.5 text-center font-normal">{stamp}</td>
-                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{gross > 0 ? gross.toFixed(3) : ""}</td>
-                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{less > 0 ? less.toFixed(3) : ""}</td>
-                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{net > 0 ? net.toFixed(3) : ""}</td>
-                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{touch > 0 ? touch.toFixed(2) : ""}</td>
-                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{wastage > 0 ? wastage.toFixed(2) : ""}</td>
-                        <td className="border-r border-slate-900 p-1.5 text-center font-normal">{pcs > 0 ? pcs : ""}</td>
-                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{labour > 0 ? labour.toFixed(2) : ""}</td>
-                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{fineGold > 0 ? fineGold.toFixed(3) : ""}</td>
-                        <td className="p-1.5 text-right font-normal">{amt > 0 ? amt.toFixed(2) : ""}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{gross > 0 ? gross.toFixed(3) : "—"}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{less > 0 ? less.toFixed(3) : "—"}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{net > 0 ? net.toFixed(3) : "—"}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{touch > 0 ? touch.toFixed(2) : "—"}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{wastage > 0 ? wastage.toFixed(2) : "—"}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-center font-normal">{pcs > 0 ? pcs : "1"}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{labour > 0 ? labour.toFixed(2) : "—"}</td>
+                        <td className="border-r border-slate-900 p-1.5 text-right font-normal">{fineGold > 0 ? fineGold.toFixed(3) : "—"}</td>
+                        <td className="p-1.5 text-right font-normal">{amt > 0 ? amt.toFixed(2) : "0.00"}</td>
                       </tr>
                     );
                   })}
 
-                  {/* Total Row */}
+                  {/* Summary & Settlement Rows */}
                   {(() => {
                     const totalPcs = activeBill.items.reduce((s, i) => s + (Number(i.pieces) || 1), 0);
                     const totalGross = activeBill.items.reduce((s, i) => s + (Number(i.grossWeight) || Number(i.netWt) || 0), 0);
@@ -3035,57 +3260,169 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                     const totalNet = activeBill.items.reduce((s, i) => s + (Number(i.netWt) || 0), 0);
                     const totalFine = activeBill.items.reduce((s, i) => {
                       const net = Number(i.netWt || 0);
-                      const eff = (Number(i.touch) || 92.0) + (Number(i.wstg || (i as any).wastage) || 4.0);
+                      const eff = (Number(i.touch) || 92.0) + (Number(i.wstg || (i as any).wastage) || 0);
                       return s + (Number(i.fineGold) || Number((net * (eff / 100)).toFixed(3)));
                     }, 0);
-                    const subtotalAmt = activeBill.subtotal ?? activeBill.taxable ?? activeBill.total ?? 0;
-                    const paid = Number(activeBill.cashAmount || 0) + Number(activeBill.onlineAmount || 0);
-                    const due = activeBill.balanceDue ?? Math.max(0, (activeBill.total || 0) - paid);
+                    const totalLabour = activeBill.items.reduce((s, i) => s + (Number(i.labour) || 0), 0);
+                    const totalItemAmount = activeBill.items.reduce((s, i) => {
+                      let a = Number(i.amount || (i as any).total || 0);
+                      if (a === 0 && Number(i.rate || 0) > 0) {
+                        const net = Number(i.netWt || 0);
+                        const eff = (Number(i.touch) || 92.0) + (Number(i.wstg || (i as any).wastage) || 0);
+                        const fine = Number(i.fineGold) || Number((net * (eff / 100)).toFixed(3));
+                        a = Math.round((fine || net) * Number(i.rate) + (Number(i.labour) || 0));
+                      }
+                      return s + a;
+                    }, 0);
+
+                    const subtotalAmt = Number(activeBill.subtotal ?? activeBill.taxable ?? (totalItemAmount > 0 ? totalItemAmount : activeBill.total ?? 0));
+                    const discountAmt = Number(activeBill.discount || 0);
+                    const oldGoldAmt = Number(activeBill.oldGold || 0);
+                    const roundOffAmt = Number(activeBill.roundOff || 0);
+                    const grandTotalAmt = Number(activeBill.total !== undefined && activeBill.total !== null ? activeBill.total : Math.max(0, subtotalAmt - discountAmt - oldGoldAmt + roundOffAmt));
+                    const cashAmt = Number(activeBill.cashAmount || 0);
+                    const onlineAmt = Number(activeBill.onlineAmount || 0);
+                    const onlineType = activeBill.onlineType || "UPI";
+                    const paidAmt = cashAmt + onlineAmt;
+                    const balanceDueAmt = activeBill.balanceDue !== undefined && activeBill.balanceDue !== null ? Number(activeBill.balanceDue) : Math.max(0, grandTotalAmt - paidAmt);
+
+                    // Check real settlements
+                    const metalReceipts = (activeBill['metalReceipts'] && Array.isArray(activeBill['metalReceipts'])) ? activeBill['metalReceipts'] : [];
+                    const goldBhavs = (activeBill['goldBhavs'] && Array.isArray(activeBill['goldBhavs'])) ? activeBill['goldBhavs'] : [];
+                    const settlements = (activeBill['settlements'] && Array.isArray(activeBill['settlements'])) ? activeBill['settlements'] : [];
 
                     return (
                       <>
-                        <tr className="font-extrabold border-t-2 border-b-2 border-slate-900 bg-slate-100/90">
-                          <td colSpan={2} className="border-r border-slate-900 p-1.5 uppercase text-[10px]">Total</td>
-                          <td className="border-r border-slate-900 p-1.5 text-right font-mono">{totalGross > 0 ? totalGross.toFixed(3) : ""}</td>
-                          <td className="border-r border-slate-900 p-1.5 text-right font-mono">{totalLess > 0 ? totalLess.toFixed(3) : ""}</td>
-                          <td className="border-r border-slate-900 p-1.5 text-right font-mono font-black">{totalNet > 0 ? totalNet.toFixed(3) : ""}</td>
+                        {/* 1. Items Total Row */}
+                        <tr className="font-extrabold border-t-2 border-b-2 border-slate-900 bg-slate-100/90 text-slate-950">
+                          <td colSpan={2} className="border-r border-slate-900 p-1.5 uppercase text-[10px] font-black">TOTAL</td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-mono">{totalGross > 0 ? totalGross.toFixed(3) : "—"}</td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-mono">{totalLess > 0 ? totalLess.toFixed(3) : "—"}</td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-mono font-black">{totalNet > 0 ? totalNet.toFixed(3) : "—"}</td>
                           <td className="border-r border-slate-900 p-1.5"></td>
                           <td className="border-r border-slate-900 p-1.5"></td>
-                          <td className="border-r border-slate-900 p-1.5 text-center font-mono">{totalPcs > 0 ? totalPcs : ""}</td>
-                          <td className="border-r border-slate-900 p-1.5"></td>
+                          <td className="border-r border-slate-900 p-1.5 text-center font-mono">{totalPcs > 0 ? totalPcs : "1"}</td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-mono">{totalLabour > 0 ? totalLabour.toFixed(2) : "—"}</td>
                           <td className="border-r border-slate-900 p-1.5 text-right font-mono text-amber-900 font-black">G {totalFine.toFixed(3)}</td>
-                          <td className="p-1.5 text-right font-mono font-black">{subtotalAmt > 0 ? subtotalAmt.toFixed(2) : ""}</td>
+                          <td className="p-1.5 text-right font-mono font-black">{totalItemAmount > 0 ? totalItemAmount.toFixed(2) : (grandTotalAmt > 0 ? grandTotalAmt.toFixed(2) : "0.00")}</td>
                         </tr>
 
-                        {/* Settlement / Khata Rows */}
-                        <tr className="font-normal text-slate-900">
-                          <td colSpan={2} className="border-r border-slate-900 p-1.5 font-normal">MR GOLD</td>
-                          <td className="border-r border-slate-900 p-1.5 text-right font-normal">-80.000</td>
-                          <td className="border-r border-slate-900 p-1.5"></td>
-                          <td className="border-r border-slate-900 p-1.5 text-right font-normal">100.000</td>
-                          <td className="border-r border-slate-900 p-1.5"></td>
-                          <td className="border-r border-slate-900 p-1.5"></td>
-                          <td className="border-r border-slate-900 p-1.5"></td>
-                          <td className="border-r border-slate-900 p-1.5"></td>
-                          <td className="border-r border-slate-900 p-1.5 text-right font-normal">-80.000</td>
-                          <td className="p-1.5 text-right font-normal"></td>
-                        </tr>
-                        <tr className="font-normal text-slate-900">
-                          <td colSpan={9} className="border-r border-slate-900 p-1.5 font-normal">P.GOLD BHAV @6400</td>
-                          <td className="border-r border-slate-900 p-1.5 text-right font-normal">2.350</td>
-                          <td className="p-1.5 text-right font-normal">-15040</td>
-                        </tr>
-                        <tr className="font-normal text-slate-900">
-                          <td colSpan={9} className="border-r border-slate-900 p-1.5 font-normal">LB Last Bal.</td>
-                          <td className="border-r border-slate-900 p-1.5 text-right font-normal">G 34.000</td>
-                          <td className="p-1.5"></td>
+                        {/* 2. Optional Real Settlements (only if actual data exists) */}
+                        {metalReceipts.map((mr: any, mIdx: number) => (
+                          <tr key={`mr-${mIdx}`} className="font-normal text-slate-900 bg-amber-50/40">
+                            <td colSpan={2} className="border-r border-slate-900 p-1.5 font-bold">{mr.description || "METAL JAMA (RECEIPT)"}</td>
+                            <td className="border-r border-slate-900 p-1.5 text-right font-mono">{Number(mr.grossWeight || mr.grossWt || 0).toFixed(3)}</td>
+                            <td className="border-r border-slate-900 p-1.5"></td>
+                            <td className="border-r border-slate-900 p-1.5 text-right font-mono">{Number(mr.netWeight || mr.netWt || 0).toFixed(3)}</td>
+                            <td className="border-r border-slate-900 p-1.5 text-right font-mono">{Number(mr.touch || mr.tunch || 0).toFixed(2)}</td>
+                            <td className="border-r border-slate-900 p-1.5"></td>
+                            <td className="border-r border-slate-900 p-1.5"></td>
+                            <td className="border-r border-slate-900 p-1.5"></td>
+                            <td className="border-r border-slate-900 p-1.5 text-right font-mono text-amber-900 font-bold">-{Number(mr.fineGold || 0).toFixed(3)}</td>
+                            <td className="p-1.5 text-right font-mono font-normal">{Number(mr.amount || 0) > 0 ? Number(mr.amount).toFixed(2) : "—"}</td>
+                          </tr>
+                        ))}
+
+                        {goldBhavs.map((gb: any, gIdx: number) => (
+                          <tr key={`gb-${gIdx}`} className="font-normal text-slate-900 bg-amber-50/40">
+                            <td colSpan={9} className="border-r border-slate-900 p-1.5 font-bold">{gb.description || `P.GOLD BHAV @${gb.rate || ""}`}</td>
+                            <td className="border-r border-slate-900 p-1.5 text-right font-mono">{Number(gb.fineGold || 0).toFixed(3)}</td>
+                            <td className="p-1.5 text-right font-mono text-rose-700">-{Number(gb.amount || 0).toFixed(2)}</td>
+                          </tr>
+                        ))}
+
+                        {settlements.map((s: any, sIdx: number) => (
+                          <tr key={`s-${sIdx}`} className="font-normal text-slate-900 bg-slate-50">
+                            <td colSpan={2} className="border-r border-slate-900 p-1.5 font-normal">{s.description || s.name || "Settlement"}</td>
+                            <td className="border-r border-slate-900 p-1.5 text-right font-mono">{s.grossWt ? Number(s.grossWt).toFixed(3) : "—"}</td>
+                            <td className="border-r border-slate-900 p-1.5"></td>
+                            <td className="border-r border-slate-900 p-1.5 text-right font-mono">{s.netWt ? Number(s.netWt).toFixed(3) : "—"}</td>
+                            <td className="border-r border-slate-900 p-1.5 text-right font-mono">{s.tunch ? Number(s.tunch).toFixed(2) : "—"}</td>
+                            <td className="border-r border-slate-900 p-1.5"></td>
+                            <td className="border-r border-slate-900 p-1.5"></td>
+                            <td className="border-r border-slate-900 p-1.5"></td>
+                            <td className="border-r border-slate-900 p-1.5 text-right font-mono">{s.goldFine ? Number(s.goldFine).toFixed(3) : "—"}</td>
+                            <td className="p-1.5 text-right font-mono">{s.amount ? Number(s.amount).toFixed(2) : "—"}</td>
+                          </tr>
+                        ))}
+
+                        {/* 3. Discount / Old Gold Adjustments (if any) */}
+                        {discountAmt > 0 && (
+                          <tr className="font-medium text-slate-800 bg-rose-50/40">
+                            <td colSpan={10} className="border-r border-slate-900 p-1.5 text-right text-[10.5px] font-bold">Less Discount (-)</td>
+                            <td className="p-1.5 text-right font-mono text-rose-700 font-bold">-{discountAmt.toFixed(2)}</td>
+                          </tr>
+                        )}
+                        {oldGoldAmt > 0 && (
+                          <tr className="font-medium text-slate-800 bg-rose-50/40">
+                            <td colSpan={10} className="border-r border-slate-900 p-1.5 text-right text-[10.5px] font-bold">Less Old Gold Return (-)</td>
+                            <td className="p-1.5 text-right font-mono text-rose-700 font-bold">-{oldGoldAmt.toFixed(2)}</td>
+                          </tr>
+                        )}
+                        {roundOffAmt !== 0 && (
+                          <tr className="font-medium text-slate-800">
+                            <td colSpan={10} className="border-r border-slate-900 p-1.5 text-right text-[10.5px] font-bold">Round Off (±)</td>
+                            <td className="p-1.5 text-right font-mono font-bold">{roundOffAmt > 0 ? `+${roundOffAmt.toFixed(2)}` : roundOffAmt.toFixed(2)}</td>
+                          </tr>
+                        )}
+
+                        {/* 4. Grand Total Row */}
+                        <tr className="font-black border-t-2 border-b border-slate-900 bg-slate-100 text-slate-950">
+                          <td colSpan={9} className="border-r border-slate-900 p-1.5 text-right uppercase tracking-wider text-[10.5px]">
+                            Grand Total (Invoice Amount)
+                          </td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-mono font-black text-amber-900">
+                            G {totalFine.toFixed(3)}
+                          </td>
+                          <td className="p-1.5 text-right font-mono font-black text-slate-950 text-xs">
+                            ₹{grandTotalAmt.toFixed(2)}
+                          </td>
                         </tr>
 
-                        {/* Closing Balance Row */}
+                        {/* 5. Payment Received (Paid) Row */}
+                        <tr className="font-bold border-b border-slate-900 bg-emerald-50/70 text-slate-900">
+                          <td colSpan={9} className="border-r border-slate-900 p-1.5 text-right text-[10.5px]">
+                            <span className="uppercase tracking-wider font-extrabold text-emerald-900 mr-2">Payment Received (Paid):</span>
+                            {cashAmt > 0 && <span className="font-mono text-slate-700 font-semibold mr-2">Cash: ₹{cashAmt.toFixed(2)}</span>}
+                            {onlineAmt > 0 && <span className="font-mono text-slate-700 font-semibold">{onlineType}: ₹{onlineAmt.toFixed(2)}</span>}
+                            {paidAmt === 0 && <span className="text-slate-500 font-normal italic">No advance received</span>}
+                          </td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-mono text-[10px] text-emerald-800 font-bold">
+                            {paidAmt > 0 ? "PAID" : "NIL"}
+                          </td>
+                          <td className="p-1.5 text-right font-mono font-black text-emerald-700 text-[11.5px]">
+                            ₹{paidAmt.toFixed(2)}
+                          </td>
+                        </tr>
+
+                        {/* 6. Balance Due / Due Row */}
+                        <tr className={`font-black border-b-2 border-slate-900 ${balanceDueAmt > 0 ? "bg-rose-50/90 text-rose-950" : "bg-emerald-50/90 text-emerald-950"}`}>
+                          <td colSpan={9} className="border-r border-slate-900 p-1.5 text-right uppercase tracking-wider text-[11px]">
+                            {balanceDueAmt > 0 ? "Balance Due (Pending Amount)" : "Balance Due (Status: Fully Settled)"}
+                          </td>
+                          <td className="border-r border-slate-900 p-1.5 text-right font-mono text-[10.5px]">
+                            {balanceDueAmt > 0 ? (
+                              <span className="text-rose-700 font-black tracking-wider uppercase">DUE</span>
+                            ) : (
+                              <span className="text-emerald-700 font-black tracking-wider uppercase">PAID</span>
+                            )}
+                          </td>
+                          <td className={`p-1.5 text-right font-mono font-black text-[12px] ${balanceDueAmt > 0 ? "text-rose-700" : "text-emerald-700"}`}>
+                            ₹{balanceDueAmt.toFixed(2)}
+                          </td>
+                        </tr>
+
+                        {/* 7. Closing Balance Row */}
                         <tr className="font-black border-t-2 border-b-2 border-slate-900 bg-slate-900 text-white">
-                          <td colSpan={9} className="border-r border-slate-700 p-1.5 text-right uppercase tracking-wider text-[10px]">Closing Balance</td>
-                          <td className="border-r border-slate-700 p-1.5 text-right font-mono text-amber-400">Nil</td>
-                          <td className="p-1.5 text-right font-mono text-amber-400">{due > 0 ? `-${due.toFixed(2)} Cr.` : (subtotalAmt > 0 ? `-${subtotalAmt.toFixed(2)} Cr.` : "-17600.00 Cr.")}</td>
+                          <td colSpan={9} className="border-r border-slate-700 p-1.5 text-right uppercase tracking-wider text-[10px]">
+                            Closing Balance Summary
+                          </td>
+                          <td className="border-r border-slate-700 p-1.5 text-right font-mono text-amber-400 font-black">
+                            {totalFine > 0 ? `G ${totalFine.toFixed(3)}` : "Nil"}
+                          </td>
+                          <td className="p-1.5 text-right font-mono text-amber-400 font-black">
+                            {balanceDueAmt > 0 ? `₹${balanceDueAmt.toFixed(2)} Due` : "₹0.00 (Nil)"}
+                          </td>
                         </tr>
                       </>
                     );
@@ -3093,6 +3430,55 @@ _For inquiries, contact: 95161 66101 / 88718 80761_`;
                 </tbody>
               </table>
             </div>
+
+            {/* 3-Box Financial Summary Cards */}
+            {(() => {
+              const totalFine = activeBill.items.reduce((s, i) => {
+                const net = Number(i.netWt || 0);
+                const eff = (Number(i.touch) || 92.0) + (Number(i.wstg || (i as any).wastage) || 0);
+                return s + (Number(i.fineGold) || Number((net * (eff / 100)).toFixed(3)));
+              }, 0);
+              const totalItemAmt = activeBill.items.reduce((s, i) => s + (Number(i.amount || (i as any).total || 0)), 0);
+              const subtotalAmt = Number(activeBill.subtotal ?? activeBill.taxable ?? (totalItemAmt > 0 ? totalItemAmt : activeBill.total ?? 0));
+              const discountAmt = Number(activeBill.discount || 0);
+              const oldGoldAmt = Number(activeBill.oldGold || 0);
+              const roundOffAmt = Number(activeBill.roundOff || 0);
+              const grandTotalAmt = Number(activeBill.total !== undefined && activeBill.total !== null ? activeBill.total : Math.max(0, subtotalAmt - discountAmt - oldGoldAmt + roundOffAmt));
+              const cashAmt = Number(activeBill.cashAmount || 0);
+              const onlineAmt = Number(activeBill.onlineAmount || 0);
+              const onlineType = activeBill.onlineType || "UPI";
+              const paidAmt = cashAmt + onlineAmt;
+              const balanceDueAmt = activeBill.balanceDue !== undefined && activeBill.balanceDue !== null ? Number(activeBill.balanceDue) : Math.max(0, grandTotalAmt - paidAmt);
+
+              return (
+                <div className="grid grid-cols-3 gap-2.5 p-2 bg-slate-50 border border-slate-900 rounded-md text-xs">
+                  <div className="bg-white p-2.5 border border-slate-300 rounded text-center shadow-2xs">
+                    <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Bill Amount</div>
+                    <div className="text-base font-black text-slate-950 font-mono mt-0.5">₹{grandTotalAmt.toFixed(2)}</div>
+                    <div className="text-[10px] text-amber-800 font-bold font-mono">Fine: {totalFine.toFixed(3)}g</div>
+                  </div>
+                  <div className="bg-emerald-50/50 p-2.5 border border-emerald-300 rounded text-center shadow-2xs">
+                    <div className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">Amount Paid</div>
+                    <div className="text-base font-black text-emerald-700 font-mono mt-0.5">₹{paidAmt.toFixed(2)}</div>
+                    <div className="text-[10px] text-emerald-700 font-medium">
+                      {cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : `₹0 Paid`}
+                    </div>
+                  </div>
+                  <div className={`p-2.5 border rounded text-center shadow-2xs ${balanceDueAmt > 0 ? "bg-rose-50/60 border-rose-300" : "bg-emerald-50/60 border-emerald-300"}`}>
+                    <div className={`text-[10px] font-bold uppercase tracking-wider ${balanceDueAmt > 0 ? "text-rose-800" : "text-emerald-800"}`}>
+                      Balance Due
+                    </div>
+                    <div className={`text-base font-black font-mono mt-0.5 ${balanceDueAmt > 0 ? "text-rose-700" : "text-emerald-700"}`}>
+                      ₹{balanceDueAmt.toFixed(2)}
+                    </div>
+                    <div className={`text-[10px] font-extrabold uppercase tracking-wide ${balanceDueAmt > 0 ? "text-rose-600" : "text-emerald-600"}`}>
+                      {balanceDueAmt > 0 ? "● Pending Payment" : "✓ Paid in Full"}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
 
             {/* Terms & Conditions + Authorized Signatory Box */}
             <div className="pt-2 border-t border-slate-300 space-y-2">

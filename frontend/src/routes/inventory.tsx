@@ -321,9 +321,9 @@ export function InventoryPage() {
       const lbr = Number(item.labourRate) || 0;
       const lbrOn = item.labourOn || "Wt";
       const pc = Number(item.pieces) || 0;
-      const lbrAmt = lbrOn === "Pc" ? (pc > 0 ? pc : 1) * lbr : net * lbr;
+      const lbrAmt = lbrOn === "Pc" ? (pc > 0 ? pc : 1) * lbr : (lbrOn === "%" ? (net * val * lbr) / 100 : net * lbr);
       const other = Number(item.otherCharges) || 0;
-      const newStockVal = val > 0 ? Math.round(net * val + lbrAmt + other) : (lbr > 0 || other > 0 ? Math.round(lbrAmt + other) : 0);
+      const newStockVal = val > 0 ? Math.round(net * val + (lbr > 0 ? lbrAmt : 0) + other) : (other > 0 ? other : 0);
 
       await updateLotApi(lotId, {
         ratePerGram: val,
@@ -1224,17 +1224,18 @@ export function InventoryPage() {
                       const isFine = (item.itemName || "").toLowerCase().includes("fine") || stamp === "24K" || item.purity === "24K";
                       const tunch = Number(item.tunch) > 0 ? Number(item.tunch) : (isFine ? 99.9 : 91.6);
                       const wstg = Number(item.wstg) || 0;
+                      const effTunch = tunch + wstg;
                       const fineGold = isOut || net <= 0
                         ? 0
                         : (item.goldFineWeight !== undefined && item.goldFineWeight !== null && Number(item.goldFineWeight) > 0
                           ? Number(item.goldFineWeight)
-                          : (net * (tunch + wstg)) / 100);
+                          : (net * effTunch) / 100);
                       const rate = Number(item.ratePerGram) || 0;
                       const lbr = Number(item.labourRate) || 0;
                       const lbrOn = item.labourOn || "Wt";
-                      const lbrAmt = lbrOn === "Pc" ? pcs * lbr : net * lbr;
-                      const calculatedVal = Math.round(net * rate + lbrAmt + (Number(item.otherCharges) || 0));
-                      const val = isOut || net <= 0 ? 0 : ((rate > 0 || lbr > 0 || (Number(item.otherCharges) || 0) > 0) ? calculatedVal : (Number(item.currentStockValue) || 0));
+                      const lbrAmt = lbrOn === "Pc" ? (pcs > 0 ? pcs : 1) * lbr : (lbrOn === "%" ? (net * rate * lbr) / 100 : net * lbr);
+                      const calculatedVal = rate > 0 ? Math.round(net * rate + (lbr > 0 ? lbrAmt : 0) + (Number(item.otherCharges) || 0)) : (Number(item.currentStockValue) || 0);
+                      const val = isOut || net <= 0 ? 0 : calculatedVal;
 
                       return (
                         <TableRow key={item._id || item.lot} className={`hover:bg-muted/40 transition-colors border-b border-border/40 ${isOut ? "opacity-60 bg-slate-50/50 dark:bg-slate-900/20" : ""}`}>
@@ -1267,7 +1268,7 @@ export function InventoryPage() {
                           <TableCell className="num text-right font-semibold text-[11px] text-slate-700 dark:text-slate-300 px-1.5 py-1.5">{grams(less)}</TableCell>
                           <TableCell className="num text-right font-bold text-[11px] text-amber-950 dark:text-amber-100 px-1.5 py-1.5">{grams(net)}</TableCell>
                           <TableCell className="num text-right text-[11px] px-1.5 py-1.5">
-                            {tunch}%{wstg > 0 ? `+${wstg}%` : ""}
+                            {tunch}%
                           </TableCell>
                           <TableCell className="num text-right font-extrabold text-amber-800 dark:text-amber-300 text-[11px] px-1.5 py-1.5">
                             {grams(fineGold)}
@@ -1303,7 +1304,7 @@ export function InventoryPage() {
                             )}
                           </TableCell>
                           <TableCell className="num text-right text-[11px] px-1.5 py-1.5">
-                            {lbr ? `₹${lbr}/${lbrOn === "Pc" ? "pc" : "g"}` : "—"}
+                            {lbr > 0 ? (lbrOn === "%" ? `${lbr}%` : `₹${lbr}/${lbrOn === "Pc" ? "pc" : "g"}`) : "—"}
                           </TableCell>
                           <TableCell className="num text-right font-extrabold text-foreground text-[11px] px-1.5 py-1.5">
                             {val > 0 ? inr(val) : "—"}
@@ -1657,18 +1658,15 @@ export function InventoryPage() {
                           </select>
                         </TableCell>
                         <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
-                          <select
-                            value={row.unit}
+                          <input
+                            value={row.unit || "Gm"}
                             onChange={(e) => handleOpenStockRowChange(row.id, "unit", e.target.value)}
                             data-grid-r={idx}
                             data-grid-c={2}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 2)}
-                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-amber-100/80 cursor-pointer"
-                          >
-                            <option value="Gm">Gm</option>
-                            <option value="Pc">Pc</option>
-                            <option value="Kg">Kg</option>
-                          </select>
+                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-amber-100/80 text-center"
+                            placeholder="Gm"
+                          />
                         </TableCell>
                         <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
                           <input
@@ -1761,17 +1759,15 @@ export function InventoryPage() {
                           />
                         </TableCell>
                         <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
-                          <select
-                            value={row.labourOn}
+                          <input
+                            value={row.labourOn || "Wt"}
                             onChange={(e) => handleOpenStockRowChange(row.id, "labourOn", e.target.value)}
                             data-grid-r={idx}
                             data-grid-c={10}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 10)}
-                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-amber-100/80 cursor-pointer"
-                          >
-                            <option value="Wt">Wt</option>
-                            <option value="Pc">Pc</option>
-                          </select>
+                            className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-amber-100/80 text-center"
+                            placeholder="Wt"
+                          />
                         </TableCell>
                         {/* CALCULATED GOLD FINE (Gold Fine = Net.Wt * (Tunch + Wstg) / 100) */}
                         <TableCell className="p-1 border-r border-amber-300 dark:border-slate-800 text-right font-black text-amber-950 dark:text-amber-200 bg-amber-200/80 dark:bg-amber-950/60 text-xs">
