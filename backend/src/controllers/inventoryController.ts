@@ -282,9 +282,13 @@ export const updateLot = async (req: Request, res: Response): Promise<void> => {
       const lbrVal = Number(body.labourRate ?? existingLot?.labourRate ?? 0);
       const lbrOnVal = body.labourOn ?? existingLot?.labourOn ?? "Wt";
       const otherVal = Number(body.otherCharges ?? existingLot?.otherCharges ?? 0);
-      const lbrAmt = lbrOnVal === "Pc" ? (pcs > 0 ? pcs : 1) * lbrVal : net * lbrVal;
-      if (rateVal > 0 || lbrVal > 0 || otherVal > 0) {
-        body.currentStockValue = Math.round(net * rateVal + lbrAmt + otherVal);
+      const lbrAmt = lbrOnVal === "Pc" ? (pcs > 0 ? pcs : 1) * lbrVal : (lbrOnVal === "%" ? (net * rateVal * lbrVal) / 100 : net * lbrVal);
+      if (rateVal > 0) {
+        body.currentStockValue = Math.round(net * rateVal + (lbrVal > 0 ? lbrAmt : 0) + otherVal);
+      } else if (otherVal > 0 && body.ratePerGram === undefined) {
+        body.currentStockValue = otherVal;
+      } else if (rateVal === 0 && (body.ratePerGram !== undefined || !existingLot?.currentStockValue)) {
+        body.currentStockValue = 0;
       }
 
       // If item was previously out of stock and is now restocked, log movement

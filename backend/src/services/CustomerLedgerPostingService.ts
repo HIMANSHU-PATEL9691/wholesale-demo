@@ -238,7 +238,116 @@ export class CustomerLedgerPostingService {
       });
     }
 
+    // Automatically synchronize customer invoices with the updated ledger balance
+    try {
+      await this.syncCustomerInvoices(targetName, targetId);
+    } catch (e) {
+      console.error("[recalculateTotals: syncCustomerInvoices Error]", e);
+    }
+
     return result;
+  }
+
+  /**
+   * Automatically synchronizes customer invoices (balanceDue, status, cashAmount) against ledger payments (FIFO)
+   */
+  public static async syncCustomerInvoices(partyName: string, partyId?: string): Promise<void> {
+    try {
+      if (!partyName) return;
+      const cleanName = partyName.trim();
+      const nameRegex = new RegExp(`^${cleanName.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i");
+
+      // 1. Fetch all customer invoices in chronological order
+      const invoices = await Invoice.find({
+        $or: [
+          { party: nameRegex },
+          { partyName: nameRegex },
+        ],
+      }).sort({ createdAt: 1, date: 1 });
+
+      if (!invoices || invoices.length === 0) return;
+
+      // 2. Fetch customer's non-cancelled ledger entries
+      const orConditions: any[] = [
+        { party: nameRegex },
+        { account: nameRegex },
+      ];
+      if (partyId && mongoose.Types.ObjectId.isValid(partyId)) {
+        orConditions.push({ partyId: String(partyId) });
+      }
+
+      const entries = await LedgerEntry.find({
+        isCancelled: { $ne: true },
+        $or: orConditions,
+      }).sort({ createdAt: 1, date: 1 }).lean();
+
+      let totalDebit = 0;
+      let totalCredit = 0;
+      for (const e of entries) {
+        if (
+          e.isCancelled ||
+          e.isReversed ||
+          e.sourceType === "REVERSAL" ||
+          e.reversalOfTransactionId ||
+          (e.voucherType || "").toLowerCase() === "reversal"
+        ) {
+          continue;
+        }
+        totalDebit += Number(e.debit) || 0;
+        totalCredit += Number(e.credit) || 0;
+      }
+
+      const totalInvoiced = invoices.reduce((sum, inv) => sum + (Number(inv.total) || 0), 0);
+      const netOutstanding = Math.max(0, Math.round((totalDebit - totalCredit) * 100) / 100);
+
+      // Total payments received towards invoices
+      let remainingPaymentPool = Math.max(0, Math.round((totalInvoiced - netOutstanding) * 100) / 100);
+
+      // Explicit allocations
+      const explicitAllocations = new Map<string, number>();
+      for (const e of entries) {
+        if (e.credit && e.credit > 0 && Array.isArray(e.allocatedInvoiceIds) && e.allocatedInvoiceIds.length > 0) {
+          let entryCredit = Number(e.credit);
+          for (const targetId of e.allocatedInvoiceIds) {
+            const tid = String(targetId);
+            explicitAllocations.set(tid, (explicitAllocations.get(tid) || 0) + entryCredit);
+          }
+        }
+      }
+
+      // FIFO allocation
+      for (const inv of invoices) {
+        const invId = String(inv._id);
+        const invNo = String(inv.no || inv.billNo || "");
+        const invTotal = Number(inv.total) || 0;
+
+        let allocatedForThis = 0;
+        if (explicitAllocations.has(invId)) {
+          allocatedForThis = explicitAllocations.get(invId)!;
+        } else if (explicitAllocations.has(invNo)) {
+          allocatedForThis = explicitAllocations.get(invNo)!;
+        }
+
+        let payTowards = Math.min(invTotal, Math.max(allocatedForThis, remainingPaymentPool));
+        payTowards = Math.round(payTowards * 100) / 100;
+
+        const newBalanceDue = Math.max(0, Math.round((invTotal - payTowards) * 100) / 100);
+        inv.balanceDue = newBalanceDue;
+
+        if (newBalanceDue === 0) {
+          inv.status = "Paid";
+        } else if (payTowards > 0) {
+          inv.status = "Partial";
+        } else {
+          inv.status = "Unpaid";
+        }
+
+        await inv.save();
+        remainingPaymentPool = Math.max(0, Math.round((remainingPaymentPool - payTowards) * 100) / 100);
+      }
+    } catch (err) {
+      console.error("[syncCustomerInvoices Error]", err);
+    }
   }
 
   /**
@@ -613,12 +722,15 @@ export class CustomerLedgerPostingService {
       throw new Error(`Customer "${params.partyName}" not found`);
     }
 
-    // Check available metal balance
+    // Check available metal balance (only relevant when converting existing Gold -> Cash)
+    const isCashToGold = params.conversionType === "CashToGold";
+    const isGoldToCash = params.conversionType === "GoldToCash" || params.conversionType === "MetalToCash";
+
     const metal = params.metalType || "Gold";
     const availableBalance = metal === "Gold" ? Number(customer.goldBalance || 0) : Number(customer.silverBalance || 0);
 
     const absAvailable = Math.abs(availableBalance);
-    if (fine > absAvailable && absAvailable > 0) {
+    if (!isCashToGold && fine > absAvailable && absAvailable > 0) {
       throw new Error(
         `Insufficient fine ${metal.toLowerCase()} balance. Available: ${absAvailable.toFixed(3)}g, Requested: ${fine.toFixed(3)}g`
       );
@@ -638,7 +750,13 @@ export class CustomerLedgerPostingService {
     let cashCr = 0;
 
     if (metal === "Gold") {
-      if (isGoldDebitBalance) {
+      if (isCashToGold) {
+        goldDr = fine;
+        cashCr = valuationAmount;
+      } else if (isGoldToCash) {
+        goldCr = fine;
+        cashDr = valuationAmount;
+      } else if (isGoldDebitBalance) {
         goldCr = fine;
         cashDr = valuationAmount;
       } else {
@@ -646,7 +764,13 @@ export class CustomerLedgerPostingService {
         cashCr = valuationAmount;
       }
     } else {
-      if (isGoldDebitBalance) {
+      if (isCashToGold) {
+        silverDr = fine;
+        cashCr = valuationAmount;
+      } else if (isGoldToCash) {
+        silverCr = fine;
+        cashDr = valuationAmount;
+      } else if (isGoldDebitBalance) {
         silverCr = fine;
         cashDr = valuationAmount;
       } else {
@@ -655,7 +779,11 @@ export class CustomerLedgerPostingService {
       }
     }
 
-    const particulars = `Bhav Kaat (${metal} Rate Cut) - Converted ${fine}g Fine ${metal} @ ₹${rate}/g = ₹${valuationAmount.toLocaleString("en-IN")} ${isGoldDebitBalance ? "Cash Debit" : "Cash Credit"} ${params.notes ? `(${params.notes})` : ""}`.trim();
+    const directionLabel = isCashToGold
+      ? `Cash → ${metal} (Paid ₹${valuationAmount.toLocaleString("en-IN")} into ${fine}g Fine ${metal})`
+      : `${metal} → Cash (Converted ${fine}g Fine ${metal} to ₹${valuationAmount.toLocaleString("en-IN")})`;
+
+    const particulars = `Bhav Kaat (${metal} Rate Cut) - ${directionLabel} @ ₹${rate}/g ${params.notes ? `(${params.notes})` : ""}`.trim();
 
     const entry = new LedgerEntry({
       voucher: vNo,
@@ -776,6 +904,7 @@ export class CustomerLedgerPostingService {
       silverRate: silverRate,
       metalType: goldFine > 0 && silverFine > 0 ? "Both" : goldFine > 0 ? "Gold" : silverFine > 0 ? "Silver" : "Cash",
       voucherType: "Mixed Settlement",
+      paymentMode: params.cash?.paymentMode || "Cash",
       sourceType: "MIXED_SETTLEMENT",
       settlementId,
       settlementDetails: {
@@ -1075,73 +1204,116 @@ export class CustomerLedgerPostingService {
     const partyName = invoice.partyName || invoice.party;
     if (!partyName || !invNo) return null;
 
-    // Idempotency check: if ledger entry for this invoice already exists, do not duplicate
-    const existing = await LedgerEntry.findOne({
+    const customer = await this.findCustomer(partyName);
+    const vDate = invoice.date || new Date().toISOString().split("T")[0];
+    const totalAmt = Math.round(Number(invoice.total || invoice.subtotal || 0) * 100) / 100;
+
+    // Idempotency check: if ledger entry for this invoice already exists, update its values
+    let saleEntry = await LedgerEntry.findOne({
       $or: [
         { sourceType: "SALE", sourceId: String(invoice._id || invNo) },
         { voucher: invNo, voucherType: { $in: ["Credit Sale", "Sales Invoice", "Sale"] } },
       ],
       isCancelled: { $ne: true },
     });
-    if (existing) {
-      return existing;
+
+    if (saleEntry) {
+      saleEntry.debit = totalAmt;
+      saleEntry.date = vDate;
+      saleEntry.party = customer ? customer.name : partyName;
+      saleEntry.account = customer ? customer.name : partyName;
+      saleEntry.particulars = `Sales Bill #${invNo} - Total Amount ₹${totalAmt.toLocaleString("en-IN")}`;
+      await saleEntry.save();
+    } else {
+      saleEntry = new LedgerEntry({
+        voucher: invNo,
+        vno: invNo,
+        date: vDate,
+        party: customer ? customer.name : partyName,
+        partyId: customer ? String(customer._id) : "",
+        account: customer ? customer.name : partyName,
+        particulars: `Sales Bill #${invNo} - Total Amount ₹${totalAmt.toLocaleString("en-IN")}`,
+        debit: totalAmt,
+        credit: 0,
+        goldDebit: 0,
+        goldCredit: 0,
+        silverDebit: 0,
+        silverCredit: 0,
+        voucherType: "Credit Sale",
+        sourceType: "SALE",
+        sourceId: String(invoice._id || invNo),
+        linkedInvoiceId: String(invoice._id || ""),
+        linkedInvoiceNo: invNo,
+        notes: invoice.narration || "",
+        createdBy: invoice.createdBy || "System Admin",
+        auditTrail: [
+          {
+            action: "Sales Invoice Ledger Posted",
+            performedBy: invoice.createdBy || "System Admin",
+            timestamp: new Date().toISOString(),
+            details: `Invoiced ₹${totalAmt} to ${partyName}`,
+          },
+        ],
+      });
+      await saleEntry.save();
     }
 
-    const customer = await this.findCustomer(partyName);
-    const vDate = invoice.date || new Date().toISOString().split("T")[0];
-    const totalAmt = Math.round(Number(invoice.total || invoice.subtotal || 0) * 100) / 100;
-
-    const saleEntry = new LedgerEntry({
-      voucher: invNo,
-      vno: invNo,
-      date: vDate,
-      party: customer ? customer.name : partyName,
-      partyId: customer ? String(customer._id) : "",
-      account: customer ? customer.name : partyName,
-      particulars: `Sales Bill #${invNo} - Total Amount ₹${totalAmt.toLocaleString("en-IN")}`,
-      debit: totalAmt,
-      credit: 0,
-      goldDebit: 0,
-      goldCredit: 0,
-      silverDebit: 0,
-      silverCredit: 0,
-      voucherType: "Credit Sale",
-      sourceType: "SALE",
-      sourceId: String(invoice._id || invNo),
-      linkedInvoiceId: String(invoice._id || ""),
-      linkedInvoiceNo: invNo,
-      notes: invoice.narration || "",
-      createdBy: invoice.createdBy || "System Admin",
-      auditTrail: [
-        {
-          action: "Sales Invoice Ledger Posted",
-          performedBy: invoice.createdBy || "System Admin",
-          timestamp: new Date().toISOString(),
-          details: `Invoiced ₹${totalAmt} to ${partyName}`,
-        },
+    // Clean up previous immediate payment vouchers for this invoice to prevent duplication
+    await LedgerEntry.deleteMany({
+      $or: [
+        { linkedInvoiceId: String(invoice._id || ""), sourceType: "CASH_RECEIPT" },
+        { linkedInvoiceNo: invNo, sourceType: "CASH_RECEIPT" },
+        { sourceId: String(invoice._id || invNo), sourceType: "CASH_RECEIPT" },
       ],
     });
 
-    const saved = await saleEntry.save();
-
-    // If immediate cash/online payment was made during sale, record separate payment voucher
-    const immediatePaid = Math.round((Number(invoice.cashAmount || 0) + Number(invoice.onlineAmount || 0)) * 100) / 100;
-    if (immediatePaid > 0) {
+    // Record Cash payment if cashAmount > 0
+    const cashPaid = Math.round(Number(invoice.cashAmount || 0) * 100) / 100;
+    if (cashPaid > 0) {
       const pVNo = await this.generateVoucherNumber("JAM");
-      const isBank = invoice.onlineAmount > 0 && String(invoice.onlineType || "").toUpperCase().includes("BANK");
-      const isUpi = invoice.onlineAmount > 0 && !isBank;
-      const payMode = isBank ? "Bank" : isUpi ? "UPI" : "Cash";
-
-      const payEntry = new LedgerEntry({
+      const cashEntry = new LedgerEntry({
         voucher: pVNo,
         vno: pVNo,
         date: vDate,
         party: customer ? customer.name : partyName,
         partyId: customer ? String(customer._id) : "",
-        account: customer ? customer.name : partyName,
-        particulars: `Payment received against Sales Bill #${invNo} via ${payMode}`,
+        account: "Cash Counter",
+        particulars: `Payment received in Cash against Sales Bill #${invNo}`,
         debit: 0,
-        credit: immediatePaid,
+        credit: cashPaid,
+        goldDebit: 0,
+        goldCredit: 0,
+        silverDebit: 0,
+        silverCredit: 0,
+        voucherType: "Jama",
+        paymentMode: "Cash",
+        sourceType: "CASH_RECEIPT",
+        sourceId: String(invoice._id || invNo),
+        linkedInvoiceId: String(invoice._id || ""),
+        linkedInvoiceNo: invNo,
+        allocatedInvoiceIds: [String(invoice._id || invNo)],
+        createdBy: invoice.createdBy || "System Admin",
+      });
+      await cashEntry.save();
+    }
+
+    // Record Online (Bank/UPI) payment if onlineAmount > 0
+    const onlinePaid = Math.round(Number(invoice.onlineAmount || 0) * 100) / 100;
+    if (onlinePaid > 0) {
+      const isBank = String(invoice.onlineType || "").toUpperCase().includes("BANK") || String(invoice.onlineType || "").toUpperCase().includes("NEFT");
+      const payMode = isBank ? "Bank" : "UPI";
+      const pVNo = await this.generateVoucherNumber(isBank ? "BNK-JAM" : "UPI-JAM");
+
+      const onlineEntry = new LedgerEntry({
+        voucher: pVNo,
+        vno: pVNo,
+        date: vDate,
+        party: customer ? customer.name : partyName,
+        partyId: customer ? String(customer._id) : "",
+        account: isBank ? "HDFC Bank" : "UPI / PhonePe",
+        particulars: `Payment received via ${payMode} against Sales Bill #${invNo}`,
+        debit: 0,
+        credit: onlinePaid,
         goldDebit: 0,
         goldCredit: 0,
         silverDebit: 0,
@@ -1155,7 +1327,7 @@ export class CustomerLedgerPostingService {
         allocatedInvoiceIds: [String(invoice._id || invNo)],
         createdBy: invoice.createdBy || "System Admin",
       });
-      await payEntry.save();
+      await onlineEntry.save();
     }
 
     // If Old Gold / Metal return was received against the bill, record Metal Jama
@@ -1191,7 +1363,7 @@ export class CustomerLedgerPostingService {
     }
 
     await this.recalculateTotals(partyName, customer ? String(customer._id) : undefined);
-    return saved;
+    return saleEntry;
   }
 
   /**

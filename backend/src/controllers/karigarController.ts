@@ -35,54 +35,84 @@ export const computeKarigarLiveBalance = (karigar: any, vouchers: any[], jobwork
   );
 
   myVouchers.forEach((vch) => {
-    const isIssue = vch.voucherType === "ISSUE";
+    const isIssue = vch.voucherType === "ISSUE" || vch.type === "ISSUE";
     const sign = isIssue ? 1 : -1;
 
-    (vch.items || []).forEach((item: any) => {
-      const gr = (item.grossWeight || 0) * sign;
-      const wt = (item.netWeight || 0) * sign;
-      const diaWt = (item.diamondWeight || 0) * sign;
-      const pcs = (item.pieces || 0) * sign;
-      const fine = (item.fineGold || 0) * sign;
-
+    if (!vch.items || vch.items.length === 0) {
+      const vFine = Number(vch.totalFineGold || vch.pureWeightGrams || vch.netWeight || 0);
+      const vGross = Number(vch.totalGrossWeight || vch.grossWeight || vch.netWeight || 0);
+      const vNet = Number(vch.totalNetWeight || vch.netWeight || 0);
       if (isIssue) {
-        totalIssuedGross += item.grossWeight || 0;
-        totalIssuedNet += item.netWeight || 0;
-        totalIssuedDiaWt += item.diamondWeight || 0;
-        totalIssuedDiaPcs += item.pieces || 0;
-        totalIssuedFine += item.fineGold || 0;
+        totalIssuedGross += vGross;
+        totalIssuedNet += vNet;
+        totalIssuedFine += vFine;
       } else {
-        totalReceivedGross += item.grossWeight || 0;
-        totalReceivedNet += item.netWeight || 0;
-        totalReceivedDiaWt += item.diamondWeight || 0;
-        totalReceivedDiaPcs += item.pieces || 0;
-        totalReceivedFine += item.fineGold || 0;
+        totalReceivedGross += vGross;
+        totalReceivedNet += vNet;
+        totalReceivedFine += vFine;
       }
+    } else {
+      (vch.items || []).forEach((item: any) => {
+        const itemFine = Number(item.fineGold) || (Number(item.netWeight || 0) * (Number(item.tunch || 91.6) / 100));
+        const itemGross = Number(item.grossWeight || item.netWeight || 0);
+        const itemNet = Number(item.netWeight || 0);
+        const diaWt = (item.diamondWeight || 0) * sign;
+        const pcs = (item.pieces || 0) * sign;
+        const gr = itemGross * sign;
+        const wt = itemNet * sign;
+        const fine = itemFine * sign;
 
-      registerRows.push({
-        date: vch.date,
-        type: isIssue ? "I" : "R",
-        refNo: vch.billNo,
-        party: vch.karigarName,
-        itemName: item.itemName,
-        stamp: item.stamp,
-        tagNo: item.tagNo,
-        remarks: item.remarks,
-        pc: pcs,
-        grWt: gr,
-        less: (item.lessWeight || 0) * sign,
-        wt: wt,
-        diaWt: diaWt,
-        tunch: item.tunch,
-        wstg: item.wastage,
-        lbr: item.labour,
-        fine: fine,
-        total: item.total || 0,
+        if (isIssue) {
+          totalIssuedGross += itemGross;
+          totalIssuedNet += itemNet;
+          totalIssuedDiaWt += item.diamondWeight || 0;
+          totalIssuedDiaPcs += item.pieces || 0;
+          totalIssuedFine += itemFine;
+        } else {
+          totalReceivedGross += itemGross;
+          totalReceivedNet += itemNet;
+          totalReceivedDiaWt += item.diamondWeight || 0;
+          totalReceivedDiaPcs += item.pieces || 0;
+          totalReceivedFine += itemFine;
+        }
+
+        registerRows.push({
+          date: vch.date,
+          type: isIssue ? "I" : "R",
+          refNo: vch.billNo,
+          party: vch.karigarName,
+          itemName: item.itemName,
+          stamp: item.stamp,
+          tagNo: item.tagNo,
+          remarks: item.remarks,
+          pc: pcs,
+          grWt: gr,
+          less: (item.lessWeight || 0) * sign,
+          wt: wt,
+          diaWt: diaWt,
+          tunch: item.tunch,
+          wstg: item.wastage,
+          lbr: item.labour,
+          fine: fine,
+          total: item.total || 0,
+        });
       });
-    });
+    }
   });
 
-  const openingFine = karigar.openingFineGold || 0;
+  // 2. Also process Jobworks for complete live balance
+  const myJobworks = (jobworks || []).filter((j: any) =>
+    String(j.karigarId) === kId || String(j.karigarCode) === kCode || (j.karigarName || "").toLowerCase().trim() === (kName || "").toLowerCase().trim()
+  );
+  myJobworks.forEach((j: any) => {
+    const jFine = Number(j.fineGoldIssued || j.pureGoldIssued || 0);
+    const jRecvFine = Number(j.pureGoldReceived || j.fineGoldReceived || 0);
+    if (jFine > 0) totalIssuedFine += jFine;
+    if (jRecvFine > 0) totalReceivedFine += jRecvFine;
+    if (Number(j.grossWeight || 0) > 0) totalIssuedGross += Number(j.grossWeight || 0);
+  });
+
+  const openingFine = Number(karigar.openingFineGold || 0);
   const netCalculatedFineBalance = openingFine + (totalIssuedFine - totalReceivedFine);
 
   return {

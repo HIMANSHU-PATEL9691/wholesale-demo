@@ -9,8 +9,8 @@ import AuditLog from "../models/AuditLog";
 import { InventoryService } from "../services/InventoryService";
 import { LedgerService } from "../services/LedgerService";
 import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
-import { recalculateCustomerTotals } from "./customerController";
-import CustomerLedgerPostingService from "../services/CustomerLedgerPostingService";
+import { CustomerLedgerPostingService } from "../services/CustomerLedgerPostingService";
+import { recalculateCustomerTotals, syncCustomerInvoices } from "./customerController";
 import { ensureDBConnected } from "../config/db";
 
 
@@ -259,7 +259,12 @@ export const updateInvoice = async (req: Request, res: Response): Promise<void> 
     }
 
     const finalParty = updated?.party || updated?.partyName;
-    if (finalParty) {
+    if (finalParty && updated) {
+      try {
+        await CustomerLedgerPostingService.postSaleInvoice(updated);
+      } catch (postErr) {
+        console.warn("[updateInvoice CustomerLedgerPostingService warning]", postErr);
+      }
       await recalculateCustomerTotals(finalParty);
     }
 
@@ -282,17 +287,18 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
 
     if (deleted) {
       const invNo = deleted.no || deleted.billNo || id;
-      const partyName = deleted.party || deleted.partyName;
+      const partyName = typeof deleted.party === "string" ? deleted.party : (deleted.partyName || (deleted.party as any)?.name || "");
+      const partyIdStr = (deleted as any).partyId ? String((deleted as any).partyId) : undefined;
 
       // 1. Restore inventory lots for all items on this deleted invoice
       if (deleted.items && Array.isArray(deleted.items)) {
         for (const item of deleted.items) {
           if ((item.type || "S") !== "S") continue;
-          const itemPcs = Number(item.pieces ?? (item as any).pc ?? 1);
+          const itemPcs = Number(item.pieces ?? (item as any).pc ?? (item as any).quantity ?? 1);
           const itemGross = Number(item.grossWeight ?? item.grossWt ?? item.netWt ?? 0);
           const itemLess = Number(item.lessWeight ?? item.lessWt ?? 0);
           const itemNet = Number(item.netWt ?? item.netWeight ?? Math.max(0, itemGross - itemLess) ?? 0);
-          const queryId = item.lotId || item.lot || "";
+          const queryId = item.lotId || item.lot || item.productId || "";
           const queryName = (item.itemName || item.description || "").trim().toLowerCase();
 
           let lot = null;
@@ -301,7 +307,7 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
               lot = await InventoryLot.findById(queryId);
             }
             if (!lot) {
-              lot = await InventoryLot.findOne({ $or: [{ lot: queryId }, { sku: queryId }] });
+              lot = await InventoryLot.findOne({ $or: [{ lot: queryId }, { sku: queryId }, { barcode: queryId }] });
             }
           }
           if (!lot && queryName) {
@@ -327,7 +333,7 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
             const effTouch = (Number(lot.tunch || (lot as any).touch) || Number(item.touch) || 91.6) + (Number(lot.wstg) || 0);
             const newFineGold = Number(((newNet * effTouch) / 100).toFixed(3));
             const rate = Number(lot.ratePerGram || item.rate || 0);
-            const newStockVal = Math.round(newNet * rate);
+            const newStockVal = rate > 0 ? Math.round(newNet * rate) : (Number(lot.currentStockValue) || 0);
             const newStatus = newPcs <= 0 || newNet <= 0 ? "Out of Stock" : newPcs <= (lot.reorderLevel || 2) || newNet <= 50 ? "Low Stock" : "In Stock";
 
             lot.pieces = newPcs;
@@ -369,6 +375,37 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
             } catch (mErr) {
               console.warn("[deleteInvoice Movement Log Warning]", mErr);
             }
+          } else if (itemNet > 0 || itemGross > 0) {
+            // Re-create the lot if it was completely removed from the system
+            const lotCode = item.lot || item.tagNo || `LOT-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+            const effTouch = Number(item.touch || item.tunch || 91.6) + Number(item.wstg || item.wastage || 0);
+            const fineG = Number(((itemNet * effTouch) / 100).toFixed(3));
+            await InventoryLot.create({
+              lot: lotCode,
+              sku: lotCode,
+              barcode: lotCode,
+              itemName: item.itemName || item.description || "Restocked Item",
+              category: (item.itemName || "").toLowerCase().includes("fine") ? "Bullion" : "Gold Jewellery",
+              metal: (item.unit || "").includes("Silver") ? "Silver" : "Gold",
+              purity: `${effTouch}%`,
+              stamp: item.stamp || "22K",
+              tunch: effTouch,
+              wstg: 0,
+              weight: itemNet,
+              grossWeight: itemGross,
+              lessWeight: itemLess,
+              currentNetWeight: itemNet,
+              currentGrossWeight: itemGross,
+              pieces: itemPcs,
+              availableQuantity: itemPcs,
+              openingQuantity: itemPcs,
+              goldFineWeight: fineG,
+              ratePerGram: Number(item.rate) || 0,
+              currentStockValue: Number(item.rate) > 0 ? Math.round(itemNet * Number(item.rate)) : 0,
+              status: "In Stock",
+              warehouse: "HQ Vault",
+              remark: `Restocked from deleted Invoice #${invNo}`,
+            });
           }
         }
       }
@@ -390,7 +427,7 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
           ],
         });
 
-        // 3. Find and delete all associated financial & universal ledger entries and linked receipts for this invoice
+        // 3. Find and delete all associated financial & universal ledger entries and linked receipts/cashbook records for this invoice
         const invoiceLedgerEntries = await LedgerEntry.find({
           $or: [
             { voucher: regex },
@@ -438,9 +475,57 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
         });
       }
 
-      // 4. Re-sync customer outstanding, gold balance, and invoices
+      // 4. Cascade check for Customer's remaining invoices & payments
       if (partyName) {
-        await recalculateCustomerTotals(partyName, (deleted as any).partyId ? String((deleted as any).partyId) : undefined);
+        // Find remaining sales invoices for this party
+        const remainingInvoices = await Invoice.find({
+          $or: [
+            { partyName: partyName },
+            { party: partyName },
+            { "party.name": partyName },
+            ...(partyIdStr ? [{ partyId: partyIdStr }, { "party.id": partyIdStr }] : []),
+          ],
+        });
+
+        // If NO invoices left for this customer, purge orphan receipts/settlements that were made against deleted invoices
+        if (remainingInvoices.length === 0) {
+          const orphanCustomerEntries = await LedgerEntry.find({
+            $or: [
+              { party: partyName },
+              { account: partyName },
+              ...(partyIdStr ? [{ partyId: partyIdStr }] : []),
+            ],
+            voucherType: { $regex: /jama|receipt|settlement|payment/i },
+          });
+
+          const orphanIds = orphanCustomerEntries.map((e) => String(e._id));
+          const orphanVouchers = orphanCustomerEntries.map((e) => e.voucher).filter(Boolean);
+
+          if (orphanIds.length > 0 || orphanVouchers.length > 0) {
+            await LedgerEntry.deleteMany({
+              $or: [
+                { _id: { $in: orphanIds } },
+                { voucher: { $in: orphanVouchers } },
+                { vno: { $in: orphanVouchers } },
+              ],
+            });
+
+            await UniversalLedgerEntry.deleteMany({
+              $or: [
+                { referenceId: { $in: orphanIds } },
+                { referenceNumber: { $in: orphanVouchers } },
+                { partyName: partyName },
+              ],
+            });
+            console.log(`[deleteInvoice] Cleaned up ${orphanIds.length} orphan payment vouchers for party ${partyName} since 0 invoices remain.`);
+          }
+        } else {
+          // If other invoices exist, reallocate remaining payments across them
+          await syncCustomerInvoices(partyName, partyIdStr);
+        }
+
+        // Re-sync customer outstanding, gold balance, and profile totals
+        await recalculateCustomerTotals(partyName, partyIdStr);
       }
     }
 

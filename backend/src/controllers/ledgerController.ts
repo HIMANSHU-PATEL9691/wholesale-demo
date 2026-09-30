@@ -1413,11 +1413,17 @@ export const deleteLedgerEntry = async (req: Request, res: Response): Promise<vo
     // 1. Restock item to inventory lot or invoice if applicable
     await CustomerLedgerPostingService.restockFromEntry(entry, "System User");
 
-    // 2. Delete original entry & any linked reversal entries
+    const vNo = entry.voucher || entry.vno;
+    const refNo = entry.referenceNo;
+
+    // 2. Delete original entry, related split/counter transactions, and any linked reversal entries
     await LedgerEntry.deleteMany({
       $or: [
         { _id: id },
         { reversalOfTransactionId: String(id) },
+        ...(vNo ? [{ voucher: vNo }, { vno: vNo }] : []),
+        ...(refNo ? [{ referenceNo: refNo, party: entry.party }] : []),
+        { sourceId: String(id) },
       ],
     });
 
@@ -1430,20 +1436,83 @@ export const deleteLedgerEntry = async (req: Request, res: Response): Promise<vo
       });
     }
 
-    // 3. Clean up Universal Ledger entries
+    // 3. Clean up Stock Movements created for this voucher
+    try {
+      const StockMovement = (await import("../models/StockMovement")).default;
+      await StockMovement.deleteMany({
+        $or: [
+          { referenceId: String(id) },
+          ...(vNo ? [{ referenceId: vNo }] : []),
+        ],
+      });
+    } catch (smErr) {
+      console.warn("[deleteLedgerEntry StockMovement cleanup warning]", smErr);
+    }
+
+    // 4. Clean up Universal Ledger entries
     const UniversalLedgerEntry = (await import("../models/UniversalLedgerEntry")).default;
     await UniversalLedgerEntry.deleteMany({
       $or: [
         { referenceId: String(id) },
-        { referenceId: entry.voucher },
-        { referenceNumber: entry.voucher },
-        { referenceNumber: entry.vno },
+        ...(vNo ? [{ referenceId: vNo }, { referenceNumber: vNo }] : []),
+        ...(entry.vno ? [{ referenceNumber: entry.vno }] : []),
       ],
     });
 
-    // 4. Recalculate customer & supplier totals & khata across software
+    // 5. If this was a customer payment/receipt, recalculate linked Invoice balances
+    try {
+      const Invoice = (await import("../models/Invoice")).default;
+      const affectedInvoiceIds: string[] = [
+        ...(entry.allocatedInvoiceIds || []),
+        entry.linkedInvoiceId,
+        entry.linkedInvoiceNo,
+      ].filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+
+      for (const invRef of affectedInvoiceIds) {
+        const inv = await Invoice.findOne({
+          $or: [
+            ...(invRef.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: invRef }] : []),
+            { no: invRef },
+            { invoiceNo: invRef },
+          ],
+        });
+
+        if (inv) {
+          const invIdentifier = inv.no || String(inv._id);
+          const remainingPayments = await LedgerEntry.find({
+            $or: [
+              { linkedInvoiceId: String(inv._id) },
+              { linkedInvoiceNo: invIdentifier },
+              { allocatedInvoiceIds: String(inv._id) },
+              { allocatedInvoiceIds: invIdentifier },
+            ],
+            voucherType: { $regex: /jama|receipt|settlement|payment/i },
+            isCancelled: { $ne: true },
+            isReversed: { $ne: true },
+          }).lean();
+
+          const totalPaid = remainingPayments.reduce((sum: number, p: any) => sum + (Number(p.credit) || 0), 0);
+          const invTotal = Number(inv.total) || 0;
+          const newDue = Math.max(0, Math.round((invTotal - totalPaid) * 100) / 100);
+          inv.balanceDue = newDue;
+          inv.status = newDue === 0 && invTotal > 0 ? "PAID" : totalPaid > 0 ? "PARTIAL" : "UNPAID";
+          await inv.save();
+        }
+      }
+    } catch (invErr) {
+      console.warn("[deleteLedgerEntry Invoice recalculate warning]", invErr);
+    }
+
+    // 6. Recalculate customer & supplier totals & khata across software
     if (entry.party) {
       await recalculateCustomerTotals(entry.party, entry.partyId ? String(entry.partyId) : undefined);
+      try {
+        const { syncCustomerInvoices } = await import("./customerController");
+        await syncCustomerInvoices(entry.party, entry.partyId ? String(entry.partyId) : undefined);
+      } catch (syncErr) {
+        console.warn("[deleteLedgerEntry syncCustomerInvoices Warning]", syncErr);
+      }
+
       try {
         const { recalculateSupplierTotals } = await import("./supplierController");
         await recalculateSupplierTotals(entry.party, entry.partyId ? String(entry.partyId) : undefined);

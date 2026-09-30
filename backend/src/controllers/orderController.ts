@@ -491,9 +491,18 @@ export const deletePurchaseOrder = async (req: Request, res: Response): Promise<
       // 2. Delete Stock Movements recorded for this purchase voucher
       await StockMovement.deleteMany({ referenceId: poNo });
 
-      // 3. Delete Ledger Entries for this purchase voucher
+      // 3. Delete Ledger Entries for this purchase voucher and linked payments
+      const poRegex = new RegExp(poNo.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&"), "i");
       await LedgerEntry.deleteMany({
-        $or: [{ voucher: poNo }, { vno: poNo }, { voucher: `PAY-${poNo}` }, { referenceNo: poNo }],
+        $or: [
+          { voucher: poNo },
+          { vno: poNo },
+          { voucher: `PAY-${poNo}` },
+          { referenceNo: poNo },
+          { sourceId: String(deleted._id) },
+          { sourceId: poNo },
+          { particulars: poRegex },
+        ],
       });
 
       await UniversalLedgerEntry.deleteMany({
@@ -504,7 +513,6 @@ export const deletePurchaseOrder = async (req: Request, res: Response): Promise<
           { referenceNumber: `PAY-${poNo}` },
         ],
       });
-
 
       // 4. Recalculate Supplier running balances if supplier is set
       if (deleted.supplier) {
@@ -518,6 +526,33 @@ export const deletePurchaseOrder = async (req: Request, res: Response): Promise<
         });
 
         if (suppDoc) {
+          // Check if supplier has 0 remaining purchase orders
+          const remainingPOs = await PurchaseOrder.find({
+            $or: [
+              { supplier: suppDoc.name },
+              { "supplierDetails.name": suppDoc.name },
+              { supplierId: String(suppDoc._id) },
+            ],
+          });
+
+          if (remainingPOs.length === 0) {
+            // Clean up orphan supplier payments if no purchase orders remain
+            await LedgerEntry.deleteMany({
+              $or: [
+                { party: suppDoc.name },
+                { partyId: String(suppDoc._id) },
+                { account: suppDoc.name },
+              ],
+              voucherType: { $regex: /payment|settlement/i },
+            });
+            await UniversalLedgerEntry.deleteMany({
+              $or: [
+                { partyId: String(suppDoc._id) },
+                { partyName: suppDoc.name },
+              ],
+            });
+          }
+
           await recalculateSupplierTotals(suppDoc.name, String(suppDoc._id));
         }
       }

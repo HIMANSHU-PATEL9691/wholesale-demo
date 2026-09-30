@@ -85,7 +85,6 @@ export const syncCustomerInvoices = async (partyName: string, partyId?: string) 
 
       const newBalanceDue = Math.max(0, Math.round((invTotal - payTowards) * 100) / 100);
       inv.balanceDue = newBalanceDue;
-      inv.cashAmount = payTowards;
 
       if (newBalanceDue === 0) {
         inv.status = "Paid";
@@ -294,22 +293,97 @@ export const deleteCustomer = async (req: Request, res: Response): Promise<void>
     if (deleted) {
       const cId = String(deleted._id);
       const cName = deleted.name;
+      const nameRegex = new RegExp(`^${cName.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i");
+
+      // 1. Find all customer invoices and restock inventory lots
+      try {
+        const InventoryLot = (await import("../models/InventoryLot")).default;
+        const StockMovement = (await import("../models/StockMovement")).default;
+        const AuditLog = (await import("../models/AuditLog")).default;
+
+        const customerInvoices = await Invoice.find({
+          $or: [
+            { partyId: cId },
+            { partyName: nameRegex },
+            { party: nameRegex },
+            { "party.name": nameRegex },
+            { "party.id": cId },
+          ],
+        });
+
+        for (const inv of customerInvoices) {
+          const invNo = inv.no || (inv as any).invoiceNo;
+          // Restock items in inventory
+          if (inv.items && Array.isArray(inv.items)) {
+            for (const item of inv.items) {
+              const lotRef = item.lotNo || item.lot || item.sku || item.barcode || item.name;
+              if (lotRef) {
+                const lot = await InventoryLot.findOne({
+                  $or: [
+                    { lot: lotRef },
+                    { sku: lotRef },
+                    { barcode: lotRef },
+                    { name: lotRef },
+                  ],
+                });
+                if (lot) {
+                  const pcs = Number(item.pieces || item.quantity || 1);
+                  const netWt = Number(item.netWeight || item.weight || 0);
+                  const grWt = Number(item.grossWeight || item.weight || netWt);
+                  lot.pieces = (lot.pieces || 0) + pcs;
+                  lot.availableQuantity = (lot.availableQuantity || 0) + pcs;
+                  lot.weight = Math.round(((lot.weight || 0) + netWt) * 1000) / 1000;
+                  lot.grossWeight = Math.round(((lot.grossWeight || 0) + grWt) * 1000) / 1000;
+                  lot.currentNetWeight = lot.weight;
+                  lot.currentGrossWeight = lot.grossWeight;
+                  lot.status = "In Stock";
+                  await lot.save();
+                }
+              }
+            }
+          }
+
+          if (invNo) {
+            await StockMovement.deleteMany({ referenceId: invNo });
+            await AuditLog.deleteMany({
+              $or: [{ referenceId: invNo }, { referenceNumber: invNo }],
+            });
+          }
+        }
+
+        // Delete all customer invoices
+        await Invoice.deleteMany({
+          $or: [
+            { partyId: cId },
+            { partyName: nameRegex },
+            { party: nameRegex },
+            { "party.name": nameRegex },
+            { "party.id": cId },
+          ],
+        });
+      } catch (invErr) {
+        console.warn("[deleteCustomer Invoices Cascade Warning]", invErr);
+      }
+
+      // 2. Delete all financial and khata ledger entries
       await LedgerEntry.deleteMany({
         $or: [
           { partyId: cId },
-          { party: cName },
-          { account: cName },
+          { party: nameRegex },
+          { account: nameRegex },
         ],
       });
+
+      // 3. Delete Universal Ledger entries
       await UniversalLedgerEntry.deleteMany({
         $or: [
           { partyId: cId },
-          { partyName: cName },
+          { partyName: nameRegex },
         ],
       });
     }
 
-    res.json({ message: "Customer and linked ledger entries deleted successfully", deleted });
+    res.json({ message: "Customer, invoices, inventory restocked, and linked ledger entries deleted successfully", deleted });
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
   }

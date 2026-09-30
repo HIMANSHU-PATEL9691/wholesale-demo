@@ -291,22 +291,70 @@ export const deleteSupplier = async (req: Request, res: Response): Promise<void>
     if (deleted) {
       const sId = String(deleted._id);
       const sName = deleted.name;
+      const nameRegex = new RegExp(`^${sName.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i");
+
+      // 1. Find all supplier purchase orders and purge inventory lots & stock movements
+      try {
+        const PurchaseOrder = (await import("../models/PurchaseOrder")).default;
+        const InventoryLot = (await import("../models/InventoryLot")).default;
+        const StockMovement = (await import("../models/StockMovement")).default;
+
+        const supplierPOs = await PurchaseOrder.find({
+          $or: [
+            { supplier: nameRegex },
+            { "supplierDetails.name": nameRegex },
+            { supplierId: sId },
+          ],
+        });
+
+        for (const po of supplierPOs) {
+          const poNo = po.no;
+          if (poNo) {
+            const lotEscaped = poNo.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
+            await InventoryLot.deleteMany({
+              $or: [
+                { lot: poNo },
+                { lot: new RegExp(`^${lotEscaped}`) },
+                { sku: poNo },
+                { barcode: poNo },
+                { remark: new RegExp(lotEscaped) },
+              ],
+            });
+            await StockMovement.deleteMany({ referenceId: poNo });
+          }
+        }
+
+        // Delete all purchase orders of this supplier
+        await PurchaseOrder.deleteMany({
+          $or: [
+            { supplier: nameRegex },
+            { "supplierDetails.name": nameRegex },
+            { supplierId: sId },
+          ],
+        });
+      } catch (poErr) {
+        console.warn("[deleteSupplier PO Cascade Warning]", poErr);
+      }
+
+      // 2. Delete all ledger entries
       await LedgerEntry.deleteMany({
         $or: [
           { partyId: sId },
-          { party: sName },
-          { account: sName },
+          { party: nameRegex },
+          { account: nameRegex },
         ],
       });
+
+      // 3. Delete Universal Ledger entries
       await UniversalLedgerEntry.deleteMany({
         $or: [
           { partyId: sId },
-          { partyName: sName },
+          { partyName: nameRegex },
         ],
       });
     }
 
-    res.json({ message: "Supplier and linked ledger entries deleted successfully", deleted });
+    res.json({ message: "Supplier, purchase orders, inventory lots, and linked ledger entries deleted successfully", deleted });
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
   }
