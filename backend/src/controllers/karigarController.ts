@@ -282,6 +282,82 @@ export const deleteKarigar = async (req: Request, res: Response): Promise<void> 
   }
 };
 
+export const clearKarigarProfile = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    let karigar = await Karigar.findById(id);
+    if (!karigar) {
+      karigar = await Karigar.findOne({ code: id });
+    }
+    if (!karigar) {
+      karigar = await Karigar.findOne({ username: id });
+    }
+
+    if (!karigar) {
+      res.status(404).json({ error: "Karigar not found" });
+      return;
+    }
+
+    const kId = karigar._id.toString();
+    const kName = karigar.name;
+    const kCode = karigar.code;
+
+    const KarigarVoucher = (await import("../models/KarigarVoucher")).default;
+    await KarigarVoucher.deleteMany({
+      $or: [{ karigarId: kId }, { karigarId: kCode }, { karigarName: kName }],
+    });
+
+    await LedgerEntry.deleteMany({
+      $or: [{ party: kName }, { account: kName }, { partyId: kId }],
+    });
+
+    await UniversalLedgerEntry.deleteMany({
+      $or: [{ partyId: kId }, { partyName: kName }],
+    });
+
+    await KarigarMetalLedger.deleteMany({
+      $or: [{ karigarId: kId }, { karigarName: kName }],
+    });
+
+    await Jobwork.deleteMany({
+      $or: [
+        { karigarId: kId },
+        { karigarId: kCode },
+        { karigarName: kName },
+        { karigar2Id: kId },
+        { karigar3Id: kId },
+      ],
+    });
+
+    // Reset balances and totals on the Karigar document while preserving ID, code, name, phone, etc.
+    karigar.goldIssued = 0;
+    karigar.goldReturned = 0;
+    karigar.jobCount = 0;
+    karigar.jobMaterialBalance = 0;
+    karigar.fineGoldKhata = 0;
+    karigar.silverFineKhata = 0;
+    karigar.diamondKhataCarats = 0;
+    karigar.diamondKhataPcs = 0;
+    karigar.cashKhataBalance = 0;
+    karigar.fineGoldBalance = 0;
+    karigar.silverFineBalance = 0;
+    karigar.diamondBalance = 0;
+    karigar.diamondPcs = 0;
+    karigar.cashBalance = 0;
+    karigar.openingFineGold = 0;
+    karigar.openingCash = 0;
+
+    const saved = await karigar.save();
+
+    res.json({
+      message: `Profile transactions and balances for Karigar "${karigar.name}" (${karigar.code}) cleared successfully without deleting the ID.`,
+      karigar: saved,
+    });
+  } catch (error) {
+    res.status(500).json({ error: (error as Error).message });
+  }
+};
+
 export const getKarigarLedger = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
