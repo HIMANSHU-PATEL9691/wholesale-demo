@@ -249,7 +249,9 @@ export class CustomerLedgerPostingService {
   }
 
   /**
-   * Automatically synchronizes customer invoices (balanceDue, status, cashAmount) against ledger payments (FIFO)
+   * Automatically synchronizes customer invoices (balanceDue, status) against ledger payments
+   * Ensures that payments made for a specific bill only reduce that bill's balance,
+   * while general unallocated receipts are allocated chronologically (FIFO).
    */
   public static async syncCustomerInvoices(partyName: string, partyId?: string): Promise<void> {
     try {
@@ -263,7 +265,7 @@ export class CustomerLedgerPostingService {
           { party: nameRegex },
           { partyName: nameRegex },
         ],
-      }).sort({ createdAt: 1, date: 1 });
+      }).sort({ createdAt: 1, date: 1, _id: 1 });
 
       if (!invoices || invoices.length === 0) return;
 
@@ -278,11 +280,24 @@ export class CustomerLedgerPostingService {
 
       const entries = await LedgerEntry.find({
         isCancelled: { $ne: true },
+        isReversed: { $ne: true },
         $or: orConditions,
       }).sort({ createdAt: 1, date: 1 }).lean();
 
-      let totalDebit = 0;
-      let totalCredit = 0;
+      // Build invoice lookup map
+      const invoiceMap = new Map<string, any>();
+      for (const inv of invoices) {
+        invoiceMap.set(String(inv._id), inv);
+        const noKey = String(inv.no || "").trim().toLowerCase();
+        if (noKey) invoiceMap.set(noKey, inv);
+        const billNoKey = String(inv.billNo || "").trim().toLowerCase();
+        if (billNoKey) invoiceMap.set(billNoKey, inv);
+      }
+
+      // Separate ledger credits into explicit bill allocations and general unallocated credits
+      const explicitAllocations = new Map<string, number>();
+      let unallocatedCreditPool = 0;
+
       for (const e of entries) {
         if (
           e.isCancelled ||
@@ -293,57 +308,78 @@ export class CustomerLedgerPostingService {
         ) {
           continue;
         }
-        totalDebit += Number(e.debit) || 0;
-        totalCredit += Number(e.credit) || 0;
-      }
 
-      const totalInvoiced = invoices.reduce((sum, inv) => sum + (Number(inv.total) || 0), 0);
-      const netOutstanding = Math.max(0, Math.round((totalDebit - totalCredit) * 100) / 100);
+        const credit = Number(e.credit) || 0;
+        if (credit <= 0) continue;
 
-      // Total payments received towards invoices
-      let remainingPaymentPool = Math.max(0, Math.round((totalInvoiced - netOutstanding) * 100) / 100);
-
-      // Explicit allocations
-      const explicitAllocations = new Map<string, number>();
-      for (const e of entries) {
-        if (e.credit && e.credit > 0 && Array.isArray(e.allocatedInvoiceIds) && e.allocatedInvoiceIds.length > 0) {
-          let entryCredit = Number(e.credit);
-          for (const targetId of e.allocatedInvoiceIds) {
-            const tid = String(targetId);
-            explicitAllocations.set(tid, (explicitAllocations.get(tid) || 0) + entryCredit);
+        // Check if this credit entry targets specific invoices
+        const rawTargets: string[] = [];
+        if (Array.isArray(e.allocatedInvoiceIds) && e.allocatedInvoiceIds.length > 0) {
+          for (const tid of e.allocatedInvoiceIds) {
+            if (tid) rawTargets.push(String(tid).trim());
           }
         }
-      }
-
-      // FIFO allocation
-      for (const inv of invoices) {
-        const invId = String(inv._id);
-        const invNo = String(inv.no || inv.billNo || "");
-        const invTotal = Number(inv.total) || 0;
-
-        let allocatedForThis = 0;
-        if (explicitAllocations.has(invId)) {
-          allocatedForThis = explicitAllocations.get(invId)!;
-        } else if (explicitAllocations.has(invNo)) {
-          allocatedForThis = explicitAllocations.get(invNo)!;
+        if (e.linkedInvoiceId) rawTargets.push(String(e.linkedInvoiceId).trim());
+        if (e.linkedInvoiceNo) rawTargets.push(String(e.linkedInvoiceNo).trim());
+        if ((e.sourceType === "CASH_RECEIPT" || e.sourceType === "GOLD_RECEIPT") && e.sourceId) {
+          rawTargets.push(String(e.sourceId).trim());
         }
 
-        let payTowards = Math.min(invTotal, Math.max(allocatedForThis, remainingPaymentPool));
-        payTowards = Math.round(payTowards * 100) / 100;
+        // Resolve raw targets to unique invoice IDs
+        const matchedInvoiceIds = new Set<string>();
+        for (const rt of rawTargets) {
+          if (!rt) continue;
+          const foundInv = invoiceMap.get(rt) || invoiceMap.get(rt.toLowerCase());
+          if (foundInv) {
+            matchedInvoiceIds.add(String(foundInv._id));
+          }
+        }
 
-        const newBalanceDue = Math.max(0, Math.round((invTotal - payTowards) * 100) / 100);
+        if (matchedInvoiceIds.size > 0) {
+          const share = credit / matchedInvoiceIds.size;
+          for (const invId of matchedInvoiceIds) {
+            explicitAllocations.set(invId, (explicitAllocations.get(invId) || 0) + share);
+          }
+        } else {
+          unallocatedCreditPool += credit;
+        }
+      }
+
+      // 3. Process each invoice independently (FIFO for unallocated general advance payments)
+      for (const inv of invoices) {
+        const invId = String(inv._id);
+        const invTotal = Number(inv.total || (inv as any).taxable || 0);
+
+        // Direct payments saved on invoice itself (cash/online/oldGold)
+        const directPaid = (Number(inv.cashAmount) || 0) + (Number(inv.onlineAmount) || 0) + (Number(inv.oldGold) || 0);
+        const linkedCredit = explicitAllocations.get(invId) || 0;
+
+        // Explicit payment specifically for this invoice (avoiding double count between direct payment and linked voucher)
+        const explicitPaid = Math.max(directPaid, linkedCredit);
+
+        let paidForThis = Math.min(invTotal, explicitPaid);
+        let remainingDue = Math.max(0, Math.round((invTotal - paidForThis) * 100) / 100);
+
+        // Apply unallocated general advance receipts only if this invoice still has due
+        if (remainingDue > 0 && unallocatedCreditPool > 0) {
+          const fromPool = Math.min(remainingDue, unallocatedCreditPool);
+          paidForThis += fromPool;
+          remainingDue = Math.max(0, Math.round((remainingDue - fromPool) * 100) / 100);
+          unallocatedCreditPool = Math.max(0, Math.round((unallocatedCreditPool - fromPool) * 100) / 100);
+        }
+
+        const newBalanceDue = Math.max(0, Math.round(remainingDue * 100) / 100);
         inv.balanceDue = newBalanceDue;
 
         if (newBalanceDue === 0) {
           inv.status = "Paid";
-        } else if (payTowards > 0) {
+        } else if (paidForThis > 0) {
           inv.status = "Partial";
         } else {
           inv.status = "Unpaid";
         }
 
         await inv.save();
-        remainingPaymentPool = Math.max(0, Math.round((remainingPaymentPool - payTowards) * 100) / 100);
       }
     } catch (err) {
       console.error("[syncCustomerInvoices Error]", err);

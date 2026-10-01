@@ -78,6 +78,13 @@ export const getLots = async (req: Request, res: Response): Promise<void> => {
       const wstg = Number(item.wstg) || 0;
       const calcFine = curNet > 0 ? parseFloat(((curNet * (tunch + wstg)) / 100).toFixed(3)) : 0;
 
+      if (curPcs <= 0 && (curNet > 0 || curGross > 0)) {
+        curPcs = 1;
+      }
+
+      const rateVal = Number(item.ratePerGram) || 0;
+      const stockVal = rateVal > 0 ? Math.round(curNet * rateVal) : 0;
+
       return {
         ...item,
         pieces: curPcs,
@@ -87,9 +94,23 @@ export const getLots = async (req: Request, res: Response): Promise<void> => {
         weight: curNet,
         grossWeight: curGross,
         goldFineWeight: calcFine,
+        currentStockValue: stockVal,
         status: item.status && item.status !== "Out of Stock" ? item.status : "In Stock",
       };
     });
+
+    // Also auto-heal database records if any unrated lot had lingering invoice value
+    await InventoryLot.updateMany(
+      {
+        $or: [
+          { ratePerGram: { $exists: false } },
+          { ratePerGram: 0 },
+          { ratePerGram: null },
+        ],
+        currentStockValue: { $gt: 0 },
+      },
+      { $set: { currentStockValue: 0 } }
+    );
 
     res.json(syncedLots);
   } catch (error) {

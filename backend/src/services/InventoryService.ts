@@ -162,7 +162,11 @@ export class InventoryService {
       item.currentNetWeight = Number((curNet + netWeightIn).toFixed(3));
       item.weight = item.currentNetWeight;
       item.grossWeight = item.currentGrossWeight;
-      item.currentStockValue = (item.currentStockValue || 0) + totalVal;
+      if (item.ratePerGram && Number(item.ratePerGram) > 0) {
+        item.currentStockValue = Math.round(item.currentNetWeight * Number(item.ratePerGram));
+      } else {
+        item.currentStockValue = 0;
+      }
       if (params.movementType === "PURCHASE") {
         item.lastPurchaseDate = date;
       }
@@ -173,12 +177,18 @@ export class InventoryService {
       item.grossWeight = item.currentGrossWeight;
 
       let remPcs = Math.max(0, (item.pieces || 0) - quantityOut);
-      if (item.currentNetWeight <= 0) {
+      if (item.currentNetWeight <= 0 && item.currentGrossWeight <= 0) {
         remPcs = 0;
+      } else if (remPcs <= 0 && (item.currentNetWeight > 0 || item.currentGrossWeight > 0)) {
+        remPcs = 1;
       }
       item.pieces = remPcs;
 
-      item.currentStockValue = Math.max(0, (item.currentStockValue || 0) - totalVal);
+      if (item.ratePerGram && Number(item.ratePerGram) > 0) {
+        item.currentStockValue = Math.round(item.currentNetWeight * Number(item.ratePerGram));
+      } else {
+        item.currentStockValue = 0;
+      }
       if (params.movementType === "SALE") {
         item.lastSaleDate = date;
       }
@@ -197,10 +207,15 @@ export class InventoryService {
       item.currentStockValue = 0;
       item.status = params.movementType === "KARIGAR_ISSUE" ? "Issued to Karigar" : "Out of Stock";
     } else {
+      if (item.pieces <= 0 && (item.currentNetWeight > 0 || item.currentGrossWeight > 0)) {
+        item.pieces = 1;
+      }
       item.availableQuantity = Math.max(0, item.pieces - (item.reservedQuantity || 0));
       item.goldFineWeight = Number(((item.currentNetWeight * effTunch) / 100).toFixed(3));
-      if (item.ratePerGram && item.ratePerGram > 0) {
-        item.currentStockValue = Math.round(item.currentNetWeight * item.ratePerGram);
+      if (item.ratePerGram && Number(item.ratePerGram) > 0) {
+        item.currentStockValue = Math.round(item.currentNetWeight * Number(item.ratePerGram));
+      } else {
+        item.currentStockValue = 0;
       }
       const isLowPieces = item.pieces > 0 && item.pieces <= (item.reorderLevel || 2);
       const isLowWeight = (item.minimumStock || 0) > 0 && item.currentNetWeight <= item.minimumStock;

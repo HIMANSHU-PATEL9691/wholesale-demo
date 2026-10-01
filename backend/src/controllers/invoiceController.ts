@@ -20,6 +20,30 @@ export const getInvoices = async (req: Request, res: Response): Promise<void> =>
       await ensureDBConnected();
     }
     const invoices = await Invoice.find().sort({ _id: -1 }).lean();
+
+    // Self-healing check: if any customer has unpaid bills that were previously overwritten to balanceDue: 0, re-sync their party
+    const partiesToSync = new Set<string>();
+    for (const inv of invoices) {
+      const party = (inv.party || inv.partyName || "").trim();
+      if (party) {
+        const directPaid = (Number(inv.cashAmount) || 0) + (Number(inv.onlineAmount) || 0) + (Number(inv.oldGold) || 0);
+        const invTotal = Number(inv.total || 0);
+        // If direct payment at billing was less than total, but balanceDue was set to 0, verify and sync
+        if (invTotal > 0 && directPaid < invTotal && Number(inv.balanceDue || 0) === 0) {
+          partiesToSync.add(party);
+        }
+      }
+    }
+
+    if (partiesToSync.size > 0) {
+      for (const p of partiesToSync) {
+        await CustomerLedgerPostingService.syncCustomerInvoices(p);
+      }
+      const refreshedInvoices = await Invoice.find().sort({ _id: -1 }).lean();
+      res.json(refreshedInvoices || []);
+      return;
+    }
+
     res.json(invoices || []);
   } catch (error) {
     console.error("[getInvoices Error]", error);
@@ -80,7 +104,7 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
             lot = await InventoryLot.findById(queryId);
           }
           if (!lot) {
-            lot = await InventoryLot.findOne({ $or: [{ lot: queryId }, { sku: queryId }] });
+            lot = await InventoryLot.findOne({ $or: [{ lot: queryId }, { sku: queryId }, { barcode: queryId }] });
           }
         }
         if (!lot && queryName) {
@@ -88,6 +112,7 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
             $or: [
               { itemName: { $regex: new RegExp(`^${queryName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") } },
               { metal: { $regex: new RegExp(`^${queryName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") } },
+              { lot: { $regex: new RegExp(`^${queryName.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, "i") } },
             ],
           });
         }
@@ -201,6 +226,7 @@ export const updateInvoice = async (req: Request, res: Response): Promise<void> 
             });
           }
           if (lot) {
+            const lotRate = Number(lot.ratePerGram) || 0;
             await InventoryService.recordMovement({
               productId: String(lot._id),
               movementType: "SALE_RETURN",
@@ -209,8 +235,8 @@ export const updateInvoice = async (req: Request, res: Response): Promise<void> 
               quantity: pPcs,
               grossWeight: pGross,
               netWeight: pNet,
-              rate: prevItem.rate || lot.ratePerGram || 0,
-              totalValue: prevItem.amount || (prevItem.rate && pNet ? prevItem.rate * pNet : 0),
+              rate: lotRate,
+              totalValue: lotRate > 0 ? Math.round(pNet * lotRate) : 0,
               remarks: `Invoice #${invNo} edit reversal - Re-stocked items`,
               allowNegativeStock: true,
             });
@@ -332,8 +358,8 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
 
             const effTouch = (Number(lot.tunch || (lot as any).touch) || Number(item.touch) || 91.6) + (Number(lot.wstg) || 0);
             const newFineGold = Number(((newNet * effTouch) / 100).toFixed(3));
-            const rate = Number(lot.ratePerGram || item.rate || 0);
-            const newStockVal = rate > 0 ? Math.round(newNet * rate) : (Number(lot.currentStockValue) || 0);
+            const lotRate = Number(lot.ratePerGram) || 0;
+            const newStockVal = lotRate > 0 ? Math.round(newNet * lotRate) : 0;
             const newStatus = newPcs <= 0 || newNet <= 0 ? "Out of Stock" : newPcs <= (lot.reorderLevel || 2) || newNet <= 50 ? "Low Stock" : "In Stock";
 
             lot.pieces = newPcs;
@@ -368,8 +394,8 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
                 netWeightOut: 0,
                 tunch: effTouch,
                 goldFineWeight: newFineGold,
-                rate: rate,
-                totalValue: itemNet * rate,
+                rate: lotRate,
+                totalValue: lotRate > 0 ? itemNet * lotRate : 0,
                 remarks: `Invoice #${invNo} deleted - Restocked ${itemPcs} pcs, ${itemNet}g net (${itemGross}g gross) to inventory`,
               });
             } catch (mErr) {
@@ -400,8 +426,8 @@ export const deleteInvoice = async (req: Request, res: Response): Promise<void> 
               availableQuantity: itemPcs,
               openingQuantity: itemPcs,
               goldFineWeight: fineG,
-              ratePerGram: Number(item.rate) || 0,
-              currentStockValue: Number(item.rate) > 0 ? Math.round(itemNet * Number(item.rate)) : 0,
+              ratePerGram: 0,
+              currentStockValue: 0,
               status: "In Stock",
               warehouse: "HQ Vault",
               remark: `Restocked from deleted Invoice #${invNo}`,
