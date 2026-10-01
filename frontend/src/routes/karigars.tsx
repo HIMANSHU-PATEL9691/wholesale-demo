@@ -39,6 +39,7 @@ import {
   Minimize2,
   ChevronLeft,
   ChevronRight,
+  RotateCcw,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -91,6 +92,7 @@ import {
   getKarigarRegisterReportApi,
   getKarigarKhataStatementApi,
   settleKarigarKhataApi,
+  clearKarigarProfileApi,
 } from "@/lib/api";
 
 import { grams, inr } from "@/lib/erp-data";
@@ -141,6 +143,7 @@ export function KarigarsPage() {
     summary: { grWtGold: 0, ntWtGold: 0, diaWeight: 0, diaPc: 0, goldFineBalance: 0 },
   });
   const [loadingProfile, setLoadingProfile] = useState(false);
+  const [clearingProfile, setClearingProfile] = useState(false);
 
   // Advanced Modals Control
   const [isStageChallanOpen, setIsStageChallanOpen] = useState(false);
@@ -1050,6 +1053,35 @@ export function KarigarsPage() {
     await loadData();
   };
 
+  const handleClearKarigarProfile = async (karigar: any) => {
+    if (!karigar) return;
+    const kName = karigar.name || "Karigar";
+    const kCode = karigar.code || "";
+
+    const confirmed = window.confirm(
+      `Are you sure you want to clear the profile of Karigar "${kName}" (${kCode})?\n\n• All transactions, vouchers, jobworks, and ledger entries for this karigar will be cleared.\n• Balances will be reset to 0.000 g.\n• Karigar ID (${kCode}) and personal profile details will NOT be deleted.`
+    );
+    if (!confirmed) return;
+
+    try {
+      setClearingProfile(true);
+      const id = karigar._id || karigar.code;
+      const res = await clearKarigarProfileApi(id);
+      toast.success(res?.message || `Profile of "${kName}" (${kCode}) cleared successfully!`);
+
+      // Refresh isolated profile view if modal is open
+      if (isProfileModalOpen) {
+        await handleOpenKarigarProfile(karigar);
+      }
+      // Refresh directory and overview list
+      await loadData();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to clear Karigar profile");
+    } finally {
+      setClearingProfile(false);
+    }
+  };
+
 
   const parsePurityValue = (purityStr?: string | number, itemName?: string): number => {
     if (typeof purityStr === "number") {
@@ -1457,14 +1489,27 @@ export function KarigarsPage() {
                               <User className="size-3.5" /> View Profile
                             </Button>
                             {!isKarigarUser && (
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="size-7 text-destructive hover:bg-destructive/10"
-                                onClick={() => handleDeleteKarigar(k)}
-                              >
-                                <Trash2 className="size-3.5" />
-                              </Button>
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-[11px] font-semibold gap-1 bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700 dark:bg-rose-950/30 dark:border-rose-800 dark:text-rose-300"
+                                  onClick={() => handleClearKarigarProfile(k)}
+                                  disabled={clearingProfile}
+                                  title={`Clear profile transactions of ${k.name} without deleting ID (${k.code})`}
+                                >
+                                  <RotateCcw className="size-3" /> Clear Profile
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="size-7 text-destructive hover:bg-destructive/10"
+                                  onClick={() => handleDeleteKarigar(k)}
+                                  title={`Delete Karigar ${k.name}`}
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </Button>
+                              </>
                             )}
                           </div>
                         </TableCell>
@@ -1547,6 +1592,19 @@ export function KarigarsPage() {
                     <Button size="sm" variant="outline" className="h-8 text-xs gap-1 font-bold border-amber-300" onClick={handlePrintKarigarPassbook}>
                       <Printer className="size-3.5" /> Print Individual Passbook
                     </Button>
+                    {!isKarigarUser && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs gap-1 font-bold bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800 shadow-2xs"
+                        onClick={() => handleClearKarigarProfile(selectedProfileKarigar)}
+                        disabled={clearingProfile}
+                        title="Clear all transactions, vouchers, and reset balances without deleting Karigar ID"
+                      >
+                        {clearingProfile ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}
+                        Clear Profile
+                      </Button>
+                    )}
                   </div>
                 </DialogTitle>
               </DialogHeader>

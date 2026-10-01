@@ -402,6 +402,9 @@ export async function updateKarigarApi(id: string, karigar: any) {
 export async function deleteKarigarApi(id: string) {
   return fetchApi<any>(`/karigars/${id}`, { method: "DELETE" });
 }
+export async function clearKarigarProfileApi(id: string) {
+  return fetchApi<any>(`/karigars/${id}/clear-profile`, { method: "POST" });
+}
 export async function getKarigarLedgerApi(id: string) {
   return fetchApi<any>(`/karigars/${id}/ledger`);
 }
