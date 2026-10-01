@@ -50,6 +50,7 @@ import {
   getPurchaseOrdersApi,
   getLedgerEntriesApi,
   getKarigarsApi,
+  getSuppliersApi,
 } from "@/lib/api";
 import {
   exportDayBook,
@@ -73,6 +74,7 @@ export function ReportsPage() {
   const [purchaseOrders, setPurchaseOrders] = useState<any[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [karigars, setKarigars] = useState<any[]>([]);
+  const [suppliers, setSuppliers] = useState<any[]>([]);
 
   // Search & Filter States
   const [searchQuery, setSearchQuery] = useState("");
@@ -101,13 +103,14 @@ export function ReportsPage() {
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const [inv, l, c, po, ledg, kar] = await Promise.all([
+      const [inv, l, c, po, ledg, kar, sup] = await Promise.all([
         getInvoicesApi(),
         getLotsApi(),
         getCustomersApi(),
         getPurchaseOrdersApi(),
         getLedgerEntriesApi(),
         getKarigarsApi(),
+        getSuppliersApi(),
       ]);
       if (inv) setInvoices(inv);
       if (l) setLots(l);
@@ -115,6 +118,7 @@ export function ReportsPage() {
       if (po) setPurchaseOrders(po);
       if (ledg) setLedgerEntries(ledg);
       if (kar) setKarigars(kar);
+      if (sup) setSuppliers(sup);
       setLoading(false);
     };
     load();
@@ -123,25 +127,35 @@ export function ReportsPage() {
   // --- AGGREGATION COMPUTATIONS ---
   const totalSalesRevenue = invoices.reduce((s, i) => s + (i.total || 0), 0);
   const totalPurchaseValue = purchaseOrders.reduce((s, p) => s + (p.totalAmount || p.total || 0), 0);
-  const totalStockValue = lots.reduce((s, l) => s + (l.value || (l.netWt || l.weight || 0) * 8800), 0);
+  const totalStockValue = lots.reduce((s, l) => {
+    const net = l.currentNetWeight !== undefined && l.currentNetWeight !== null ? Number(l.currentNetWeight) : Number(l.netWt || l.weight || 0);
+    if (net <= 0) return s;
+    return s + (l.currentStockValue || l.value || net * (Number(l.ratePerGram) || 8800));
+  }, 0);
   
   const totalGoldWeight = lots
-    .filter((l) => (l.metal || "gold").toLowerCase().includes("gold"))
-    .reduce((s, l) => s + (l.netWt || l.weight || 0), 0);
+    .filter((l) => (l.metal || "gold").toLowerCase().includes("gold") && (l.currentNetWeight !== undefined ? Number(l.currentNetWeight) > 0 : Number(l.weight || 0) > 0))
+    .reduce((s, l) => s + (l.currentNetWeight !== undefined ? Number(l.currentNetWeight) : Number(l.netWt || l.weight || 0)), 0);
     
   const totalSilverWeight = lots
-    .filter((l) => (l.metal || "").toLowerCase().includes("silver"))
-    .reduce((s, l) => s + (l.netWt || l.weight || 0), 0);
+    .filter((l) => (l.metal || "").toLowerCase().includes("silver") && (l.currentNetWeight !== undefined ? Number(l.currentNetWeight) > 0 : Number(l.weight || 0) > 0))
+    .reduce((s, l) => s + (l.currentNetWeight !== undefined ? Number(l.currentNetWeight) : Number(l.netWt || l.weight || 0)), 0);
 
   const totalFineGoldGrams = lots
-    .filter((l) => (l.metal || "gold").toLowerCase().includes("gold"))
+    .filter((l) => (l.metal || "gold").toLowerCase().includes("gold") && (l.currentNetWeight !== undefined ? Number(l.currentNetWeight) > 0 : Number(l.weight || 0) > 0))
     .reduce((s, l) => {
-      const net = l.netWt || l.weight || 0;
-      const touch = l.touch || 91.6;
-      return s + (l.fineWt || (net * (touch / 100)));
+      const net = l.currentNetWeight !== undefined ? Number(l.currentNetWeight) : Number(l.netWt || l.weight || 0);
+      if (l.goldFineWeight && Number(l.goldFineWeight) > 0) {
+        const origNet = Number(l.weight || l.openingNetWeight || net);
+        return s + (origNet > 0 && origNet !== net ? (Number(l.goldFineWeight) / origNet) * net : Number(l.goldFineWeight));
+      }
+      const isFine = (l.itemName || "").toLowerCase().includes("fine") || l.stamp === "24K" || l.purity === "24K";
+      const touch = Number(l.tunch || l.touch) > 0 ? Number(l.tunch || l.touch) : (isFine ? 99.9 : 91.6);
+      const wstg = Number(l.wstg) || 0;
+      return s + (net * ((touch + wstg) / 100));
     }, 0);
 
-  const totalReceivables = customers.reduce((s, c) => s + (c.outstanding || 0), 0);
+  const totalReceivables = customers.reduce((s, c) => s + Math.max(0, Number(c.outstanding || 0)), 0);
 
   // --- DAY BOOK TRANSACTIONS COMPILATION ---
   const dayBookTransactions = [

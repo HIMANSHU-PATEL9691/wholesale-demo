@@ -161,7 +161,7 @@ export function KarigarsPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
-  const [specialization, setSpecialization] = useState("General Ornaments");
+  const [specialization, setSpecialization] = useState("banane wala");
   const [status, setStatus] = useState("Active");
 
   const getNextKarigarCode = (list: any[], isSub: boolean = false) => {
@@ -1007,7 +1007,7 @@ export function KarigarsPage() {
       username: autoUsername,
       password: "N/A",
       phone: phone || "",
-      specialization: specialization || "General Ornaments",
+      specialization: specialization || "banane wala",
       status,
       goldIssued: 0,
       goldReturned: 0,
@@ -1038,7 +1038,7 @@ export function KarigarsPage() {
       setUsername("");
       setPassword("");
       setPhone("");
-      setSpecialization("General Ornaments");
+      setSpecialization("banane wala");
       setIsCredentialOpen(false);
     } catch (err: any) {
       toast.error(err.message || "Failed to create Karigar profile");
@@ -1126,7 +1126,7 @@ export function KarigarsPage() {
     setKarigarCode(getNextKarigarCode(karigarList, isSubSupplier));
     setName("");
     setPhone("");
-    setSpecialization("General Ornaments");
+    setSpecialization("banane wala");
     setIsCredentialOpen(true);
   };
 
@@ -1330,10 +1330,9 @@ export function KarigarsPage() {
                 </SelectTrigger>
                 <SelectContent className="font-semibold">
                   <SelectItem value="ALL">All Specializations</SelectItem>
-                  <SelectItem value="Casting & Moulding">Casting & Moulding</SelectItem>
-                  <SelectItem value="Antique Kundan">Antique Kundan</SelectItem>
-                  <SelectItem value="Diamond Setting">Diamond Setting</SelectItem>
-                  <SelectItem value="Polish & Finishing">Polish & Finishing</SelectItem>
+                  <SelectItem value="polish wala">polish wala</SelectItem>
+                  <SelectItem value="mina wala">mina wala</SelectItem>
+                  <SelectItem value="banane wala">banane wala</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -2414,11 +2413,9 @@ export function KarigarsPage() {
                     <SelectValue placeholder="Select Specialization..." />
                   </SelectTrigger>
                   <SelectContent className="font-semibold">
-                    <SelectItem value="General Ornaments">General Ornaments</SelectItem>
-                    <SelectItem value="Casting & Moulding">Casting & Moulding</SelectItem>
-                    <SelectItem value="Antique Kundan">Antique Kundan</SelectItem>
-                    <SelectItem value="Diamond Setting">Diamond Setting</SelectItem>
-                    <SelectItem value="Polish & Finishing">Polish & Finishing</SelectItem>
+                    <SelectItem value="polish wala">polish wala</SelectItem>
+                    <SelectItem value="mina wala">mina wala</SelectItem>
+                    <SelectItem value="banane wala">banane wala</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

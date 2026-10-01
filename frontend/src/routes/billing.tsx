@@ -1177,9 +1177,9 @@ Thank you for your business!`;
         }
 
         // Line Total (₹) calculated using Fine Wt (fineGold) * Gold Rate
-        if (rt > 0 || lbr > 0 || oth > 0 || disc > 0 || !updated.amount) {
+        if (rt > 0 || lbr > 0 || !updated.amount) {
           const baseAmt = updated.fineGold * rt;
-          updated.amount = Math.round(baseAmt + lbrAmt + oth - disc);
+          updated.amount = Math.round(baseAmt + lbrAmt);
         }
 
         return updated;
@@ -1202,7 +1202,7 @@ Thank you for your business!`;
 
   // Keyboard navigation helper for 2D Grid Traversal (Arrow Keys & Backspace / Enter)
   const handleKeyDownGrid = (e: React.KeyboardEvent, rIdx: number, cIdx: number) => {
-    const maxCols = 16;
+    const maxCols = 14;
     const inputEl = e.target as HTMLInputElement;
 
     // Arrow Up
@@ -1550,120 +1550,7 @@ Thank you for your business!`;
       toast.info(`Created new customer profile for "${cleanPartyName}" with outstanding due ₹${newCustomerOutstanding.toLocaleString("en-IN")}`);
     }
 
-    // INVENTORY LOT DEDUCTION & RESTORATION IN MONGODB ATLAS (Pcs, Gross Wt, Less Wt, Net Wt, Fine Gold & Stock Value)
-    // 1. If editing an existing bill, first restore previous bill items back to inventory
-    if (editingInvoiceId) {
-      const prevInvoice = invoiceList.find((i) => (i._id && i._id === editingInvoiceId) || i.no === editingInvoiceId || i.billNo === editingInvoiceId);
-      if (prevInvoice && prevInvoice.items && Array.isArray(prevInvoice.items)) {
-        for (const prevItem of prevInvoice.items) {
-          if ((prevItem.type || "S") !== "S") continue;
-          const pPcs = Number(prevItem.pieces ?? (prevItem as any).pc ?? 1);
-          const pGross = Number(prevItem.grossWeight ?? prevItem.netWt ?? 0);
-          const pLess = Number(prevItem.lessWeight ?? 0);
-          const pNet = Number(prevItem.netWt ?? 0);
-
-          let lot = prevItem.lotId ? availableLots.find((l) => (l._id || l.lot) === prevItem.lotId) : null;
-          if (!lot && (prevItem.itemName || prevItem.description)) {
-            const qName = (prevItem.itemName || prevItem.description || "").trim().toLowerCase();
-            lot = availableLots.find((l) => (l.itemName || l.metal || l.lot || "").trim().toLowerCase() === qName);
-          }
-
-          if (lot) {
-            const curPcs = Number(lot.pieces) || 0;
-            const curGross = Number(lot.currentGrossWeight !== undefined && lot.currentGrossWeight !== null ? lot.currentGrossWeight : (lot.grossWeight || lot.weight || 0));
-            const curLess = Number(lot.lessWeight) || 0;
-            const curNet = Number(lot.currentNetWeight !== undefined && lot.currentNetWeight !== null ? lot.currentNetWeight : (lot.weight || 0));
-
-            const resPcs = curPcs + pPcs;
-            const resGross = Number((curGross + pGross).toFixed(3));
-            const resLess = Number((curLess + pLess).toFixed(3));
-            const resNet = Number((curNet + pNet).toFixed(3));
-
-            const effTouch = (Number(lot.touch || lot.tunch) || 91.6) + (Number(lot.wstg || lot.wastage) || 0);
-            const resFineGold = Number(((resNet * effTouch) / 100).toFixed(3));
-            const resStockValue = Math.round((Number(lot.ratePerGram || lot.rate) || 0) * resNet);
-            const resStatus = resPcs <= 0 || resNet <= 0 ? "Out of Stock" : resPcs <= 2 || resNet <= 50 ? "Low Stock" : "In Vault";
-
-            await updateLotApi(lot._id || lot.lot, {
-              ...lot,
-              pieces: resPcs,
-              availableQuantity: resPcs,
-              grossWeight: resGross,
-              currentGrossWeight: resGross,
-              lessWeight: resLess,
-              weight: resNet,
-              currentNetWeight: resNet,
-              fineGold: resFineGold,
-              goldFineWeight: resFineGold,
-              stockValue: resStockValue,
-              currentStockValue: resStockValue,
-              status: resStatus,
-            });
-          }
-        }
-      }
-    }
-
-    // 2. Deduct inventory for new invoice items
-    let deductedCount = 0;
-    for (const item of lineItems) {
-      if ((item.type || "S") !== "S") continue;
-      const itemPcs = Number(item.pieces ?? (item as any).pc ?? 1);
-      const itemGross = Number(item.grossWeight ?? item.netWt ?? 0);
-      const itemLess = Number(item.lessWeight ?? 0);
-      const itemNet = Number(item.netWt ?? 0);
-
-      let lot = item.lotId ? availableLots.find((l) => (l._id || l.lot) === item.lotId) : null;
-      if (!lot && (item.itemName || item.description)) {
-        const queryName = (item.itemName || item.description || "").trim().toLowerCase();
-        lot = availableLots.find(
-          (l) => (l.itemName || l.metal || l.lot || "").trim().toLowerCase() === queryName
-        );
-      }
-
-      if (lot) {
-        const curPcs = Number(lot.pieces) || 1;
-        const curGross = Number(lot.currentGrossWeight !== undefined && lot.currentGrossWeight !== null ? lot.currentGrossWeight : (lot.grossWeight || lot.weight || 0));
-        const curLess = Number(lot.lessWeight) || 0;
-        const curNet = Number(lot.currentNetWeight !== undefined && lot.currentNetWeight !== null ? lot.currentNetWeight : (lot.weight || 0));
-
-        const remPcs = Math.max(0, curPcs - itemPcs);
-        const remGross = Math.max(0, Number((curGross - itemGross).toFixed(3)));
-        const remLess = Math.max(0, Number((curLess - itemLess).toFixed(3)));
-        const remNet = Math.max(0, Number((curNet - itemNet).toFixed(3)));
-
-        const effTouch = (Number(lot.touch || lot.tunch) || 91.6) + (Number(lot.wstg || lot.wastage) || 0);
-        const isOutOfStock = remPcs <= 0 || remNet <= 0;
-        const remFineGold = isOutOfStock ? 0 : Number(((remNet * effTouch) / 100).toFixed(3));
-        const remStockValue = isOutOfStock ? 0 : Math.round((Number(lot.ratePerGram || lot.rate) || 0) * remNet);
-        const newStatus = isOutOfStock ? "Out of Stock" : remPcs <= 2 || remNet <= 50 ? "Low Stock" : "In Vault";
-
-        await updateLotApi(lot._id || lot.lot, {
-          ...lot,
-          pieces: isOutOfStock ? 0 : remPcs,
-          availableQuantity: isOutOfStock ? 0 : remPcs,
-          grossWeight: isOutOfStock ? 0 : remGross,
-          currentGrossWeight: isOutOfStock ? 0 : remGross,
-          lessWeight: isOutOfStock ? 0 : remLess,
-          weight: isOutOfStock ? 0 : remNet,
-          currentNetWeight: isOutOfStock ? 0 : remNet,
-          fineGold: remFineGold,
-          goldFineWeight: remFineGold,
-          stockValue: remStockValue,
-          currentStockValue: remStockValue,
-          status: newStatus,
-        });
-
-        deductedCount++;
-        console.log(`[Billing] Deducted from Inventory Lot ${lot.lot || lot._id}: Pcs -${itemPcs}, Gross -${itemGross}g, Less -${itemLess}g, Net -${itemNet}g. Remaining: ${remNet}g (${remPcs} Pcs, Fine: ${remFineGold}g, ${newStatus})`);
-      }
-    }
-
-    if (deductedCount > 0) {
-      toast.success(`Deducted Pcs, Gross Wt, Less Wt, Net Wt & Fine Gold for ${deductedCount} item(s) from Inventory Vault!`);
-    }
-
-    // Refresh live state directly from MongoDB
+    // Refresh live state directly from MongoDB (Invoices, Customers, and authoritative Inventory Lots)
     const [freshInvData, freshCustData, freshLotData] = await Promise.all([
       getInvoicesApi(),
       getCustomersApi(),
@@ -2296,8 +2183,6 @@ Thank you for your business!`;
                       <TableHead className="w-[95px] min-w-[90px] text-right font-bold p-1 border-r border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">Rate</TableHead>
                       <TableHead className="w-[75px] min-w-[70px] text-right font-bold p-1 border-r border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">Lbr.</TableHead>
                       <TableHead className="w-[55px] min-w-[50px] text-center font-bold p-1 border-r border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">On</TableHead>
-                      <TableHead className="w-[70px] min-w-[65px] text-right font-bold p-1 border-r border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">Other</TableHead>
-                      <TableHead className="w-[70px] min-w-[65px] text-right font-bold p-1 border-r border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">Dis.</TableHead>
                       <TableHead className="w-[95px] min-w-[90px] text-right font-black text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/30 p-1 border-r border-slate-200 dark:border-slate-700">Fine</TableHead>
                       <TableHead className="w-[105px] min-w-[100px] text-right font-black text-slate-900 dark:text-white bg-slate-200/50 dark:bg-slate-800/60 p-1 border-r border-slate-200 dark:border-slate-700">Total</TableHead>
                       <TableHead className="w-[35px] min-w-[35px] text-center font-bold p-1">Act</TableHead>
@@ -2573,34 +2458,6 @@ Thank you for your business!`;
                           />
                         </TableCell>
 
-                        {/* Other */}
-                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
-                          <input
-                            data-so-r={index}
-                            data-so-c={14}
-                            type="number"
-                            placeholder="0.00"
-                            value={item.otherCharges || ""}
-                            onChange={(e) => updateLineItem(item.id, "otherCharges", Number(e.target.value))}
-                            onKeyDown={(e) => handleKeyDownGrid(e, index, 14)}
-                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-100 dark:focus:bg-slate-800"
-                          />
-                        </TableCell>
-
-                        {/* Dis. */}
-                        <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
-                          <input
-                            data-so-r={index}
-                            data-so-c={15}
-                            type="number"
-                            placeholder="0.00"
-                            value={item.discount || ""}
-                            onChange={(e) => updateLineItem(item.id, "discount", Number(e.target.value))}
-                            onKeyDown={(e) => handleKeyDownGrid(e, index, 15)}
-                            className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-100 dark:focus:bg-slate-800"
-                          />
-                        </TableCell>
-
                         {/* Fine Wt (Calculated: Net.Wt * (Tunch + Wstg) / 100) */}
                         <TableCell className="p-1 border-r border-slate-200 dark:border-slate-800 text-right font-black text-blue-600 dark:text-blue-400 bg-blue-50/40 dark:bg-blue-950/20 text-xs">
                           {item.fineGold?.toFixed(3)}
@@ -2610,12 +2467,12 @@ Thank you for your business!`;
                         <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800 bg-slate-100/40 dark:bg-slate-800/40">
                           <input
                             data-so-r={index}
-                            data-so-c={16}
+                            data-so-c={14}
                             type="number"
                             placeholder="0"
                             value={item.amount || ""}
                             onChange={(e) => updateLineItem(item.id, "amount", Number(e.target.value))}
-                            onKeyDown={(e) => handleKeyDownGrid(e, index, 16)}
+                            onKeyDown={(e) => handleKeyDownGrid(e, index, 14)}
                             className="w-full h-7 px-1 text-xs text-right font-black bg-transparent border-0 rounded-none focus:bg-slate-200 dark:focus:bg-slate-800 text-slate-900 dark:text-white"
                           />
                         </TableCell>
