@@ -79,7 +79,9 @@ export function processLotForExport(item: InventoryExportItem, index: number) {
   const lbr = Number(item.labourRate) || 0;
   const lbrOn = item.labourOn || "Wt";
   const lbrAmt = lbrOn === "Pc" ? pcs * lbr : (lbrOn === "%" ? (net * rate * lbr) / 100 : net * lbr);
-  const calculatedVal = rate > 0 ? Math.round(net * rate + (lbr > 0 ? lbrAmt : 0) + (Number(item.otherCharges) || 0)) : (Number(item.currentStockValue) || 0);
+  const calculatedVal = (item.currentStockValue !== undefined && item.currentStockValue !== null && Number(item.currentStockValue) > 0)
+    ? Number(item.currentStockValue)
+    : (rate > 0 ? Math.round(net * rate + (lbr > 0 ? lbrAmt : 0) + (Number(item.otherCharges) || 0)) : 0);
   const val = isOut || net <= 0 ? 0 : calculatedVal;
 
   return {

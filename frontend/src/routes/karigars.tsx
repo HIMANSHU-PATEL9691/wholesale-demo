@@ -1256,33 +1256,33 @@ export function KarigarsPage() {
         }
       />
 
-      {/* KPI Stats: Gold Diya, Gold Lena Hai, Wapas Aaya, Gold Dena Hai */}
+      {/* KPI Stats: Total Issued, Balance Due, Received, Credit Balance */}
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          label="Gold Diya (सोना दिया)"
+          label="Total Metal Issued (Debit / Dr)"
           value={grams(karigarLiveStats.totalGoldDiya)}
-          sub="Metal Issued to Artisans (दी)"
+          sub="Metal Issued to Artisans"
           tone="gold"
           icon={ArrowUpRight}
         />
         <StatCard
-          label="Gold Lena Hai (कारीगर से लेना है)"
+          label="Metal Balance Due (Debit / Dr)"
           value={grams(karigarLiveStats.totalGoldLenaHai)}
-          sub="Pending with Artisans (बाकी)"
+          sub="WIP Metal with Artisans"
           tone="diamond"
           icon={AlertTriangle}
         />
         <StatCard
-          label="Wapas Aaya (वापस आया)"
+          label="Total Metal Received (Credit / Cr)"
           value={grams(karigarLiveStats.totalGoldWapasAaya)}
-          sub="Goods Received / Stock Inward"
+          sub="Finished Goods / Inward Stock"
           tone="platinum"
           icon={ArrowDownLeft}
         />
         <StatCard
-          label="Gold Dena Hai (कारीगर को देना है)"
+          label="Artisan Metal Credit (Credit / Cr)"
           value={grams(karigarLiveStats.totalGoldDenaHai)}
-          sub="Artisans Credit Balance (जमा)"
+          sub="Artisans Advance Balance"
           tone="silver"
           icon={ShieldCheck}
         />
@@ -1357,9 +1357,9 @@ export function KarigarsPage() {
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Artisan / Karigar Name</TableHead>
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Phone</TableHead>
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Specialization</TableHead>
-                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Gold Issued (दिया)</TableHead>
-                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Gold Returned (वापस आया)</TableHead>
-                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-foreground">Fine Balance (लेना / देना)</TableHead>
+                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Gold Issued (Debit / Dr)</TableHead>
+                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Gold Returned (Credit / Cr)</TableHead>
+                    <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-foreground">Fine Balance (Debit / Credit)</TableHead>
                     <TableHead className="text-right text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Cash Balance</TableHead>
                     <TableHead className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Status</TableHead>
                     <TableHead className="text-right w-44 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Actions</TableHead>
@@ -1424,7 +1424,7 @@ export function KarigarsPage() {
                               {(Number(k.issued || 0)).toFixed(3)} g
                             </span>
                             <span className="text-[9px] text-muted-foreground font-semibold">
-                              Issued / सोना दिया
+                              Issued / Debit (Dr)
                             </span>
                           </div>
                         </TableCell>
@@ -1436,7 +1436,7 @@ export function KarigarsPage() {
                               {(Number(k.returned || 0)).toFixed(3)} g
                             </span>
                             <span className="text-[9px] text-muted-foreground font-semibold">
-                              Returned / वापस आया
+                              Returned / Credit (Cr)
                             </span>
                           </div>
                         </TableCell>
@@ -1449,10 +1449,10 @@ export function KarigarsPage() {
                               return (
                                 <div className="flex flex-col items-end">
                                   <span className="text-rose-700 dark:text-rose-300 font-black text-xs font-mono">
-                                    ⚠️ लेना है: {bal.toFixed(3)} g
+                                    ⚠️ Due (Dr): {bal.toFixed(3)} g
                                   </span>
                                   <Badge className="bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300 font-extrabold text-[9px] px-1.5 py-0">
-                                    कारीगर के पास बाकी
+                                    Artisan Due (Dr)
                                   </Badge>
                                 </div>
                               );
@@ -1460,15 +1460,15 @@ export function KarigarsPage() {
                               return (
                                 <div className="flex flex-col items-end">
                                   <span className="text-emerald-700 dark:text-emerald-300 font-black text-xs font-mono">
-                                    ✓ देना है: {Math.abs(bal).toFixed(3)} g
+                                    ✓ Advance (Cr): {Math.abs(bal).toFixed(3)} g
                                   </span>
                                   <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300 font-black text-[9px] px-1.5 py-0">
-                                    कारीगर का जमा (Cr)
+                                    Artisan Credit (Cr)
                                   </Badge>
                                 </div>
                               );
                             }
-                            return <span className="text-muted-foreground font-semibold text-xs">0.000 g (चुकता)</span>;
+                            return <span className="text-muted-foreground font-semibold text-xs">0.000 g (Settled)</span>;
                           })()}
                         </TableCell>
                         <TableCell className="num text-right font-bold text-emerald-700">

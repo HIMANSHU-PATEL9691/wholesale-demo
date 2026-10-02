@@ -1186,11 +1186,11 @@ export function PurchasePage() {
                 <span>₹${billAmt.toLocaleString("en-IN")}</span>
               </div>
               <div class="settlement-row" style="color: #166534; font-weight: 800; font-size: 12.5px; margin-top: 4px;">
-                <span>AMOUNT PAID (भुगतान किया):</span>
+                <span>AMOUNT PAID (CREDIT / PAID):</span>
                 <span>₹${paidAmt.toLocaleString("en-IN")} (${payMode})</span>
               </div>
               <div class="settlement-row" style="font-weight: 900; font-size: 13px; ${pendingAmt > 0 ? "color: #b91c1c;" : "color: #15803d;"}">
-                <span>BALANCE DUE (शेष बाकी):</span>
+                <span>BALANCE DUE (DEBIT / DUE):</span>
                 <span>${pendingAmt === 0 ? "₹0.00 (NIL / SETTLED)" : `₹${pendingAmt.toLocaleString("en-IN")} (PENDING)`}</span>
               </div>
             </div>
@@ -1435,23 +1435,23 @@ export function PurchasePage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-border/80 shadow-2xs">
+            <div className="rounded-xl border border-border/80 shadow-2xs overflow-hidden">
               <Table className="w-full text-xs">
                 <TableHeader className="bg-amber-500/10 dark:bg-amber-950/30">
                   <TableRow className="border-b border-border/80">
-                    <TableHead className="w-12 text-center font-bold">S.No</TableHead>
-                    <TableHead className="font-bold">Voucher No & Series</TableHead>
-                    <TableHead className="font-bold">Date & Bill No</TableHead>
-                    <TableHead className="font-bold">Supplier / A/C Name</TableHead>
-                    <TableHead className="font-bold">Items & Stamp Details</TableHead>
-                    <TableHead className="text-right font-bold">Total Pc</TableHead>
-                    <TableHead className="text-right font-bold">Gross Wt (g)</TableHead>
-                    <TableHead className="text-right font-bold">Less Wt (g)</TableHead>
-                    <TableHead className="text-right font-bold">Net Wt (g)</TableHead>
-                    <TableHead className="text-right font-extrabold text-amber-800 dark:text-amber-300">Gold Fine (g)</TableHead>
-                    <TableHead className="text-right font-extrabold">Total Amount (₹)</TableHead>
-                    <TableHead className="font-bold">Status</TableHead>
-                    <TableHead className="text-right font-bold">Actions</TableHead>
+                    <TableHead className="w-8 text-center font-bold px-1">S.No</TableHead>
+                    <TableHead className="font-bold px-2 whitespace-nowrap">Voucher No & Series</TableHead>
+                    <TableHead className="font-bold px-2 whitespace-nowrap">Date & Bill No</TableHead>
+                    <TableHead className="font-bold px-2">Supplier / A/C</TableHead>
+                    <TableHead className="font-bold px-2">Items & Stamp Details</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 whitespace-nowrap">Total Pc</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 whitespace-nowrap">Gross (g)</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 whitespace-nowrap">Less (g)</TableHead>
+                    <TableHead className="text-right font-bold px-1.5 whitespace-nowrap">Net (g)</TableHead>
+                    <TableHead className="text-right font-extrabold text-amber-800 dark:text-amber-300 px-1.5 whitespace-nowrap">Gold Fine (g)</TableHead>
+                    <TableHead className="text-right font-extrabold px-2 whitespace-nowrap">Total Amount (₹)</TableHead>
+                    <TableHead className="font-bold px-2 text-center">Status</TableHead>
+                    <TableHead className="text-center font-bold px-1 w-24">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1489,13 +1489,13 @@ export function PurchasePage() {
 
                       return (
                         <TableRow key={po._id || po.no} className="hover:bg-muted/40 transition-colors border-b border-border/40">
-                          <TableCell className="num font-bold text-center text-xs text-muted-foreground">{sNo}</TableCell>
-                          <TableCell>
+                          <TableCell className="num font-bold text-center text-xs text-muted-foreground px-1 py-1.5">{sNo}</TableCell>
+                          <TableCell className="px-2 py-1.5">
                             <div className="flex flex-col">
-                              <span className="font-extrabold text-foreground text-xs">{po.no}</span>
+                              <span className="font-extrabold text-foreground text-xs whitespace-nowrap">{po.no}</span>
                               <Badge
                                 variant="outline"
-                                className={`w-fit text-[10px] font-bold mt-0.5 ${isUrd
+                                className={`w-fit text-[9px] px-1 py-0 font-bold mt-0.5 ${isUrd
                                     ? "bg-purple-50 text-purple-700 border-purple-300 dark:bg-purple-950 dark:text-purple-300"
                                     : "bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950 dark:text-blue-300"
                                   }`}
@@ -1504,22 +1504,22 @@ export function PurchasePage() {
                               </Badge>
                             </div>
                           </TableCell>
-                          <TableCell>
-                            <div className="flex flex-col text-xs">
+                          <TableCell className="px-2 py-1.5">
+                            <div className="flex flex-col text-xs whitespace-nowrap">
                               <span className="font-semibold text-foreground">{po.date}</span>
-                              <span className="text-muted-foreground text-[11px]">Bill No: {po.billNo || "N/A"}</span>
+                              <span className="text-muted-foreground text-[10px]">Bill: {po.billNo || "N/A"}</span>
                             </div>
                           </TableCell>
-                          <TableCell className="font-bold text-foreground text-xs">{po.supplier}</TableCell>
-                          <TableCell>
-                            <div className="flex flex-col gap-0.5 max-w-xs">
+                          <TableCell className="font-bold text-foreground text-xs px-2 py-1.5 max-w-[130px] truncate" title={po.supplier}>{po.supplier}</TableCell>
+                          <TableCell className="px-2 py-1.5 max-w-[170px]">
+                            <div className="flex flex-col gap-0.5">
                               <span className="text-xs font-semibold text-foreground truncate" title={itemNamesList}>
                                 {itemNamesList}
                               </span>
                               {stampsList.length > 0 && (
                                 <div className="flex flex-wrap gap-1 mt-0.5">
                                   {stampsList.map((st: any, sIdx: number) => (
-                                    <Badge key={sIdx} variant="outline" className="text-[9px] px-1 py-0 bg-amber-50 text-amber-900 border-amber-300 font-bold">
+                                    <Badge key={sIdx} variant="outline" className="text-[8.5px] px-1 py-0 bg-amber-50 text-amber-900 border-amber-300 font-bold">
                                       {st}
                                     </Badge>
                                   ))}
@@ -1527,89 +1527,93 @@ export function PurchasePage() {
                               )}
                             </div>
                           </TableCell>
-                          <TableCell className="num text-right font-bold text-xs">{totalPcs}</TableCell>
-                          <TableCell className="num text-right font-semibold text-xs">{grams(totalGross)}</TableCell>
-                          <TableCell className="num text-right font-semibold text-xs text-slate-700 dark:text-slate-300">{grams(totalLess)}</TableCell>
-                          <TableCell className="num text-right font-bold text-xs text-amber-950 dark:text-amber-100">{grams(totalNet)}</TableCell>
-                          <TableCell className="num text-right font-extrabold text-amber-800 dark:text-amber-300 text-xs">
+                          <TableCell className="num text-right font-bold text-xs px-1.5 py-1.5">{totalPcs}</TableCell>
+                          <TableCell className="num text-right font-semibold text-xs px-1.5 py-1.5">{grams(totalGross)}</TableCell>
+                          <TableCell className="num text-right font-semibold text-xs text-slate-700 dark:text-slate-300 px-1.5 py-1.5">{grams(totalLess)}</TableCell>
+                          <TableCell className="num text-right font-bold text-xs text-amber-950 dark:text-amber-100 px-1.5 py-1.5">{grams(totalNet)}</TableCell>
+                          <TableCell className="num text-right font-extrabold text-amber-800 dark:text-amber-300 text-xs px-1.5 py-1.5">
                             {grams(fineGold)}
                           </TableCell>
-                          <TableCell className="num text-right">
-                            <span className="font-extrabold text-foreground text-sm block">{inr(po.amount)}</span>
+                          <TableCell className="num text-right px-2 py-1.5 whitespace-nowrap">
+                            <span className="font-extrabold text-foreground text-xs block">{inr(po.amount)}</span>
                             {(() => {
                               const billAmt = Number(po.amount) || 0;
                               const paidAmt = Number(po.paidAmount !== undefined ? po.paidAmount : (po.paymentDetails?.paidAmount ?? 0)) || 0;
                               const pendingAmt = Number(po.pendingAmount !== undefined ? po.pendingAmount : Math.max(0, billAmt - paidAmt)) || 0;
                               if (paidAmt >= billAmt && billAmt > 0) {
                                 return (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-300 mt-0.5">
-                                    ✓ Full Paid
+                                  <span className="inline-flex items-center gap-0.5 text-[9px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1 py-0.2 rounded border border-emerald-300 mt-0.5">
+                                    ✓ Paid
                                   </span>
                                 );
                               } else if (paidAmt > 0) {
                                 return (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-300 mt-0.5">
-                                    Paid: {inr(paidAmt)} | Due: {inr(pendingAmt)}
+                                  <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-1 py-0.2 rounded border border-amber-300 mt-0.5">
+                                    Due: {inr(pendingAmt)}
                                   </span>
                                 );
                               } else {
                                 return (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 px-1.5 py-0.5 rounded border border-rose-300 mt-0.5">
-                                    ⚠️ Due: {inr(billAmt)}
+                                  <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 px-1 py-0.2 rounded border border-rose-300 mt-0.5">
+                                    Due: {inr(billAmt)}
                                   </span>
                                 );
                               }
                             })()}
                           </TableCell>
-                          <TableCell>
-                            <div className="flex flex-col gap-1 items-start">
+                          <TableCell className="px-1.5 py-1.5 text-center">
+                            <div className="flex flex-col gap-0.5 items-center">
                               <StatusPill status={po.status || "Approved"} />
                               {(() => {
                                 const billAmt = Number(po.amount) || 0;
                                 const paidAmt = Number(po.paidAmount !== undefined ? po.paidAmount : (po.paymentDetails?.paidAmount ?? 0)) || 0;
                                 return paidAmt >= billAmt && billAmt > 0 ? (
-                                  <Badge variant="outline" className="text-[9px] font-extrabold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300">
+                                  <Badge variant="outline" className="text-[8.5px] px-1 py-0 font-extrabold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300">
                                     Settled
                                   </Badge>
                                 ) : (
-                                  <Badge variant="outline" className="text-[9px] font-extrabold bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-300">
+                                  <Badge variant="outline" className="text-[8.5px] px-1 py-0 font-extrabold bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-300">
                                     Pending
                                   </Badge>
                                 );
                               })()}
                             </div>
                           </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-1">
+                          <TableCell className="text-center px-1 py-1.5 w-24">
+                            <div className="flex items-center justify-center gap-0.5">
                               <Button
-                                size="sm"
+                                size="icon"
                                 variant="ghost"
-                                className="h-7 text-xs font-semibold gap-1 text-amber-700 dark:text-amber-300 hover:bg-amber-50"
+                                className="size-6 text-amber-700 dark:text-amber-300 hover:bg-amber-100 hover:text-amber-800"
                                 onClick={() => setSelectedPO(po)}
+                                title="View Purchase Voucher"
                               >
-                                <Eye className="size-3.5" /> View
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 text-xs font-semibold gap-1 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50"
-                                onClick={() => handleOpenEditVoucher(po)}
-                              >
-                                <Edit3 className="size-3.5" /> Edit
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 text-xs font-semibold gap-1 text-blue-700 dark:text-blue-300 hover:bg-blue-50"
-                                onClick={() => setSelectedPoForPrint(po)}
-                              >
-                                <Printer className="size-3.5" /> Print
+                                <Eye className="size-3.5" />
                               </Button>
                               <Button
                                 size="icon"
                                 variant="ghost"
-                                className="size-7 text-muted-foreground hover:text-destructive"
+                                className="size-6 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 hover:text-emerald-800"
+                                onClick={() => handleOpenEditVoucher(po)}
+                                title="Edit Purchase Voucher"
+                              >
+                                <Edit3 className="size-3.5" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="size-6 text-blue-700 dark:text-blue-300 hover:bg-blue-100 hover:text-blue-800"
+                                onClick={() => setSelectedPoForPrint(po)}
+                                title="Print Purchase Voucher"
+                              >
+                                <Printer className="size-3.5" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="size-6 text-rose-600 hover:text-rose-700 hover:bg-rose-100 dark:hover:bg-rose-950"
                                 onClick={() => handleDeleteVoucher(po)}
+                                title="Delete Voucher"
                               >
                                 <Trash2 className="size-3.5" />
                               </Button>
@@ -2241,7 +2245,7 @@ export function PurchasePage() {
 
             {/* Bottom Section: Summary & Payment Panel */}
             <div className="w-full text-xs">
-              {/* Summary & Payment (भुगतान) */}
+              {/* Summary & Payment */}
               <div className="bg-muted/40 p-4 rounded-xl border border-border/80 space-y-3">
                 {/* Final Bill Summary Table */}
                 <div className="space-y-1.5 text-xs">
@@ -2292,7 +2296,7 @@ export function PurchasePage() {
                     <div className="flex justify-between items-center border-b border-emerald-200 dark:border-emerald-800/60 pb-1">
                       <span className="font-extrabold text-emerald-950 dark:text-emerald-300 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
                         <CreditCard className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                        Amount Payment (भुगतान)
+                        Amount Payment / Outflow
                       </span>
                       <div className="flex items-center gap-1">
                         <Button
@@ -2484,7 +2488,7 @@ export function PurchasePage() {
                         ANKIT JEWELLERS
                       </h2>
                       <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
-                        PURCHASE INWARD BILL & TAX INVOICE (खरीद बिल व भुगतान पावती)
+                        PURCHASE INWARD BILL & TAX INVOICE
                       </p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
                         Station Road, Sarafa Bazaar • GSTIN: 08AAACJ1234F1Z5 • Mob: +91 98290-12345
@@ -2602,7 +2606,7 @@ export function PurchasePage() {
                         <span className="font-black text-foreground text-sm">{inr(billAmt)}</span>
                       </div>
                       <div className="flex justify-between items-center text-emerald-700 dark:text-emerald-400 font-bold">
-                        <span>Amount Paid (भुगतान किया):</span>
+                        <span>Amount Paid:</span>
                         <span className="font-black text-sm">{inr(paidAmt)} ({payMode})</span>
                       </div>
                       <div className={`flex justify-between items-center pt-2 border-t border-border font-black text-sm ${pendingAmt > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400"}`}>

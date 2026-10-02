@@ -355,7 +355,7 @@ export function Dashboard() {
 
   // Master Metal Position & Reconciliation across the Entire Software
   const masterMetalMetrics = useMemo(() => {
-    // 1. Vault Physical Gold (तिजोरी में उपलब्ध शुद्ध सोना)
+    // 1. Vault Physical Gold (In-store physical fine gold)
     let vaultGoldFine = 0;
     let vaultGoldGross = 0;
     let vaultGoldNet = 0;
@@ -402,26 +402,26 @@ export function Dashboard() {
       }
     });
 
-    // 2. Karigar WIP Metal (कारीगर के पास जॉबवर्क में सोना)
+    // 2. Karigar WIP Metal (Artisan WIP fine gold)
     const karigarWipGold = karigarGoldStats.totalGoldLenaHai;
 
     // Total Physical Gold = Vault Stock + Metal with Karigars
     const totalPhysicalGold = Number((vaultGoldFine + karigarWipGold).toFixed(3));
 
-    // 3. Metal Lena Hai (कुल सोना लेना है - Receivables)
+    // 3. Metal Receivables (Total Gold Receivables / Debit)
     const customerGoldLenaHai = Number(customerGoldStats.totalGoldLenaHai.toFixed(3));
     const karigarGoldLenaHai = Number(karigarGoldStats.totalGoldLenaHai.toFixed(3));
     const supplierGoldLenaHai = Number(supplierGoldStats.totalGoldLenaHai.toFixed(3));
     const totalGoldLenaHai = Number((customerGoldLenaHai + karigarGoldLenaHai + supplierGoldLenaHai).toFixed(3));
 
-    // 4. Metal Dena Hai (कुल सोना देना है - Payables)
+    // 4. Metal Payables (Total Gold Payables / Credit)
     const supplierGoldDenaHai = Number(supplierGoldStats.totalGoldDenaHai.toFixed(3));
     const karigarGoldDenaHai = Number(karigarGoldStats.totalGoldDenaHai.toFixed(3));
     const customerGoldDenaHai = Number(customerGoldStats.totalGoldDenaHai.toFixed(3));
     const totalGoldDenaHai = Number((supplierGoldDenaHai + karigarGoldDenaHai + customerGoldDenaHai).toFixed(3));
 
-    // 5. Net Reconciled Metal Position (शुद्ध धातु स्थिति / Reconciled Position)
-    // Formula: Total Physical Stock + (Customer Lena + Supplier Advance) - (Supplier Dena + Customer Advance + Karigar Advance)
+    // 5. Net Reconciled Metal Position
+    // Formula: Total Physical Stock + Total Receivables (Dr) - Total Payables (Cr)
     const netGoldPosition = Number(
       (totalPhysicalGold + customerGoldLenaHai + supplierGoldLenaHai - (supplierGoldDenaHai + customerGoldDenaHai + karigarGoldDenaHai)).toFixed(3)
     );
@@ -626,7 +626,9 @@ export function Dashboard() {
 
         // Valuation
         const rate = Number(item.ratePerGram) || 0;
-        const val = rate > 0 ? Math.round(net * rate) : Number(item.currentStockValue || 0);
+        const val = (item.currentStockValue !== undefined && item.currentStockValue !== null && Number(item.currentStockValue) > 0)
+          ? Number(item.currentStockValue)
+          : (rate > 0 ? Math.round(net * rate) : 0);
         totalValuation += val;
 
         if (pcs <= 2 || net <= 5) {
@@ -843,7 +845,7 @@ export function Dashboard() {
           <div className="flex items-center justify-between border-b border-border pb-2">
             <span className="text-xs font-black tracking-wider uppercase text-slate-700 dark:text-slate-300 flex items-center gap-2">
               <Sparkles className="size-4 text-amber-500" />
-              Financial & Khata Overview (खाता व बकाया सारांश)
+              Financial & Ledger Overview (Accounts Summary)
             </span>
             <span className="text-[11px] font-bold text-muted-foreground">Real-time Live Balances</span>
           </div>
@@ -862,15 +864,15 @@ export function Dashboard() {
               </div>
               <div className="space-y-1 text-xs">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground font-semibold">Kitne ka Purchase kiya:</span>
+                  <span className="text-muted-foreground font-semibold">Total Purchases:</span>
                   <span className="font-extrabold text-slate-900 dark:text-slate-100">{inr(khataMetrics.totalPurchase)}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground font-semibold">Supplier ko kitna diya:</span>
+                  <span className="text-muted-foreground font-semibold">Paid to Suppliers:</span>
                   <span className="font-extrabold text-emerald-600 dark:text-emerald-400">{inr(khataMetrics.supplierPaid)}</span>
                 </div>
                 <div className="flex justify-between items-center pt-1 border-t border-blue-200/60 dark:border-blue-900/40">
-                  <span className="font-bold text-slate-800 dark:text-slate-200">Supplier Dues (देना है):</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Supplier Payables (Credit / Cr):</span>
                   <span className="font-black text-blue-700 dark:text-blue-400">{inr(khataMetrics.supplierOutstanding)}</span>
                 </div>
               </div>
@@ -889,19 +891,19 @@ export function Dashboard() {
               </div>
               <div className="space-y-1 text-xs">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground font-semibold">Karigar ko kitna diya:</span>
+                  <span className="text-muted-foreground font-semibold">Metal Issued to Artisans:</span>
                   <span className="font-black text-amber-700 dark:text-amber-400">
                     {khataMetrics.karigarTotalGoldDiya.toFixed(3)}g Fine
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground font-semibold">Karigar se wapas aaya:</span>
+                  <span className="text-muted-foreground font-semibold">Metal Received from Artisans:</span>
                   <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
                     {khataMetrics.karigarTotalGoldWapasAaya.toFixed(3)}g Fine
                   </span>
                 </div>
                 <div className="flex justify-between items-center pt-1 border-t border-amber-200/60 dark:border-amber-900/40">
-                  <span className="font-bold text-slate-800 dark:text-slate-200">Karigar se lena hai:</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Artisans Balance Due (Debit / Dr):</span>
                   <span className="font-black text-rose-600 dark:text-rose-400">
                     {khataMetrics.karigarTotalGoldLenaHai.toFixed(3)}g Fine
                   </span>
@@ -922,7 +924,7 @@ export function Dashboard() {
               </div>
               <div className="space-y-1 text-xs">
                 <div className="flex justify-between items-center">
-                  <span className="text-muted-foreground font-semibold">Customer ko gold diya:</span>
+                  <span className="text-muted-foreground font-semibold">Customer Metal Issued:</span>
                   <span className="font-black text-indigo-700 dark:text-indigo-400">
                     {khataMetrics.customerTotalGoldDiya.toFixed(3)}g Fine
                   </span>
@@ -930,9 +932,9 @@ export function Dashboard() {
                 <div className="flex justify-between items-center">
                   <span className="text-muted-foreground font-semibold">
                     {khataMetrics.customerTotalGoldLenaHai > 0
-                      ? "Customer se gold lena hai:"
+                      ? "Customer Receivable (Debit / Dr):"
                       : khataMetrics.customerTotalGoldDenaHai > 0
-                      ? "Customer ko gold dena hai:"
+                      ? "Customer Payable (Credit / Cr):"
                       : "Customer Gold Balance:"}
                   </span>
                   <span
@@ -948,11 +950,11 @@ export function Dashboard() {
                       ? `${khataMetrics.customerTotalGoldLenaHai.toFixed(3)}g Fine`
                       : khataMetrics.customerTotalGoldDenaHai > 0
                       ? `${khataMetrics.customerTotalGoldDenaHai.toFixed(3)}g Fine`
-                      : "0.000g (चुकता)"}
+                      : "0.000g (Settled)"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center pt-1 border-t border-indigo-200/60 dark:border-indigo-900/40">
-                  <span className="font-bold text-slate-800 dark:text-slate-200">Cash Udhaar (Dues):</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Cash Receivables (Debit / Dr):</span>
                   <span className="font-black text-indigo-700 dark:text-indigo-400">{inr(khataMetrics.customerTotalUdhaar)}</span>
                 </div>
               </div>
@@ -983,7 +985,7 @@ export function Dashboard() {
                   </span>
                 </div>
                 <div className="flex justify-between items-center pt-1 border-t border-teal-200/60 dark:border-teal-900/40">
-                  <span className="font-bold text-slate-800 dark:text-slate-200">Stock Valuation (कीमत):</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Stock Valuation:</span>
                   <span className="font-black text-emerald-600 dark:text-emerald-400">{inr(inventoryMetrics.totalValuation)}</span>
                 </div>
               </div>
@@ -991,7 +993,7 @@ export function Dashboard() {
           </div>
         </div>
 
-        {/* MASTER METAL POSITION & RECONCILIATION AUDIT STRIP (कितना मेटल है, कितना लेना है, कितना देना है) */}
+        {/* MASTER METAL POSITION & RECONCILIATION AUDIT STRIP */}
         <div className="rounded-xl border border-amber-300/80 dark:border-amber-800/80 bg-gradient-to-r from-amber-500/10 via-card to-amber-500/5 p-4 shadow-md space-y-3.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200/80 dark:border-amber-900/50 pb-2.5">
             <div className="flex items-center gap-2.5">
@@ -1000,10 +1002,10 @@ export function Dashboard() {
               </div>
               <div>
                 <h2 className="text-base md:text-lg font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  Master Metal Position & Reconciliation (संपूर्ण धातु स्थिति सारांश)
+                  Master Metal Position & Reconciliation
                 </h2>
                 <p className="text-xs text-muted-foreground font-semibold">
-                  Live in-store physical gold stock, market receivables (लेना है), trade payables (देना है) & net position
+                  Live in-store physical gold stock, market receivables (Dr), trade payables (Cr) & net position
                 </p>
               </div>
             </div>
@@ -1016,12 +1018,12 @@ export function Dashboard() {
 
           {/* 4 Hero Metal Metrics */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-            {/* 1. KITNA METAL HAI (TOTAL PHYSICAL STOCK) */}
+            {/* 1. TOTAL PHYSICAL STOCK */}
             <div className="rounded-xl border border-amber-300 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/20 p-3.5 space-y-2 relative overflow-hidden">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-black uppercase text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
                   <Boxes className="size-3.5 text-amber-600" />
-                  1. कुल मेटल स्टॉक (Physical Stock)
+                  1. Total Physical Stock
                 </span>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300">
                   In Hand
@@ -1032,29 +1034,29 @@ export function Dashboard() {
               </div>
               <div className="space-y-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300 pt-1.5 border-t border-amber-200/80 dark:border-amber-900/50">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">🏛️ तिजोरी में (Vault Stock):</span>
+                  <span className="text-muted-foreground">🏛️ In Vault (Physical Stock):</span>
                   <span className="font-bold text-slate-900 dark:text-slate-100">{masterMetalMetrics.vaultGoldFine.toFixed(3)}g</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">🔨 कारीगर पास (WIP Stock):</span>
+                  <span className="text-muted-foreground">🔨 With Artisans (WIP Stock):</span>
                   <span className="font-bold text-amber-800 dark:text-amber-300">{masterMetalMetrics.karigarWipGold.toFixed(3)}g</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">🥈 स्टॉक में चांदी (Silver):</span>
+                  <span className="text-muted-foreground">🥈 Silver in Stock:</span>
                   <span className="font-bold text-slate-600 dark:text-slate-400">{masterMetalMetrics.vaultSilverNet.toFixed(3)}g</span>
                 </div>
               </div>
             </div>
 
-            {/* 2. KITNA METAL LENA HAI (RECEIVABLES) */}
+            {/* 2. TOTAL METAL RECEIVABLES */}
             <div className="rounded-xl border border-rose-300 dark:border-rose-800/80 bg-rose-50/50 dark:bg-rose-950/20 p-3.5 space-y-2 relative overflow-hidden">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-black uppercase text-rose-900 dark:text-rose-300 flex items-center gap-1.5">
                   <AlertTriangle className="size-3.5 text-rose-600" />
-                  2. कुल मेटल लेना है (Receivable)
+                  2. Total Metal Receivables (Dr)
                 </span>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-800 dark:text-rose-300">
-                  बाकी (Dues)
+                  Debit (Dr)
                 </span>
               </div>
               <div className="text-2xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
@@ -1062,29 +1064,29 @@ export function Dashboard() {
               </div>
               <div className="space-y-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300 pt-1.5 border-t border-rose-200/80 dark:border-rose-900/50">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">👥 ग्राहकों से लेना है:</span>
+                  <span className="text-muted-foreground">👥 Customer Receivables (Dr):</span>
                   <span className="font-bold text-rose-700 dark:text-rose-400">{masterMetalMetrics.customerGoldLenaHai.toFixed(3)}g</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">🔨 कारीगरों से लेना है:</span>
+                  <span className="text-muted-foreground">🔨 Artisan Receivables (Dr):</span>
                   <span className="font-bold text-rose-700 dark:text-rose-400">{masterMetalMetrics.karigarGoldLenaHai.toFixed(3)}g</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">🚚 सप्लायर एडवांस दिया:</span>
+                  <span className="text-muted-foreground">🚚 Supplier Advance Paid (Dr):</span>
                   <span className="font-bold text-slate-900 dark:text-slate-100">{masterMetalMetrics.supplierGoldLenaHai.toFixed(3)}g</span>
                 </div>
               </div>
             </div>
 
-            {/* 3. KITNA METAL DENA HAI (PAYABLES) */}
+            {/* 3. TOTAL METAL PAYABLES */}
             <div className="rounded-xl border border-blue-300 dark:border-blue-800/80 bg-blue-50/50 dark:bg-blue-950/20 p-3.5 space-y-2 relative overflow-hidden">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-black uppercase text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
                   <ShieldCheck className="size-3.5 text-blue-600" />
-                  3. कुल मेटल देना है (Payable)
+                  3. Total Metal Payables (Cr)
                 </span>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-800 dark:text-blue-300">
-                  देना (Credit)
+                  Credit (Cr)
                 </span>
               </div>
               <div className="text-2xl font-black text-blue-700 dark:text-blue-400 tracking-tight">
@@ -1092,26 +1094,26 @@ export function Dashboard() {
               </div>
               <div className="space-y-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300 pt-1.5 border-t border-blue-200/80 dark:border-blue-900/50">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">🚚 सप्लायर को देना है:</span>
+                  <span className="text-muted-foreground">🚚 Supplier Payables (Cr):</span>
                   <span className="font-bold text-blue-700 dark:text-blue-400">{masterMetalMetrics.supplierGoldDenaHai.toFixed(3)}g</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">🔨 कारीगर जमा सोना:</span>
+                  <span className="text-muted-foreground">🔨 Artisan Metal Credit (Cr):</span>
                   <span className="font-bold text-blue-700 dark:text-blue-400">{masterMetalMetrics.karigarGoldDenaHai.toFixed(3)}g</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">👥 ग्राहक एडवांस जमा:</span>
+                  <span className="text-muted-foreground">👥 Customer Advance Credit (Cr):</span>
                   <span className="font-bold text-slate-900 dark:text-slate-100">{masterMetalMetrics.customerGoldDenaHai.toFixed(3)}g</span>
                 </div>
               </div>
             </div>
 
-            {/* 4. SHUDDH METAL STHITI (NET RECONCILED POSITION) */}
+            {/* 4. NET RECONCILED POSITION */}
             <div className="rounded-xl border border-emerald-300 dark:border-emerald-800/80 bg-emerald-50/50 dark:bg-emerald-950/20 p-3.5 space-y-2 relative overflow-hidden">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-black uppercase text-emerald-900 dark:text-emerald-300 flex items-center gap-1.5">
                   <Sparkles className="size-3.5 text-emerald-600" />
-                  4. शुद्ध धातु स्थिति (Net Position)
+                  4. Net Metal Position
                 </span>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-300">
                   {masterMetalMetrics.netGoldPosition >= 0 ? "Surplus" : "Deficit"}
@@ -1123,16 +1125,16 @@ export function Dashboard() {
               <div className="space-y-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300 pt-1.5 border-t border-emerald-200/80 dark:border-emerald-900/50">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">⚖️ Reconciled Formula:</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200">Stock + Lena - Dena</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200">Stock + Dr - Cr</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">📊 Store Liquidity:</span>
                   <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
-                    {masterMetalMetrics.netGoldPosition >= 0 ? "दुकान प्लस में (Safe)" : "देनदारी अधिक"}
+                    {masterMetalMetrics.netGoldPosition >= 0 ? "Surplus Position (Safe)" : "Deficit / High Payables"}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">💰 Cash Udhaar (Receivable):</span>
+                  <span className="text-muted-foreground">💰 Cash Receivables (Dr):</span>
                   <span className="font-bold text-indigo-700 dark:text-indigo-400">{inr(khataMetrics.customerTotalUdhaar)}</span>
                 </div>
               </div>
@@ -1147,7 +1149,7 @@ export function Dashboard() {
             <div className="flex items-center gap-2">
               <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <Coins className="size-4 text-amber-500" />
-                Live Metal Accounts & Khata Hub (सोना व धातु बही-खाता)
+                Live Metal Accounts & Ledger Hub
               </span>
             </div>
 
@@ -1160,7 +1162,7 @@ export function Dashboard() {
                     : "bg-muted text-muted-foreground hover:bg-muted/80"
                 }`}
               >
-                All 3 Khatas (सभी खाते)
+                All 3 Accounts
               </button>
               <button
                 onClick={() => setActiveGoldHubTab("CUSTOMERS")}
@@ -1208,10 +1210,10 @@ export function Dashboard() {
                     </div>
                     <div>
                       <h2 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                        Customer Gold (ग्राहक सोना)
+                        Customer Metal Account
                       </h2>
                       <p className="text-[11px] font-semibold text-muted-foreground">
-                        Lena: <strong className="text-rose-600">{customerGoldStats.totalGoldLenaHai.toFixed(3)}g</strong> • Dena: <strong className="text-indigo-600">{customerGoldStats.totalGoldDenaHai.toFixed(3)}g</strong>
+                        Receivable (Dr): <strong className="text-rose-600">{customerGoldStats.totalGoldLenaHai.toFixed(3)}g</strong> • Payable (Cr): <strong className="text-indigo-600">{customerGoldStats.totalGoldDenaHai.toFixed(3)}g</strong>
                       </p>
                     </div>
                   </div>
@@ -1230,7 +1232,7 @@ export function Dashboard() {
                   <div className="rounded-lg border border-rose-300/80 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/30 p-2 space-y-0.5">
                     <span className="text-[10px] font-black uppercase text-rose-800 dark:text-rose-300 flex items-center gap-1">
                       <AlertTriangle className="size-3 text-rose-600" />
-                      Gold Lena Hai
+                      Receivable (Debit / Dr)
                     </span>
                     <div className="text-sm font-black text-rose-600 dark:text-rose-400">
                       {customerGoldStats.totalGoldLenaHai.toFixed(3)} <span className="text-[10px] font-bold">g</span>
@@ -1240,7 +1242,7 @@ export function Dashboard() {
                   <div className="rounded-lg border border-indigo-300/80 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/30 p-2 space-y-0.5">
                     <span className="text-[10px] font-black uppercase text-indigo-800 dark:text-indigo-300 flex items-center gap-1">
                       <ShieldCheck className="size-3 text-indigo-600" />
-                      Gold Dena Hai
+                      Payable (Credit / Cr)
                     </span>
                     <div className="text-sm font-black text-indigo-700 dark:text-indigo-400">
                       {customerGoldStats.totalGoldDenaHai.toFixed(3)} <span className="text-[10px] font-bold">g</span>
@@ -1279,7 +1281,7 @@ export function Dashboard() {
                           : "bg-muted text-muted-foreground hover:bg-muted/80"
                       }`}
                     >
-                      Lena ({customerGoldStats.list.filter((c) => c.gBal > 0).length})
+                      Due ({customerGoldStats.list.filter((c) => c.gBal > 0).length})
                     </button>
                     <button
                       onClick={() => setCustomerTab("DENA")}
@@ -1289,7 +1291,7 @@ export function Dashboard() {
                           : "bg-muted text-muted-foreground hover:bg-muted/80"
                       }`}
                     >
-                      Dena ({customerGoldStats.list.filter((c) => c.gBal < 0).length})
+                      Advance ({customerGoldStats.list.filter((c) => c.gBal < 0).length})
                     </button>
                   </div>
                 </div>
@@ -1330,12 +1332,12 @@ export function Dashboard() {
                               {isLena ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-900">
                                   <AlertTriangle className="size-2.5" />
-                                  Lena: {c.gBal.toFixed(3)}g
+                                  Due (Dr): {c.gBal.toFixed(3)}g
                                 </span>
                               ) : isDena ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-900">
                                   <ShieldCheck className="size-2.5" />
-                                  Dena: {Math.abs(c.gBal).toFixed(3)}g
+                                  Advance (Cr): {Math.abs(c.gBal).toFixed(3)}g
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
@@ -1344,7 +1346,7 @@ export function Dashboard() {
                                 </span>
                               )}
                               <div className="text-[9px] text-muted-foreground font-mono">
-                                Diya: {c.issued.toFixed(3)}g | Aaya: {c.received.toFixed(3)}g
+                                Issued: {c.issued.toFixed(3)}g | Recd: {c.received.toFixed(3)}g
                               </div>
                             </div>
                           </div>
@@ -1367,10 +1369,10 @@ export function Dashboard() {
                     </div>
                     <div>
                       <h2 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                        Karigar Metal (कारीगर हिसाब)
+                        Karigar Metal Account
                       </h2>
                       <p className="text-[11px] font-semibold text-muted-foreground">
-                        Lena: <strong className="text-rose-600">{karigarGoldStats.totalGoldLenaHai.toFixed(3)}g</strong> • Dena: <strong className="text-blue-600">{karigarGoldStats.totalGoldDenaHai.toFixed(3)}g</strong>
+                        Due (Dr): <strong className="text-rose-600">{karigarGoldStats.totalGoldLenaHai.toFixed(3)}g</strong> • Advance (Cr): <strong className="text-blue-600">{karigarGoldStats.totalGoldDenaHai.toFixed(3)}g</strong>
                       </p>
                     </div>
                   </div>
@@ -1389,7 +1391,7 @@ export function Dashboard() {
                   <div className="rounded-lg border border-rose-300/80 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/30 p-2 space-y-0.5">
                     <span className="text-[10px] font-black uppercase text-rose-800 dark:text-rose-300 flex items-center gap-1">
                       <AlertTriangle className="size-3 text-rose-600" />
-                      Gold Lena Hai
+                      Artisan Due (Debit / Dr)
                     </span>
                     <div className="text-sm font-black text-rose-600 dark:text-rose-400">
                       {karigarGoldStats.totalGoldLenaHai.toFixed(3)} <span className="text-[10px] font-bold">g</span>
@@ -1399,7 +1401,7 @@ export function Dashboard() {
                   <div className="rounded-lg border border-blue-300/80 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/30 p-2 space-y-0.5">
                     <span className="text-[10px] font-black uppercase text-blue-800 dark:text-blue-300 flex items-center gap-1">
                       <ShieldCheck className="size-3 text-blue-600" />
-                      Gold Dena Hai
+                      Artisan Credit (Credit / Cr)
                     </span>
                     <div className="text-sm font-black text-blue-700 dark:text-blue-400">
                       {karigarGoldStats.totalGoldDenaHai.toFixed(3)} <span className="text-[10px] font-bold">g</span>
@@ -1438,7 +1440,7 @@ export function Dashboard() {
                           : "bg-muted text-muted-foreground hover:bg-muted/80"
                       }`}
                     >
-                      Lena ({karigarGoldStats.list.filter((k) => k.netGoldDue > 0).length})
+                      Due ({karigarGoldStats.list.filter((k) => k.netGoldDue > 0).length})
                     </button>
                     <button
                       onClick={() => setKarigarTab("DENA")}
@@ -1448,7 +1450,7 @@ export function Dashboard() {
                           : "bg-muted text-muted-foreground hover:bg-muted/80"
                       }`}
                     >
-                      Dena ({karigarGoldStats.list.filter((k) => k.netGoldDue < 0).length})
+                      Advance ({karigarGoldStats.list.filter((k) => k.netGoldDue < 0).length})
                     </button>
                   </div>
                 </div>
@@ -1489,12 +1491,12 @@ export function Dashboard() {
                               {isLena ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-900">
                                   <AlertTriangle className="size-2.5" />
-                                  Lena: {k.netGoldDue.toFixed(3)}g
+                                  Due (Dr): {k.netGoldDue.toFixed(3)}g
                                 </span>
                               ) : isDena ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-900">
                                   <ShieldCheck className="size-2.5" />
-                                  Dena: {Math.abs(k.netGoldDue).toFixed(3)}g
+                                  Advance (Cr): {Math.abs(k.netGoldDue).toFixed(3)}g
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
@@ -1503,7 +1505,7 @@ export function Dashboard() {
                                 </span>
                               )}
                               <div className="text-[9px] text-muted-foreground font-mono">
-                                Diya: {k.issued.toFixed(3)}g | Aaya: {k.returned.toFixed(3)}g
+                                Issued: {k.issued.toFixed(3)}g | Recd: {k.returned.toFixed(3)}g
                               </div>
                             </div>
                           </div>
@@ -1526,10 +1528,10 @@ export function Dashboard() {
                     </div>
                     <div>
                       <h2 className="text-sm font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                        Supplier Metal (सप्लायर बुलियन)
+                        Supplier Metal Account
                       </h2>
                       <p className="text-[11px] font-semibold text-muted-foreground">
-                        Dena: <strong className="text-blue-600">{supplierGoldStats.totalGoldDenaHai.toFixed(3)}g</strong> • Adv Lena: <strong className="text-emerald-600">{supplierGoldStats.totalGoldLenaHai.toFixed(3)}g</strong>
+                        Payable (Cr): <strong className="text-blue-600">{supplierGoldStats.totalGoldDenaHai.toFixed(3)}g</strong> • Advance (Dr): <strong className="text-emerald-600">{supplierGoldStats.totalGoldLenaHai.toFixed(3)}g</strong>
                       </p>
                     </div>
                   </div>
@@ -1548,7 +1550,7 @@ export function Dashboard() {
                   <div className="rounded-lg border border-blue-300/80 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/30 p-2 space-y-0.5">
                     <span className="text-[10px] font-black uppercase text-blue-800 dark:text-blue-300 flex items-center gap-1">
                       <ShieldCheck className="size-3 text-blue-600" />
-                      Metal Dena Hai
+                      Metal Payable (Cr)
                     </span>
                     <div className="text-sm font-black text-blue-700 dark:text-blue-400">
                       {supplierGoldStats.totalGoldDenaHai.toFixed(3)} <span className="text-[10px] font-bold">g</span>
@@ -1558,7 +1560,7 @@ export function Dashboard() {
                   <div className="rounded-lg border border-emerald-300/80 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/30 p-2 space-y-0.5">
                     <span className="text-[10px] font-black uppercase text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
                       <ArrowUpRight className="size-3 text-emerald-600" />
-                      Adv Gold Lena
+                      Advance Metal (Dr)
                     </span>
                     <div className="text-sm font-black text-emerald-600 dark:text-emerald-400">
                       {supplierGoldStats.totalGoldLenaHai.toFixed(3)} <span className="text-[10px] font-bold">g</span>
@@ -1597,7 +1599,7 @@ export function Dashboard() {
                           : "bg-muted text-muted-foreground hover:bg-muted/80"
                       }`}
                     >
-                      Dena ({supplierGoldStats.list.filter((s) => s.gBal < 0).length})
+                      Payable ({supplierGoldStats.list.filter((s) => s.gBal < 0).length})
                     </button>
                     <button
                       onClick={() => setSupplierTab("PENDING")}
@@ -1607,7 +1609,7 @@ export function Dashboard() {
                           : "bg-muted text-muted-foreground hover:bg-muted/80"
                       }`}
                     >
-                      Adv Lena ({supplierGoldStats.list.filter((s) => s.gBal > 0).length})
+                      Advance ({supplierGoldStats.list.filter((s) => s.gBal > 0).length})
                     </button>
                   </div>
                 </div>
@@ -1648,12 +1650,12 @@ export function Dashboard() {
                               {isDena ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-900">
                                   <ShieldCheck className="size-2.5" />
-                                  Dena: {Math.abs(s.gBal).toFixed(3)}g
+                                  Payable (Cr): {Math.abs(s.gBal).toFixed(3)}g
                                 </span>
                               ) : isLena ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-900">
                                   <ArrowUpRight className="size-2.5" />
-                                  Adv: {s.gBal.toFixed(3)}g
+                                  Advance (Dr): {s.gBal.toFixed(3)}g
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
@@ -1662,7 +1664,7 @@ export function Dashboard() {
                                 </span>
                               )}
                               <div className="text-[9px] text-muted-foreground font-mono">
-                                Diya: {s.issuedGold.toFixed(3)}g | Aaya: {s.receivedGold.toFixed(3)}g
+                                Issued: {s.issuedGold.toFixed(3)}g | Recd: {s.receivedGold.toFixed(3)}g
                               </div>
                             </div>
                           </div>

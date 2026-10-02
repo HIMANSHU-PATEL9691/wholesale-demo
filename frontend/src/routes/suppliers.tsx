@@ -839,8 +839,8 @@ export function SuppliersPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Balances</SelectItem>
-                    <SelectItem value="dena">Payable (Dena Hai)</SelectItem>
-                    <SelectItem value="lena">Advance (Lena Hai)</SelectItem>
+                    <SelectItem value="dena">Payable (Credit / Cr)</SelectItem>
+                    <SelectItem value="lena">Advance (Debit / Dr)</SelectItem>
                     <SelectItem value="settled">Settled (Nil / ₹0)</SelectItem>
                   </SelectContent>
                 </Select>
@@ -968,11 +968,11 @@ export function SuppliersPage() {
                                   </span>
                                 ) : isCashPayable ? (
                                   <span className="px-2.5 py-0.5 rounded-md font-extrabold text-xs bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 shadow-2xs">
-                                    {inr(Math.abs(cashBal))} Dena (Cr)
+                                    {inr(Math.abs(cashBal))} Payable (Cr)
                                   </span>
                                 ) : (
                                   <span className="px-2.5 py-0.5 rounded-md font-extrabold text-xs bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-2xs">
-                                    {inr(Math.abs(cashBal))} Lena (Dr)
+                                    {inr(Math.abs(cashBal))} Advance (Dr)
                                   </span>
                                 )}
                               </div>
@@ -986,12 +986,12 @@ export function SuppliersPage() {
                                 ) : isGoldPayable ? (
                                   <span className="px-2.5 py-0.5 rounded-md font-extrabold text-xs bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800 shadow-2xs flex items-center gap-1">
                                     <Scale className="size-3 text-amber-600" />
-                                    {grams(Math.abs(goldBal))} Dena (Cr)
+                                    {grams(Math.abs(goldBal))} Payable (Cr)
                                   </span>
                                 ) : (
                                   <span className="px-2.5 py-0.5 rounded-md font-extrabold text-xs bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800 shadow-2xs flex items-center gap-1">
                                     <Scale className="size-3 text-emerald-600" />
-                                    {grams(Math.abs(goldBal))} Lena (Dr)
+                                    {grams(Math.abs(goldBal))} Advance (Dr)
                                   </span>
                                 )}
                               </div>
@@ -1097,11 +1097,11 @@ export function SuppliersPage() {
                               </span>
                             ) : isCashPayable ? (
                               <span className="px-2 py-0.5 rounded font-black text-xs bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-300">
-                                {inr(Math.abs(cashBal))} Dena (Cr)
+                                {inr(Math.abs(cashBal))} Payable (Cr)
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 rounded font-black text-xs bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-300">
-                                {inr(Math.abs(cashBal))} Lena (Dr)
+                                {inr(Math.abs(cashBal))} Advance (Dr)
                               </span>
                             )}
                           </div>
@@ -1114,11 +1114,11 @@ export function SuppliersPage() {
                               <span className="text-[11px] text-muted-foreground font-semibold">0.000 g Settled</span>
                             ) : isGoldPayable ? (
                               <span className="px-2 py-0.5 rounded font-black text-xs bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 border border-amber-300 flex items-center gap-1">
-                                {grams(Math.abs(goldBal))} Dena (Cr)
+                                {grams(Math.abs(goldBal))} Payable (Cr)
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 rounded font-black text-xs bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 border border-emerald-300 flex items-center gap-1">
-                                {grams(Math.abs(goldBal))} Lena (Dr)
+                                {grams(Math.abs(goldBal))} Advance (Dr)
                               </span>
                             )}
                           </div>
@@ -1305,11 +1305,11 @@ export function SuppliersPage() {
                       </Badge>
                     ) : isCashPayable ? (
                       <Badge variant="outline" className="text-[10px] font-black bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/60 dark:text-rose-300">
-                        Dena Hai (Cr)
+                        Payable (Credit / Cr)
                       </Badge>
                     ) : (
                       <Badge variant="outline" className="text-[10px] font-black bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300">
-                        Advance / Lena Hai (Dr)
+                        Advance (Debit / Dr)
                       </Badge>
                     )}
                   </div>
@@ -1353,12 +1353,12 @@ export function SuppliersPage() {
                     ) : isGoldPayable ? (
                       <Badge variant="outline" className="text-[10px] font-black bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 flex items-center gap-1">
                         <Scale className="size-3 text-amber-600" />
-                        Metal Dena Hai (Cr)
+                        Metal Payable (Credit / Cr)
                       </Badge>
                     ) : (
                       <Badge variant="outline" className="text-[10px] font-black bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center gap-1">
                         <Scale className="size-3 text-emerald-600" />
-                        Advance Metal / Lena (Dr)
+                        Advance Metal (Debit / Dr)
                       </Badge>
                     )}
                   </div>
@@ -2131,7 +2131,7 @@ export function SuppliersPage() {
               <span>Bhav Kaat (Rate Cut Settlement)</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground mt-1">
-              Supplier: <strong className="text-foreground">{selectedSupplier?.name}</strong> • Current Fine Gold: <strong className="text-amber-800 dark:text-amber-300">{grams(Math.abs(selectedSupplier?.fineGoldBalance || 0))}</strong> ({(selectedSupplier?.fineGoldBalance || 0) < 0 ? "Dena / Payable" : (selectedSupplier?.fineGoldBalance || 0) > 0 ? "Lena / Advance" : "Settled"})
+              Supplier: <strong className="text-foreground">{selectedSupplier?.name}</strong> • Current Fine Gold: <strong className="text-amber-800 dark:text-amber-300">{grams(Math.abs(selectedSupplier?.fineGoldBalance || 0))}</strong> ({(selectedSupplier?.fineGoldBalance || 0) < 0 ? "Credit / Payable" : (selectedSupplier?.fineGoldBalance || 0) > 0 ? "Debit / Advance" : "Settled"})
             </DialogDescription>
           </DialogHeader>
 
@@ -2171,10 +2171,10 @@ export function SuppliersPage() {
                 className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-purple-500"
               >
                 <option value="GOLD_DENA_TO_CASH_DENA">
-                  Gold Dena ➔ Cash Dena (Gold Dr, Cash Cr) — Convert Gold Payable to Money Payable
+                  Gold Payable ➔ Cash Payable (Gold Dr, Cash Cr) — Convert Gold Payable to Money Payable
                 </option>
                 <option value="GOLD_LENA_TO_CASH_LENA">
-                  Gold Lena ➔ Cash Lena (Gold Cr, Cash Dr) — Convert Gold Advance to Money Advance
+                  Gold Advance ➔ Cash Advance (Gold Cr, Cash Dr) — Convert Gold Advance to Money Advance
                 </option>
               </select>
             </div>
@@ -2256,12 +2256,12 @@ export function SuppliersPage() {
           <DialogHeader className="border-b border-border pb-2">
             <DialogTitle className="font-bold text-base text-emerald-950 dark:text-emerald-300 flex items-center gap-1.5">
               <DollarSign className="size-5 text-emerald-600" />
-              {cashVoucher.type === "PAYMENT" ? "Pay Cash to Supplier (Payment Diya)" : "Receive Cash Refund from Supplier (Jama)"}
+              {cashVoucher.type === "PAYMENT" ? "Pay Cash to Supplier (Payment / Debit)" : "Receive Cash Refund from Supplier (Receipt / Credit)"}
             </DialogTitle>
             <DialogDescription>
               Supplier: <strong className="text-foreground">{selectedSupplier?.name}</strong> • Current Cash:{" "}
               <strong className="text-foreground">{inr(Math.abs(selectedSupplier?.outstanding || 0))}</strong>{" "}
-              ({(selectedSupplier?.outstanding || 0) < 0 ? "Dena / Cr" : (selectedSupplier?.outstanding || 0) > 0 ? "Lena / Dr" : "Settled"})
+              ({(selectedSupplier?.outstanding || 0) < 0 ? "Payable / Credit (Cr)" : (selectedSupplier?.outstanding || 0) > 0 ? "Advance / Debit (Dr)" : "Settled"})
             </DialogDescription>
           </DialogHeader>
 
@@ -2301,8 +2301,8 @@ export function SuppliersPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="PAYMENT">Cash Paid / Outflow (Diya / Dr)</SelectItem>
-                    <SelectItem value="RECEIPT">Cash Received / Inflow (Jama / Cr)</SelectItem>
+                    <SelectItem value="PAYMENT">Cash Paid / Outflow (Debit / Dr)</SelectItem>
+                    <SelectItem value="RECEIPT">Cash Received / Inflow (Credit / Cr)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -2337,7 +2337,7 @@ export function SuppliersPage() {
                 Cancel
               </Button>
               <Button type="submit" className="font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
-                {cashVoucher.type === "PAYMENT" ? "Save Cash Payment (Diya)" : "Save Cash Receipt (Jama)"}
+                {cashVoucher.type === "PAYMENT" ? "Save Cash Payment (Debit / Dr)" : "Save Cash Receipt (Credit / Cr)"}
               </Button>
             </DialogFooter>
           </form>
@@ -2350,12 +2350,12 @@ export function SuppliersPage() {
           <DialogHeader className="border-b border-border pb-2">
             <DialogTitle className="font-bold text-base text-amber-950 dark:text-amber-300 flex items-center gap-1.5">
               <Scale className="size-5 text-amber-600" />
-              {goldVoucher.type === "RECEIVE" ? "Receive Fine Gold from Supplier (Gold Receive)" : "Issue Fine Gold to Supplier (Gold Issue)"}
+              {goldVoucher.type === "RECEIVE" ? "Receive Fine Gold from Supplier (Gold Inward / Credit)" : "Issue Fine Gold to Supplier (Gold Outward / Debit)"}
             </DialogTitle>
             <DialogDescription>
               Supplier: <strong className="text-foreground">{selectedSupplier?.name}</strong> • Current Fine Gold:{" "}
               <strong className="text-amber-800 dark:text-amber-300">{grams(Math.abs(selectedSupplier?.fineGoldBalance || 0))}</strong>{" "}
-              ({(selectedSupplier?.fineGoldBalance || 0) < 0 ? "Dena / Cr" : (selectedSupplier?.fineGoldBalance || 0) > 0 ? "Lena / Dr" : "Settled"})
+              ({(selectedSupplier?.fineGoldBalance || 0) < 0 ? "Payable / Credit (Cr)" : (selectedSupplier?.fineGoldBalance || 0) > 0 ? "Advance / Debit (Dr)" : "Settled"})
             </DialogDescription>
           </DialogHeader>
 
@@ -2394,8 +2394,8 @@ export function SuppliersPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="RECEIVE">Gold Received / Inward (Gold Jama / Cr)</SelectItem>
-                  <SelectItem value="ISSUE">Gold Issued / Outward (Gold Diya / Dr)</SelectItem>
+                  <SelectItem value="RECEIVE">Gold Received / Inward (Credit / Cr)</SelectItem>
+                  <SelectItem value="ISSUE">Gold Issued / Outward (Debit / Dr)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -2420,7 +2420,7 @@ export function SuppliersPage() {
                   goldVoucher.type === "RECEIVE" ? "bg-purple-600 hover:bg-purple-700" : "bg-amber-600 hover:bg-amber-700"
                 }`}
               >
-                {goldVoucher.type === "RECEIVE" ? "Save Gold Receipt (Inward / Jama)" : "Save Gold Issue (Outward / Diya)"}
+                {goldVoucher.type === "RECEIVE" ? "Save Gold Receipt (Credit / Cr)" : "Save Gold Issue (Debit / Dr)"}
               </Button>
             </DialogFooter>
           </form>

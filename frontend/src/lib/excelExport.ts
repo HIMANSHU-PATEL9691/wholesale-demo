@@ -72,7 +72,7 @@ export function exportStockItemwise(lots: any[]) {
     Number(l.fineWt || 0).toFixed(3),
     Number(l.touch || l.tunch || 91.6).toFixed(2),
     Number(l.ratePerGram || l.rate || 0).toFixed(2),
-    Number(l.value || (l.netWt || l.weight || 0) * (l.ratePerGram || 8800)).toFixed(2),
+    Number(l.currentStockValue || l.value || (l.netWt || l.weight || 0) * (l.ratePerGram || 8800)).toFixed(2),
     l.status || "In Stock",
   ]);
   const wb = XLSX.utils.book_new();

@@ -948,8 +948,11 @@ export function InventoryPage() {
   const totalValuation = valuationData?.totalValuation || lotList.reduce((s, item) => {
     const net = item.currentNetWeight !== undefined && item.currentNetWeight !== null ? Number(item.currentNetWeight) : Number(item.weight || 0);
     if (net <= 0) return s;
+    if (item.currentStockValue !== undefined && item.currentStockValue !== null && Number(item.currentStockValue) > 0) {
+      return s + Number(item.currentStockValue);
+    }
     const rate = Number(item.ratePerGram) || 0;
-    return s + (rate > 0 ? Math.round(net * rate) : (Number(item.currentStockValue) || 0));
+    return s + (rate > 0 ? Math.round(net * rate) : 0);
   }, 0);
 
   // Filtered Stock Items
@@ -1052,18 +1055,18 @@ export function InventoryPage() {
       {/* KPI Cards */}
       <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Total Inventory Value"
-          value={inr(totalValuation)}
-          sub="stock valuation at market rates"
-          tone="gold"
-          icon={Boxes}
-        />
-        <StatCard
           label="Calculated Gold Fine Weight"
           value={grams(totalGoldFineSum)}
           sub="net.wt × (tunch + wstg)"
           tone="gold"
           icon={Scale}
+        />
+        <StatCard
+          label="Total Stock Net Wt"
+          value={grams(totalNetWeight)}
+          sub={`fine gold: ${grams(totalGoldFineSum)}`}
+          tone="gold"
+          icon={Boxes}
         />
         <StatCard
           label="Total Stock Gross Wt"
@@ -1198,14 +1201,13 @@ export function InventoryPage() {
                     <TableHead className="text-right font-extrabold text-amber-800 dark:text-amber-300 px-1.5 py-2">Fine Gold</TableHead>
                     <TableHead className="text-right font-bold px-1.5 py-2">Rate (₹)</TableHead>
                     <TableHead className="text-right font-bold px-1.5 py-2">Labour</TableHead>
-                    <TableHead className="text-right font-extrabold px-1.5 py-2">Value (₹)</TableHead>
                     <TableHead className="text-right font-bold px-1.5 py-2">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredLots.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={14} className="text-center py-10 text-muted-foreground">
+                      <TableCell colSpan={13} className="text-center py-10 text-muted-foreground">
                         No stock items found. Click <strong>"OPEN.STOCK"</strong> to record opening stock.
                       </TableCell>
                     </TableRow>
@@ -1234,7 +1236,9 @@ export function InventoryPage() {
                       const lbr = Number(item.labourRate) || 0;
                       const lbrOn = item.labourOn || "Wt";
                       const lbrAmt = lbrOn === "Pc" ? (pcs > 0 ? pcs : 1) * lbr : (lbrOn === "%" ? (net * rate * lbr) / 100 : net * lbr);
-                      const calculatedVal = rate > 0 ? Math.round(net * rate + (lbr > 0 ? lbrAmt : 0) + (Number(item.otherCharges) || 0)) : (Number(item.currentStockValue) || 0);
+                      const calculatedVal = (item.currentStockValue !== undefined && item.currentStockValue !== null && Number(item.currentStockValue) > 0)
+                        ? Number(item.currentStockValue)
+                        : (rate > 0 ? Math.round(net * rate + (lbr > 0 ? lbrAmt : 0) + (Number(item.otherCharges) || 0)) : 0);
                       const val = isOut || net <= 0 ? 0 : calculatedVal;
 
                       return (
@@ -1305,9 +1309,6 @@ export function InventoryPage() {
                           </TableCell>
                           <TableCell className="num text-right text-[11px] px-1.5 py-1.5">
                             {lbr > 0 ? (lbrOn === "%" ? `${lbr}%` : `₹${lbr}/${lbrOn === "Pc" ? "pc" : "g"}`) : "—"}
-                          </TableCell>
-                          <TableCell className="num text-right font-extrabold text-foreground text-[11px] px-1.5 py-1.5">
-                            {val > 0 ? inr(val) : "—"}
                           </TableCell>
                           <TableCell className="text-right px-1.5 py-1.5 whitespace-nowrap">
                             <div className="flex items-center justify-end gap-1">

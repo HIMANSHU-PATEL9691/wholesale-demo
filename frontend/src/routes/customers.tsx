@@ -1930,8 +1930,8 @@ export function CustomersPage() {
                   {inr((selectedParty.totalSales || 0) + (selectedParty.totalPurchases || 0))}
                 </p>
                 <div className="flex items-center justify-between mt-1 text-[10px] font-bold">
-                  <span className="text-emerald-700 dark:text-emerald-400">Jama: {inr(selectedParty.totalJama || 0)}</span>
-                  <span className="text-rose-700 dark:text-rose-400">Diya: {inr(selectedParty.totalDiya || 0)}</span>
+                  <span className="text-emerald-700 dark:text-emerald-400">Credit: {inr(selectedParty.totalJama || 0)}</span>
+                  <span className="text-rose-700 dark:text-rose-400">Debit: {inr(selectedParty.totalDiya || 0)}</span>
                 </div>
               </div>
             </div>
@@ -1952,7 +1952,7 @@ export function CustomersPage() {
                 title="Customer gave Cash / Bank payment"
                 onClick={() => handleOpenSettlementModal("AMOUNT")}
               >
-                <Plus className="size-3.5" /> Cash Jama
+                <Plus className="size-3.5" /> + Cash Receipt (Cr)
               </Button>
 
               <Button
@@ -1964,7 +1964,7 @@ export function CustomersPage() {
                   setIsDiyaOpen(true);
                 }}
               >
-                <Plus className="size-3.5" /> Cash Diya
+                <Plus className="size-3.5" /> + Cash Payment (Dr)
               </Button>
 
               <Button
@@ -1977,7 +1977,7 @@ export function CustomersPage() {
                   setIsGoldJamaOpen(true);
                 }}
               >
-                <Scale className="size-3.5" /> + Gold Jama
+                <Scale className="size-3.5" /> + Gold Receipt (Cr)
               </Button>
 
               <Button
@@ -1990,7 +1990,7 @@ export function CustomersPage() {
                   setIsGoldDiyaOpen(true);
                 }}
               >
-                <Scale className="size-3.5" /> + Gold Diya
+                <Scale className="size-3.5" /> + Gold Issue (Dr)
               </Button>
 
               <Button
@@ -2003,7 +2003,7 @@ export function CustomersPage() {
                   setIsSilverJamaOpen(true);
                 }}
               >
-                <Coins className="size-3.5" /> + Silver Jama
+                <Coins className="size-3.5" /> + Silver Receipt (Cr)
               </Button>
 
               <Button
@@ -2016,7 +2016,7 @@ export function CustomersPage() {
                   setIsSilverDiyaOpen(true);
                 }}
               >
-                <Coins className="size-3.5" /> + Silver Diya
+                <Coins className="size-3.5" /> + Silver Issue (Dr)
               </Button>
 
               <Button
@@ -2024,7 +2024,7 @@ export function CustomersPage() {
                 className="font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs gap-1.5 h-8.5 text-xs"
                 onClick={() => handleOpenBhaavKaatModal()}
               >
-                <Sparkles className="size-3.5" /> Bhav Kaat (Rate Cut)
+                <Sparkles className="size-3.5" /> Rate Cut Settlement (Bhav Kaat)
               </Button>
             </div>
 
@@ -2043,13 +2043,13 @@ export function CustomersPage() {
                 onClick={() => {
                   if (khataData?.entries) {
                     exportCustomerKhata(selectedParty.name, khataData.entries.filter((e: any) => !e.isCancelled));
-                    toast.success("Khata exported to Excel!");
+                    toast.success("Ledger exported to Excel!");
                   } else {
-                    toast.error("No khata data to export");
+                    toast.error("No ledger data to export");
                   }
                 }}
               >
-                <Download className="size-3.5" /> Export Khata Excel
+                <Download className="size-3.5" /> Export Ledger Excel
               </Button>
           </div>
 
@@ -2057,7 +2057,7 @@ export function CustomersPage() {
           <Tabs defaultValue="khata" value={profileTab} onValueChange={setProfileTab} className="w-full">
             <TabsList className="bg-muted/60 p-1 border border-border/80 w-full justify-start">
               <TabsTrigger value="khata" className="text-xs font-extrabold">
-                <Boxes className="size-3.5 mr-1" /> Khata Ledger
+                <Boxes className="size-3.5 mr-1" /> Customer Ledger
               </TabsTrigger>
               <TabsTrigger value="metal" className="text-xs font-extrabold">
                 <Scale className="size-3.5 mr-1" /> Metal Ledger (Fine Gold/Silver)
@@ -3327,14 +3327,14 @@ export function CustomersPage() {
         </DialogContent>
       </Dialog>
 
-      {/* RECEIVE PAYMENT / JAMA MODAL */}
+      {/* RECEIVE PAYMENT / RECEIPT MODAL */}
       <Dialog open={isJamaOpen} onOpenChange={setIsJamaOpen}>
         <DialogContent className="sm:max-w-lg border-emerald-500 shadow-2xl rounded-2xl p-6">
           <form onSubmit={handleSaveJamaVoucher}>
             <DialogHeader className="border-b border-border pb-3">
               <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-emerald-900 dark:text-emerald-200">
                 <Receipt className="size-5 text-emerald-600" />
-                Receive Payment — Jama Voucher
+                Receive Payment — Credit / Receipt Voucher
               </DialogTitle>
             </DialogHeader>
 
@@ -3349,7 +3349,7 @@ export function CustomersPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1">
-                  <Label className="font-extrabold text-foreground">Jama Amount (₹) *</Label>
+                  <Label className="font-extrabold text-foreground">Receipt Amount (₹) *</Label>
                   <Input
                     type="number"
                     value={jamaAmount}
@@ -3414,21 +3414,21 @@ export function CustomersPage() {
                 Cancel
               </Button>
               <Button type="submit" className="font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
-                <CheckCircle2 className="size-4 mr-1" /> Generate Jama Voucher
+                <CheckCircle2 className="size-4 mr-1" /> Post Receipt (Credit / Cr)
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* MAKE PAYMENT / DIYA MODAL */}
+      {/* MAKE PAYMENT / PAYMENT MODAL */}
       <Dialog open={isDiyaOpen} onOpenChange={setIsDiyaOpen}>
         <DialogContent className="sm:max-w-lg border-rose-500 shadow-2xl rounded-2xl p-6">
           <form onSubmit={handleSaveDiyaVoucher}>
             <DialogHeader className="border-b border-border pb-3">
               <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-rose-900 dark:text-rose-200">
                 <Wallet className="size-5 text-rose-600" />
-                Make Payment — Diya Voucher
+                Make Payment — Debit / Payment Voucher
               </DialogTitle>
             </DialogHeader>
 
@@ -3440,7 +3440,7 @@ export function CustomersPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1">
-                  <Label className="font-extrabold text-foreground">Diya Amount (₹) *</Label>
+                  <Label className="font-extrabold text-foreground">Payment Amount (₹) *</Label>
                   <Input
                     type="number"
                     value={diyaAmount}
@@ -3504,7 +3504,7 @@ export function CustomersPage() {
                 Cancel
               </Button>
               <Button type="submit" className="font-bold bg-rose-600 hover:bg-rose-700 text-white">
-                <CheckCircle2 className="size-4 mr-1" /> Generate Diya Voucher
+                <CheckCircle2 className="size-4 mr-1" /> Post Payment (Debit / Dr)
               </Button>
             </DialogFooter>
           </form>
@@ -3598,14 +3598,14 @@ export function CustomersPage() {
         </DialogContent>
       </Dialog>
 
-      {/* GOLD JAMA (RECEIVE METAL) MODAL */}
+      {/* GOLD RECEIPT (RECEIVE METAL) MODAL */}
       <Dialog open={isGoldJamaOpen} onOpenChange={setIsGoldJamaOpen}>
         <DialogContent className="sm:max-w-lg border-amber-500 shadow-2xl rounded-2xl p-6">
           <form onSubmit={handleSaveGoldJamaVoucher}>
             <DialogHeader className="border-b border-border pb-3">
               <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-amber-950 dark:text-amber-100">
                 <Scale className="size-5 text-amber-600" />
-                Gold Jama (Receive Metal / Deposit) — Voucher
+                Gold Receipt (Inward / Credit) — Voucher
               </DialogTitle>
             </DialogHeader>
 
@@ -3694,21 +3694,21 @@ export function CustomersPage() {
                 Cancel
               </Button>
               <Button type="submit" className="font-bold bg-amber-600 hover:bg-amber-700 text-white">
-                <CheckCircle2 className="size-4 mr-1" /> Post Gold Jama Voucher
+                <CheckCircle2 className="size-4 mr-1" /> Post Gold Receipt (Credit / Cr)
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* GOLD DIYA (ISSUE METAL) MODAL */}
+      {/* GOLD ISSUE (ISSUE METAL) MODAL */}
       <Dialog open={isGoldDiyaOpen} onOpenChange={setIsGoldDiyaOpen}>
         <DialogContent className="sm:max-w-lg border-yellow-500 shadow-2xl rounded-2xl p-6">
           <form onSubmit={handleSaveGoldDiyaVoucher}>
             <DialogHeader className="border-b border-border pb-3">
               <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-yellow-950 dark:text-yellow-100">
                 <Scale className="size-5 text-yellow-600" />
-                Gold Diya (Issue Metal / Udhar) — Voucher
+                Gold Issue (Outward / Debit) — Voucher
               </DialogTitle>
             </DialogHeader>
 
@@ -3797,7 +3797,7 @@ export function CustomersPage() {
                 Cancel
               </Button>
               <Button type="submit" className="font-bold bg-yellow-600 hover:bg-yellow-700 text-white">
-                <CheckCircle2 className="size-4 mr-1" /> Post Gold Diya Voucher
+                <CheckCircle2 className="size-4 mr-1" /> Post Gold Issue (Debit / Dr)
               </Button>
             </DialogFooter>
           </form>
@@ -3870,8 +3870,8 @@ export function CustomersPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Gold">Gold (सोना)</SelectItem>
-                      <SelectItem value="Silver">Silver (चांदी)</SelectItem>
+                      <SelectItem value="Gold">Gold</SelectItem>
+                      <SelectItem value="Silver">Silver</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -3906,10 +3906,10 @@ export function CustomersPage() {
                     </SelectTrigger>
                     <SelectContent className="max-w-[340px] sm:max-w-[420px]">
                       <SelectItem value="CashToGold">
-                        Cash → Gold (रुपये से सोना - Cash Udhar convert to Gold)
+                        Cash → Gold (Convert Cash Due to Fine Gold Receivable)
                       </SelectItem>
                       <SelectItem value="GoldToCash">
-                        Gold → Cash (सोने से नकद - Gold Udhar fix to Cash)
+                        Gold → Cash (Fix Fine Gold Balance to Cash Due)
                       </SelectItem>
                     </SelectContent>
                   </Select>
@@ -3920,11 +3920,11 @@ export function CustomersPage() {
               <div className="p-2.5 rounded-lg bg-muted/70 border border-border/80 text-[11px] leading-snug">
                 {bhaavConversionType === "CashToGold" ? (
                   <p className="text-indigo-900 dark:text-indigo-200">
-                    💡 <strong>Cash → Gold:</strong> Party ka <strong>Cash Udhar khatam hoga</strong> aur badle mein <strong>Fine Gold Lena (Gold Udhar)</strong> ban jayega.
+                    💡 <strong>Cash → Gold:</strong> Party Cash Balance Due will be settled and converted into a <strong>Fine Gold Receivable (Debit / Dr)</strong>.
                   </p>
                 ) : (
                   <p className="text-amber-900 dark:text-amber-200">
-                    💡 <strong>Gold → Cash:</strong> Party ka <strong>Gold Udhar rate fix hokar</strong> ab <strong>Cash Lena (Cash Udhar)</strong> ban jayega.
+                    💡 <strong>Gold → Cash:</strong> Party Fine Gold Balance will be locked at current metal rate and converted into a <strong>Cash Receivable (Debit / Dr)</strong>.
                   </p>
                 )}
               </div>
@@ -3998,7 +3998,7 @@ export function CustomersPage() {
                     <div className="p-3.5 rounded-xl bg-gradient-to-r from-amber-500/10 via-indigo-500/10 to-amber-500/10 border border-amber-300/80 dark:border-amber-700/80 flex justify-between items-center shadow-xs">
                       <div className="min-w-0 pr-2">
                         <span className="font-extrabold text-amber-950 dark:text-amber-200 block text-xs">
-                          Converted Fine {bhaavMetalType} (सोना मिला):
+                          Converted Fine {bhaavMetalType} Weight:
                         </span>
                         <span className="text-[11px] text-muted-foreground font-semibold">
                           Cash {inr(Number(bhaavCashAmount))} @ ₹{Number(bhaavRatePerGram)}/g
@@ -4114,7 +4114,7 @@ export function CustomersPage() {
             <DialogHeader className="border-b border-border pb-3">
               <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-slate-100">
                 <Coins className="size-5 text-slate-500" />
-                Silver Jama (Receive Fine Silver / Deposit) — Voucher
+                Silver Receipt (Inward / Credit) — Voucher
               </DialogTitle>
             </DialogHeader>
 
@@ -4203,7 +4203,7 @@ export function CustomersPage() {
                 Cancel
               </Button>
               <Button type="submit" className="font-bold bg-slate-700 hover:bg-slate-800 text-white">
-                <CheckCircle2 className="size-4 mr-1" /> Post Silver Jama Voucher
+                <CheckCircle2 className="size-4 mr-1" /> Post Silver Receipt (Credit / Cr)
               </Button>
             </DialogFooter>
           </form>
@@ -4217,7 +4217,7 @@ export function CustomersPage() {
             <DialogHeader className="border-b border-border pb-3">
               <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-slate-900 dark:text-slate-100">
                 <Coins className="size-5 text-slate-500" />
-                Silver Diya (Issue Metal / Udhar) — Voucher
+                Silver Issue (Outward / Debit) — Voucher
               </DialogTitle>
             </DialogHeader>
 
@@ -4305,7 +4305,7 @@ export function CustomersPage() {
                 Cancel
               </Button>
               <Button type="submit" className="font-bold bg-slate-700 hover:bg-slate-800 text-white">
-                <CheckCircle2 className="size-4 mr-1" /> Post Silver Diya Voucher
+                <CheckCircle2 className="size-4 mr-1" /> Post Silver Issue (Debit / Dr)
               </Button>
             </DialogFooter>
           </form>

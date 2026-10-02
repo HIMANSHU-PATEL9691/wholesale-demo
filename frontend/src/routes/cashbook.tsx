@@ -376,13 +376,13 @@ export function CashbookPage() {
       } else if (isJama) {
         const amt = cr > 0 ? cr : Number(e.amount || 0);
         if (amt > 0) {
-          let cat = "Customer Receipt (Jama)";
+          let cat = "Customer Receipt (Credit / Inflow)";
           if (vTypeLower.includes("mixed settlement") || sourceTypeUpper === "MIXED_SETTLEMENT") {
-            cat = "Due Payment Settlement (Jama)";
+            cat = "Due Payment Settlement (Inflow)";
           } else if (vTypeLower.includes("bhaav kaat") || vTypeLower.includes("bhav kaat")) {
-            cat = "Bhaav Kaat Jama";
+            cat = "Rate Cut Settlement (Credit)";
           } else if (e.particulars?.toLowerCase().includes("sales bill") || e.linkedInvoiceNo) {
-            cat = "Sales Bill Payment (Jama)";
+            cat = "Sales Bill Payment (Credit)";
           }
 
           list.push({
@@ -407,11 +407,11 @@ export function CashbookPage() {
         const amt = dr > 0 ? dr : Number(e.amount || 0);
         if (amt > 0) {
           const isExpense = vTypeLower.includes("expense") || sourceTypeUpper === "EXPENSE";
-          let cat = isExpense ? "Store Expense" : "Supplier Payment (Diya)";
+          let cat = isExpense ? "Store Expense" : "Supplier Payment (Debit / Outflow)";
           if (sourceTypeUpper === "KARIGAR_PAYMENT" || vTypeLower.includes("karigar")) {
-            cat = "Karigar Payment (Diya)";
+            cat = "Artisan Payment (Debit / Outflow)";
           } else if (vTypeLower.includes("settlement")) {
-            cat = "Payment Settlement (Diya)";
+            cat = "Payment Settlement (Debit / Outflow)";
           }
 
           list.push({
@@ -519,7 +519,7 @@ export function CashbookPage() {
         account: acc,
         accountName: acc === "CASH" ? "Cash Counter" : acc === "BANK" ? "HDFC Bank" : "UPI / PhonePe",
         type: "OUTFLOW",
-        category: "Purchase Bill Payment (Diya)",
+        category: "Purchase Bill Payment (Debit / Outflow)",
         partyName: po.supplier || "Supplier",
         amount: paidCash,
         paymentMode: po.paymentMode || "Cash",
@@ -662,7 +662,7 @@ export function CashbookPage() {
         party: newEntry.partyName || (isIncome ? "Cash Receipt" : "Cash Payment"),
         particulars:
           newEntry.notes ||
-          `${isIncome ? "Cash/Bank Inflow (Jama)" : "Cash/Bank Outflow (Diya)"} via ${newEntry.paymentMode}`,
+          `${isIncome ? "Cash/Bank Inflow (Credit / Cr)" : "Cash/Bank Outflow (Debit / Dr)"} via ${newEntry.paymentMode}`,
         credit: isIncome ? amt : 0,
         debit: isIncome ? 0 : amt,
         paymentMode: newEntry.paymentMode,
@@ -671,7 +671,7 @@ export function CashbookPage() {
       };
 
       await createLedgerEntryApi(payload);
-      toast.success(`${isIncome ? "Paisa Received (Jama)" : "Paisa Paid (Diya)"} saved live to database!`);
+      toast.success(`${isIncome ? "Cash/Bank Receipt (Credit / Inflow)" : "Cash/Bank Payment (Debit / Outflow)"} saved live to database!`);
       setIsAddModalOpen(false);
       setNewEntry({
         type: "INFLOW",
@@ -771,9 +771,9 @@ export function CashbookPage() {
     <div className="space-y-6">
       {/* Header */}
       <PageHeader
-        title="Cashbook & Treasury Management / रोकड़ बही व खजाना"
-        description="Track Cash in Hand, Bank Balances, Money Inflow (Jama) & Money Outflow (Diya) with full transparency."
-        eyebrow="TREASURY ACCOUNTS / खजाना खाते"
+        title="Cashbook & Treasury Management"
+        description="Track Cash in Hand, Bank Balances, Money Inflow (Credit/Receipts) & Money Outflow (Debit/Payments) with full audit transparency."
+        eyebrow="TREASURY ACCOUNTS"
         actions={
           <div className="flex items-center gap-2 flex-wrap">
             <Button
@@ -783,7 +783,7 @@ export function CashbookPage() {
               className="border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-bold"
             >
               <Calculator className="size-4 mr-1.5 text-emerald-600" />
-              Gulla Counter / गल्ला मिलान
+              Cash Drawer Reconcile
             </Button>
             <Button
               variant="outline"
@@ -792,7 +792,7 @@ export function CashbookPage() {
               className="border-sky-500/30 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 font-bold"
             >
               <ArrowRightLeft className="size-4 mr-1.5 text-sky-600" />
-              Transfer Funds / रकम ट्रांसफर
+              Transfer Funds
             </Button>
             <Button
               size="sm"
@@ -800,7 +800,7 @@ export function CashbookPage() {
               className="bg-amber-600 hover:bg-amber-700 text-white font-bold shadow-sm"
             >
               <Plus className="size-4 mr-1.5" />
-              + Add Cash / Bank Entry (जमा/खर्च)
+              + Add Cash / Bank Entry (Receipt/Payment)
             </Button>
           </div>
         }
@@ -810,42 +810,42 @@ export function CashbookPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Liquidity */}
         <StatCard
-          label="Total Net Liquidity / कुल रकम"
+          label="Total Net Liquidity"
           value={inr(balances.totalLiquidity)}
-          sub="Combined Cash + Bank + UPI (कुल जमा)"
+          sub="Combined Cash + Bank + UPI"
           icon={Sparkles}
           tone="gold"
         />
 
-        {/* Cash in Hand (Gulla) */}
+        {/* Cash in Hand */}
         <StatCard
-          label="Cash in Hand (गल्ला / नकद)"
+          label="Cash in Hand (Counter)"
           value={inr(balances.cashCurrent)}
-          sub={`आवक: ${inr(balances.cashInflow)} | जावक: ${inr(balances.cashOutflow)}`}
+          sub={`Inflow: ${inr(balances.cashInflow)} | Outflow: ${inr(balances.cashOutflow)}`}
           icon={Coins}
           tone="silver"
         />
 
         {/* Bank Balances */}
         <StatCard
-          label="Bank Balances (बैंक खाता)"
+          label="Bank Balances"
           value={inr(balances.bankCurrent)}
-          sub="NEFT / Cheque / RTGS Accounts (बैंक बैलेंस)"
+          sub="Current & Savings Accounts"
           icon={Landmark}
           tone="platinum"
         />
 
         {/* UPI & Digital */}
         <StatCard
-          label="UPI & Digital (ऑनलाइन / UPI)"
+          label="UPI & Digital"
           value={inr(balances.upiCurrent)}
-          sub="PhonePe / PayTM / GPay (डिजिटल रसीद)"
+          sub="PhonePe / PayTM / GPay Receipts"
           icon={Receipt}
           tone="diamond"
         />
       </div>
 
-      {/* Inflow vs Outflow vs Customer Udhar Summary Bar */}
+      {/* Inflow vs Outflow vs Customer Receivables Summary Bar */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-xl border border-emerald-300/60 dark:border-emerald-900/50 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 flex items-center justify-between shadow-2xs">
           <div className="flex items-center gap-3">
@@ -854,7 +854,7 @@ export function CashbookPage() {
             </div>
             <div>
               <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider block">
-                Total Money In / कुल पैसा आया (Inflow)
+                Total Money In (Credit / Inflow)
               </span>
               <span className="text-xl font-black text-emerald-950 dark:text-emerald-100">
                 {inr(balances.totalInflow)}
@@ -862,7 +862,7 @@ export function CashbookPage() {
             </div>
           </div>
           <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300 font-bold">
-            Jama / आवक (जमा)
+            Credit (Cr) / Inflow
           </Badge>
         </div>
 
@@ -873,7 +873,7 @@ export function CashbookPage() {
             </div>
             <div>
               <span className="text-xs font-bold text-rose-800 dark:text-rose-300 uppercase tracking-wider block">
-                Total Money Out / कुल पैसा दिया (Outflow)
+                Total Money Out (Debit / Outflow)
               </span>
               <span className="text-xl font-black text-rose-950 dark:text-rose-100">
                 {inr(balances.totalOutflow)}
@@ -881,7 +881,7 @@ export function CashbookPage() {
             </div>
           </div>
           <Badge className="bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300 font-bold">
-            Diya / खर्च (जावक)
+            Debit (Dr) / Outflow
           </Badge>
         </div>
 
@@ -892,25 +892,25 @@ export function CashbookPage() {
             </div>
             <div>
               <span className="text-xs font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wider block">
-                Customer Udhar / ग्राहकों की उधारी (Receivables)
+                Customer Receivables (Debit Due)
               </span>
               <span className="text-xl font-black text-amber-950 dark:text-amber-100">
                 {inr(customerDueSummary.totalDue)}
               </span>
               <span className="text-[11px] text-amber-700 dark:text-amber-400 block font-medium">
-                {customerDueSummary.count} {customerDueSummary.count === 1 ? "Bill Pending (बाकी बिल)" : "Bills Pending (बाकी बिल)"}
+                {customerDueSummary.count} {customerDueSummary.count === 1 ? "Pending Invoice" : "Pending Invoices"}
               </span>
             </div>
           </div>
           <Badge className="bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-300 font-bold">
-            Udhar / बाकी
+            Receivables (Dr)
           </Badge>
         </div>
       </div>
 
       {/* Main Cashbook Table Panel */}
       <Panel
-        title="Cashbook Transactions & Cash Ledger / रोकड़ बही व खाता विवरण"
+        title="Cashbook Transactions & Cash Ledger"
         subtitle={`Displaying ${filteredEntries.length} cashbook entries`}
         action={
           <div className="flex items-center gap-2">
@@ -940,9 +940,9 @@ export function CashbookPage() {
               <SelectValue placeholder="All Accounts" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Accounts (सभी खाते - Cash + Bank + UPI)</SelectItem>
-              <SelectItem value="CASH">Cash Counter (गल्ला / नकद)</SelectItem>
-              <SelectItem value="BANK">Bank Account (बैंक खाता)</SelectItem>
+              <SelectItem value="ALL">All Accounts (Cash + Bank + UPI)</SelectItem>
+              <SelectItem value="CASH">Cash Counter</SelectItem>
+              <SelectItem value="BANK">Bank Account</SelectItem>
               <SelectItem value="UPI">UPI / PhonePe / Paytm</SelectItem>
             </SelectContent>
           </Select>
@@ -952,10 +952,10 @@ export function CashbookPage() {
               <SelectValue placeholder="All Flow Types" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Flow Types (सभी लेन-देन)</SelectItem>
-              <SelectItem value="INFLOW">Paisa Aaya / आवक (Inflow)</SelectItem>
-              <SelectItem value="OUTFLOW">Paisa Diya / जावक (Outflow)</SelectItem>
-              <SelectItem value="TRANSFER">Self Transfers (आंतरिक ट्रांसफर)</SelectItem>
+              <SelectItem value="ALL">All Flow Types</SelectItem>
+              <SelectItem value="INFLOW">Receipt / Inflow (Credit)</SelectItem>
+              <SelectItem value="OUTFLOW">Payment / Outflow (Debit)</SelectItem>
+              <SelectItem value="TRANSFER">Self Transfers</SelectItem>
             </SelectContent>
           </Select>
 
@@ -964,9 +964,9 @@ export function CashbookPage() {
               <SelectValue placeholder="Date Range" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Time (सभी समय)</SelectItem>
-              <SelectItem value="TODAY">Today Only (आज का)</SelectItem>
-              <SelectItem value="THIS_MONTH">This Month (इस महीने)</SelectItem>
+              <SelectItem value="ALL">All Time</SelectItem>
+              <SelectItem value="TODAY">Today Only</SelectItem>
+              <SelectItem value="THIS_MONTH">This Month</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -976,14 +976,14 @@ export function CashbookPage() {
           <Table>
             <TableHeader className="bg-muted/50">
               <TableRow>
-                <TableHead className="w-[100px]">Date / दिनांक</TableHead>
+                <TableHead className="w-[100px]">Date</TableHead>
                 <TableHead className="w-[100px]">Voucher #</TableHead>
-                <TableHead>Account / खाता</TableHead>
-                <TableHead>Party / Particulars (विवरण)</TableHead>
-                <TableHead>Category / प्रकार</TableHead>
+                <TableHead>Account</TableHead>
+                <TableHead>Party / Particulars</TableHead>
+                <TableHead>Category</TableHead>
                 <TableHead>Payment Mode</TableHead>
-                <TableHead className="text-right">Inflow / आवक (₹)</TableHead>
-                <TableHead className="text-right">Outflow / जावक (₹)</TableHead>
+                <TableHead className="text-right">Inflow / Receipt (₹)</TableHead>
+                <TableHead className="text-right">Outflow / Payment (₹)</TableHead>
                 <TableHead className="w-[80px] text-center">Action</TableHead>
               </TableRow>
             </TableHeader>
@@ -1094,8 +1094,8 @@ export function CashbookPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="INFLOW">🟢 Paisa Aaya (Inflow / Jama)</SelectItem>
-                      <SelectItem value="OUTFLOW">🔴 Paisa Diya (Outflow / Expense)</SelectItem>
+                      <SelectItem value="INFLOW">🟢 Inflow / Receipt (Credit / Cr)</SelectItem>
+                      <SelectItem value="OUTFLOW">🔴 Outflow / Payment (Debit / Dr)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1110,9 +1110,9 @@ export function CashbookPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="CASH">💵 Cash Counter (Gulla)</SelectItem>
+                      <SelectItem value="CASH">💵 Cash Counter</SelectItem>
                       <SelectItem value="BANK">🏦 Bank Account (HDFC)</SelectItem>
-                      <SelectItem value="UPI">📱 UPI / PhonePe</SelectItem>
+                      <SelectItem value="UPI">📱 UPI / Digital</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1209,7 +1209,7 @@ export function CashbookPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="CASH">💵 Cash Counter (Gulla)</SelectItem>
+                      <SelectItem value="CASH">💵 Cash Counter</SelectItem>
                       <SelectItem value="BANK">🏦 HDFC Bank Account</SelectItem>
                       <SelectItem value="UPI">📱 UPI / PhonePe / Paytm</SelectItem>
                     </SelectContent>
@@ -1227,7 +1227,7 @@ export function CashbookPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="BANK">🏦 HDFC Bank Account</SelectItem>
-                      <SelectItem value="CASH">💵 Cash Counter (Gulla)</SelectItem>
+                      <SelectItem value="CASH">💵 Cash Counter</SelectItem>
                       <SelectItem value="UPI">📱 UPI / PhonePe / Paytm</SelectItem>
                     </SelectContent>
                   </Select>
@@ -1269,13 +1269,13 @@ export function CashbookPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal 3: Gulla Reconcile Denomination Counter */}
+      {/* Modal 3: Cash Drawer Reconcile Denomination Counter */}
       <Dialog open={isReconcileModalOpen} onOpenChange={setIsReconcileModalOpen}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
               <Calculator className="size-5" />
-              Daily Gulla Cash Reconcile (Denominations)
+              Daily Cash Drawer Reconciliation (Denominations)
             </DialogTitle>
             <DialogDescription>
               Count physical notes in the drawer and match with the software cash balance.
@@ -1323,7 +1323,7 @@ export function CashbookPage() {
             <div className="p-2.5 rounded-lg border text-center font-bold text-xs bg-card">
               {totalPhysicalDenomination === balances.cashCurrent ? (
                 <span className="text-emerald-600 flex items-center justify-center gap-1.5">
-                  <CheckCircle2 className="size-4" /> Gulla Tally Matched Perfectly!
+                  <CheckCircle2 className="size-4" /> Cash Drawer Tally Matched Perfectly!
                 </span>
               ) : (
                 <span className="text-amber-600">

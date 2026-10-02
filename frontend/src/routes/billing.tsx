@@ -1743,9 +1743,9 @@ Thank you for your business!`;
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Invoices Total" value={String(invoiceList.length)} sub={inr(totalInvoiceValue)} tone="gold" />
         <StatCard
-          label="Customer Due / Udhar (बाकी)"
+          label="Customer Balance Due (Receivable)"
           value={inr(totalPendingDue)}
-          sub={`${dueInvoicesCount} Pending / Udhar Invoices`}
+          sub={`${dueInvoicesCount} Pending Due Invoices`}
           tone="gold"
         />
         <StatCard label="Active Wholesale Bills" value={String(invoiceList.length)} sub="Live Metal Balances" tone="silver" />
@@ -1820,7 +1820,7 @@ Thank you for your business!`;
                 <TableHead className="text-right">Fine Gold (g)</TableHead>
                 <TableHead className="text-right">Bill Total (₹)</TableHead>
                 <TableHead className="text-right">Balance Due (₹)</TableHead>
-                <TableHead className="text-center">Status (उधार / चुकता)</TableHead>
+                <TableHead className="text-center">Status (Due / Paid)</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -1853,7 +1853,7 @@ Thank you for your business!`;
                         <span>{i.party || i.partyName}</span>
                         {balanceDue > 0 && (
                           <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 bg-rose-100 dark:bg-rose-950 px-1.5 py-0.2 rounded border border-rose-300">
-                            उधार
+                            Due
                           </span>
                         )}
                       </div>
@@ -1884,11 +1884,11 @@ Thank you for your business!`;
                     <TableCell className="text-center">
                       {balanceDue > 0 ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 shadow-2xs">
-                          ⚠️ उधार (Due: {inr(balanceDue)})
+                          ⚠️ Due: {inr(balanceDue)}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 shadow-2xs">
-                          ✓ चुकता (Paid)
+                          ✓ Paid (Settled)
                         </span>
                       )}
                     </TableCell>
