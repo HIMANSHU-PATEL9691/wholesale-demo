@@ -199,7 +199,7 @@ export const syncPurchaseOrderStockAndSupplier = async (saved: any): Promise<voi
           ratePerGram: rate,
           labourRate: lbrRate,
           labourOn: lbrOn,
-          currentStockValue: 0,
+          currentStockValue: Number(item.total !== undefined && item.total !== null && Number(item.total) > 0 ? item.total : (saved.amount || rate * net)) || 0,
           openingValue: 0,
           status: "In Stock",
           warehouse: (saved as any).warehouse || (item as any).warehouse || "",
@@ -217,7 +217,7 @@ export const syncPurchaseOrderStockAndSupplier = async (saved: any): Promise<voi
         lot.currentNetWeight = 0;
         lot.grossWeight = 0;
         lot.weight = 0;
-        lot.currentStockValue = 0;
+        lot.currentStockValue = Number(item.total !== undefined && item.total !== null && Number(item.total) > 0 ? item.total : (saved.amount || rate * net)) || 0;
         lot.openingQuantity = 0;
         lot.openingGrossWeight = 0;
         lot.openingNetWeight = 0;
@@ -232,6 +232,8 @@ export const syncPurchaseOrderStockAndSupplier = async (saved: any): Promise<voi
         await lot.save();
       }
 
+      const itemTotalCost = Number(item.total !== undefined && item.total !== null && Number(item.total) > 0 ? item.total : (saved.amount || rate * net)) || 0;
+
       await InventoryService.recordMovement({
         productId: String(lot._id),
         movementType: "PURCHASE",
@@ -241,7 +243,7 @@ export const syncPurchaseOrderStockAndSupplier = async (saved: any): Promise<voi
         grossWeight: gr,
         netWeight: net,
         rate: rate,
-        totalValue: item.total || rate * net,
+        totalValue: itemTotalCost,
         remarks: `${saved.series || "Purchase"} Voucher ${saved.no} confirmed from ${saved.supplier || "Supplier"}`,
       });
 

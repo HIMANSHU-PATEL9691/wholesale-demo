@@ -5,7 +5,7 @@ import LedgerEntry from "../models/LedgerEntry";
 import InventoryLot from "../models/InventoryLot";
 import Jobwork from "../models/Jobwork";
 import { parsePurityValue } from "../utils/purityUtils";
-import { LedgerService } from "../services/LedgerService";
+import { LedgerService, parseSafeDate } from "../services/LedgerService";
 import { InventoryService } from "../services/InventoryService";
 import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
 
@@ -49,13 +49,15 @@ export const createIssueVoucher = async (req: Request, res: Response): Promise<v
     const {
       series = "STK ISSUE M",
       billNo,
-      date = new Date().toISOString().split("T")[0],
+      date,
       karigarId,
       karigarName,
       isFinalVoucher = true,
       narration = "",
       items = [],
     } = req.body;
+
+    const { date: safeDateObj, dateStr: voucherDate } = parseSafeDate(date);
 
     if (!karigarId && !karigarName) {
       res.status(400).json({ error: "Karigar / Party selection is required" });
@@ -154,7 +156,7 @@ export const createIssueVoucher = async (req: Request, res: Response): Promise<v
       voucherType: "ISSUE",
       series,
       billNo: finalBillNo,
-      date,
+      date: voucherDate,
       karigarId: kId,
       karigarName: partyName,
       groupName: "KARIGAR",
@@ -238,7 +240,7 @@ export const createIssueVoucher = async (req: Request, res: Response): Promise<v
 
     // Ledger Entry for Debit
     await LedgerEntry.create({
-      date,
+      date: voucherDate,
       voucher: finalBillNo,
       vno: finalBillNo,
       party: partyName,
@@ -260,7 +262,8 @@ export const createIssueVoucher = async (req: Request, res: Response): Promise<v
         module: "KARIGAR",
         subModule: "KARIGAR_ISSUE_VOUCHER",
         transactionType: "KARIGAR_ISSUE",
-        transactionDate: new Date(date),
+        transactionDate: safeDateObj,
+        dateStr: voucherDate,
         referenceType: "KARIGAR_VOUCHER",
         referenceId: String(saved._id),
         referenceNumber: finalBillNo,
@@ -302,13 +305,15 @@ export const createReceiveVoucher = async (req: Request, res: Response): Promise
     const {
       series = "STK RECEIVE M",
       billNo,
-      date = new Date().toISOString().split("T")[0],
+      date,
       karigarId,
       karigarName,
       isFinalVoucher = true,
       narration = "",
       items = [],
     } = req.body;
+
+    const { date: safeDateObj, dateStr: voucherDate } = parseSafeDate(date);
 
     if (!karigarId && !karigarName) {
       res.status(400).json({ error: "Karigar / Party selection is required" });
@@ -407,7 +412,7 @@ export const createReceiveVoucher = async (req: Request, res: Response): Promise
       voucherType: "RECEIVE",
       series,
       billNo: finalBillNo,
-      date,
+      date: voucherDate,
       karigarId: kId,
       karigarName: partyName,
       groupName: "KARIGAR",
@@ -495,7 +500,7 @@ export const createReceiveVoucher = async (req: Request, res: Response): Promise
 
     // Ledger Entry for Credit
     await LedgerEntry.create({
-      date,
+      date: voucherDate,
       voucher: finalBillNo,
       vno: finalBillNo,
       party: partyName,
@@ -522,7 +527,7 @@ export const createReceiveVoucher = async (req: Request, res: Response): Promise
 export const createMultiKarigarProductionSettle = async (req: Request, res: Response): Promise<void> => {
   try {
     const {
-      date = new Date().toISOString().split("T")[0],
+      date,
       series = "STK RECEIVE M",
       itemName = "HAR",
       stamp = "22K",
@@ -535,6 +540,8 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
       karigar3,
       finalInventory,
     } = req.body;
+
+    const { date: safeDateObj, dateStr: voucherDate } = parseSafeDate(date);
 
     if (!karigar1 || (!karigar1.karigarId && !karigar1.karigarName)) {
       res.status(400).json({ error: "1st Karigar (Goldsmith / Ghadai) selection is required" });
@@ -620,7 +627,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
       voucherType: "RECEIVE",
       series,
       billNo: billNoK1,
-      date,
+      date: voucherDate,
       karigarId: k1Doc._id.toString(),
       karigarName: k1Doc.name,
       groupName: "KARIGAR",
@@ -646,7 +653,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
     await k1Doc.save();
 
     await LedgerEntry.create({
-      date,
+      date: voucherDate,
       voucher: billNoK1,
       vno: billNoK1,
       party: k1Doc.name,
@@ -666,7 +673,8 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
         module: "KARIGAR",
         subModule: "STAGE1_GOLDSMITH_RECEIVE",
         transactionType: "KARIGAR_RECEIVE",
-        transactionDate: new Date(date),
+        transactionDate: safeDateObj,
+        dateStr: voucherDate,
         referenceType: "KARIGAR_VOUCHER",
         referenceId: String(savedVchK1._id),
         referenceNumber: billNoK1,
@@ -731,7 +739,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
         voucherType: "RECEIVE",
         series,
         billNo: billNoK2,
-        date,
+        date: voucherDate,
         karigarId: k2Doc._id.toString(),
         karigarName: k2Doc.name,
         groupName: "KARIGAR",
@@ -756,7 +764,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
       await k2Doc.save();
 
       await LedgerEntry.create({
-        date,
+        date: voucherDate,
         voucher: billNoK2,
         vno: billNoK2,
         party: k2Doc.name,
@@ -776,7 +784,8 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
           module: "KARIGAR",
           subModule: "STAGE2_STONE_SETTING_CREDIT",
           transactionType: "KARIGAR_RECEIVE",
-          transactionDate: new Date(date),
+          transactionDate: safeDateObj,
+          dateStr: voucherDate,
           referenceType: "KARIGAR_VOUCHER",
           referenceId: String(savedVchK2._id),
           referenceNumber: billNoK2,
@@ -849,7 +858,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
           voucherType: "ISSUE",
           series: "STK ISSUE M",
           billNo: billNoK3Issue,
-          date,
+          date: voucherDate,
           karigarId: k3Doc._id.toString(),
           karigarName: k3Doc.name,
           groupName: "KARIGAR",
@@ -869,7 +878,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
         createdVouchers.karigar3Issue = savedVchK3Issue;
 
         await LedgerEntry.create({
-          date,
+          date: voucherDate,
           voucher: billNoK3Issue,
           vno: billNoK3Issue,
           party: k3Doc.name,
@@ -889,7 +898,8 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
             module: "KARIGAR",
             subModule: "STAGE3_POLISH_DIFF_DEDUCTED",
             transactionType: "KARIGAR_ISSUE",
-            transactionDate: new Date(date),
+            transactionDate: safeDateObj,
+            dateStr: voucherDate,
             referenceType: "KARIGAR_VOUCHER",
             referenceId: String(savedVchK3Issue._id),
             referenceNumber: billNoK3Issue,
@@ -937,7 +947,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
           voucherType: "RECEIVE",
           series: "STK RECEIVE M",
           billNo: billNoK3Receive,
-          date,
+          date: voucherDate,
           karigarId: k3Doc._id.toString(),
           karigarName: k3Doc.name,
           groupName: "KARIGAR",
@@ -958,7 +968,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
         createdVouchers.karigar3 = savedVchK3Receive;
 
         await LedgerEntry.create({
-          date,
+          date: voucherDate,
           voucher: billNoK3Receive,
           vno: billNoK3Receive,
           party: k3Doc.name,
@@ -978,7 +988,8 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
             module: "KARIGAR",
             subModule: "STAGE3_POLISH_LABOUR_CREDIT",
             transactionType: "KARIGAR_RECEIVE",
-            transactionDate: new Date(date),
+            transactionDate: safeDateObj,
+            dateStr: voucherDate,
             referenceType: "KARIGAR_VOUCHER",
             referenceId: String(savedVchK3Receive._id),
             referenceNumber: billNoK3Receive,

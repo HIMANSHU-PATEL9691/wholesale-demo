@@ -162,7 +162,9 @@ export class InventoryService {
       item.currentNetWeight = Number((curNet + netWeightIn).toFixed(3));
       item.weight = item.currentNetWeight;
       item.grossWeight = item.currentGrossWeight;
-      if (item.ratePerGram && Number(item.ratePerGram) > 0) {
+      if (params.totalValue !== undefined && params.totalValue !== null && Number(params.totalValue) > 0) {
+        item.currentStockValue = (item.currentStockValue || 0) + Number(params.totalValue);
+      } else if (item.ratePerGram && Number(item.ratePerGram) > 0) {
         item.currentStockValue = Math.round(item.currentNetWeight * Number(item.ratePerGram));
       } else {
         item.currentStockValue = 0;
@@ -184,7 +186,11 @@ export class InventoryService {
       }
       item.pieces = remPcs;
 
-      if (item.ratePerGram && Number(item.ratePerGram) > 0) {
+      if (item.currentNetWeight <= 0) {
+        item.currentStockValue = 0;
+      } else if (params.totalValue !== undefined && params.totalValue !== null && Number(params.totalValue) > 0) {
+        item.currentStockValue = Math.max(0, (item.currentStockValue || 0) - Number(params.totalValue));
+      } else if (item.ratePerGram && Number(item.ratePerGram) > 0) {
         item.currentStockValue = Math.round(item.currentNetWeight * Number(item.ratePerGram));
       } else {
         item.currentStockValue = 0;
@@ -212,10 +218,12 @@ export class InventoryService {
       }
       item.availableQuantity = Math.max(0, item.pieces - (item.reservedQuantity || 0));
       item.goldFineWeight = Number(((item.currentNetWeight * effTunch) / 100).toFixed(3));
-      if (item.ratePerGram && Number(item.ratePerGram) > 0) {
-        item.currentStockValue = Math.round(item.currentNetWeight * Number(item.ratePerGram));
-      } else {
-        item.currentStockValue = 0;
+      if (item.currentStockValue === undefined || item.currentStockValue === null || item.currentStockValue <= 0) {
+        if (item.ratePerGram && Number(item.ratePerGram) > 0) {
+          item.currentStockValue = Math.round(item.currentNetWeight * Number(item.ratePerGram));
+        } else {
+          item.currentStockValue = 0;
+        }
       }
       const isLowPieces = item.pieces > 0 && item.pieces <= (item.reorderLevel || 2);
       const isLowWeight = (item.minimumStock || 0) > 0 && item.currentNetWeight <= item.minimumStock;
@@ -597,7 +605,7 @@ export class InventoryService {
       } else {
         item.availableQuantity = Math.max(0, item.pieces - (item.reservedQuantity || 0));
         item.goldFineWeight = Number(((item.currentNetWeight * effTunch) / 100).toFixed(3));
-        if (item.ratePerGram && item.ratePerGram > 0) {
+        if ((!item.currentStockValue || item.currentStockValue <= 0) && item.ratePerGram && item.ratePerGram > 0) {
           item.currentStockValue = Math.round(item.currentNetWeight * item.ratePerGram);
         }
         item.status = item.pieces <= (item.reorderLevel || 2) || item.currentNetWeight <= 50 ? "Low Stock" : "In Stock";

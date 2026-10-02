@@ -5,6 +5,44 @@ import Customer from "../models/Customer";
 import Supplier from "../models/Supplier";
 import Karigar from "../models/Karigar";
 
+export function parseSafeDate(input?: Date | string | number | null): { date: Date; dateStr: string } {
+  let dateObj: Date;
+
+  if (input instanceof Date) {
+    if (!isNaN(input.getTime())) {
+      dateObj = input;
+    } else {
+      dateObj = new Date();
+    }
+  } else if (typeof input === "string" && input.trim()) {
+    const trimmed = input.trim();
+    // Check for DD/MM/YYYY or DD-MM-YYYY (e.g., 31/10/2026 or 01-10-2026)
+    const ddmmyyyyMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (ddmmyyyyMatch) {
+      const day = parseInt(ddmmyyyyMatch[1], 10);
+      const month = parseInt(ddmmyyyyMatch[2], 10) - 1;
+      const year = parseInt(ddmmyyyyMatch[3], 10);
+      const parsed = new Date(year, month, day);
+      dateObj = !isNaN(parsed.getTime()) ? parsed : new Date();
+    } else {
+      const parsed = new Date(trimmed);
+      dateObj = !isNaN(parsed.getTime()) ? parsed : new Date();
+    }
+  } else if (typeof input === "number" && !isNaN(input)) {
+    const parsed = new Date(input);
+    dateObj = !isNaN(parsed.getTime()) ? parsed : new Date();
+  } else {
+    dateObj = new Date();
+  }
+
+  const year = dateObj.getFullYear();
+  const month = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const day = String(dateObj.getDate()).padStart(2, "0");
+  const dateStr = `${year}-${month}-${day}`;
+
+  return { date: dateObj, dateStr };
+}
+
 export interface RecordTransactionParams {
   tenantId?: string;
   branchId?: string;
@@ -12,7 +50,8 @@ export interface RecordTransactionParams {
   module: LedgerModule;
   subModule?: string;
   transactionType: string;
-  transactionDate?: Date;
+  transactionDate?: Date | string | number | null;
+  dateStr?: string;
 
   referenceType: string;
   referenceId: string;
@@ -73,8 +112,8 @@ export class LedgerService {
    */
   public static async recordTransaction(params: RecordTransactionParams): Promise<IUniversalLedgerEntry> {
     const tenantId = params.tenantId || "default-tenant";
-    const txDate = params.transactionDate || new Date();
-    const dateStr = txDate.toISOString().split("T")[0];
+    const { date: txDate, dateStr: calculatedDateStr } = parseSafeDate(params.transactionDate);
+    const dateStr = params.dateStr || calculatedDateStr;
 
     const inQty = params.inQuantity !== undefined ? params.inQuantity : (params.quantity && params.quantity > 0 ? params.quantity : 0);
     const outQty = params.outQuantity !== undefined ? params.outQuantity : 0;
@@ -258,9 +297,12 @@ export class LedgerService {
 
     if (params.startDate || params.endDate) {
       filter.transactionDate = {};
-      if (params.startDate) filter.transactionDate.$gte = new Date(params.startDate);
+      if (params.startDate) {
+        const { date: sDate } = parseSafeDate(params.startDate);
+        filter.transactionDate.$gte = sDate;
+      }
       if (params.endDate) {
-        const eDate = new Date(params.endDate);
+        const { date: eDate } = parseSafeDate(params.endDate);
         eDate.setHours(23, 59, 59, 999);
         filter.transactionDate.$lte = eDate;
       }

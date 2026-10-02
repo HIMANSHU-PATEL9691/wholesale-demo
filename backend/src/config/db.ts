@@ -7,7 +7,12 @@ import path from "path";
 dotenv.config({ path: path.join(__dirname, "../../.env") });
 dotenv.config();
 
-// Force IPv4 first DNS lookup to prevent IPv6 DNS resolution delays on Windows for MongoDB Atlas SRV hostnames
+// Set reliable Public DNS resolvers (Google + Cloudflare) and force IPv4 first to prevent querySrv ETIMEOUT / ECONNREFUSED on Windows/ISPs
+try {
+  dns.setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
+} catch {
+  // ignore if restricted
+}
 dns.setDefaultResultOrder("ipv4first");
 
 let isConnecting = false;

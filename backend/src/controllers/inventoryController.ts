@@ -83,7 +83,9 @@ export const getLots = async (req: Request, res: Response): Promise<void> => {
       }
 
       const rateVal = Number(item.ratePerGram) || 0;
-      const stockVal = rateVal > 0 ? Math.round(curNet * rateVal) : 0;
+      const stockVal = item.currentStockValue !== undefined && item.currentStockValue !== null && Number(item.currentStockValue) > 0
+        ? Number(item.currentStockValue)
+        : (rateVal > 0 ? Math.round(curNet * rateVal) : 0);
 
       return {
         ...item,
@@ -98,19 +100,6 @@ export const getLots = async (req: Request, res: Response): Promise<void> => {
         status: item.status && item.status !== "Out of Stock" ? item.status : "In Stock",
       };
     });
-
-    // Also auto-heal database records if any unrated lot had lingering invoice value
-    await InventoryLot.updateMany(
-      {
-        $or: [
-          { ratePerGram: { $exists: false } },
-          { ratePerGram: 0 },
-          { ratePerGram: null },
-        ],
-        currentStockValue: { $gt: 0 },
-      },
-      { $set: { currentStockValue: 0 } }
-    );
 
     res.json(syncedLots);
   } catch (error) {
@@ -636,8 +625,12 @@ export const getStockValuation = async (req: Request, res: Response): Promise<vo
     const items = await InventoryLot.find({ tenantId }).lean();
 
     const itemsValuation = items.map((item) => {
-      const avgCost = item.ratePerGram || (item.currentStockValue && item.currentNetWeight ? item.currentStockValue / item.currentNetWeight : 0);
-      const totalVal = item.currentStockValue || avgCost * (item.currentNetWeight || item.pieces || 0);
+      const totalVal = (item.currentStockValue !== undefined && item.currentStockValue !== null && Number(item.currentStockValue) > 0)
+        ? Number(item.currentStockValue)
+        : (item.ratePerGram ? Math.round((item.currentNetWeight || item.weight || 0) * item.ratePerGram) : 0);
+      const avgCost = (item.currentNetWeight || item.weight) && totalVal > 0 
+        ? totalVal / (item.currentNetWeight || item.weight || 1) 
+        : (item.ratePerGram || 0);
 
       return {
         _id: item._id,
