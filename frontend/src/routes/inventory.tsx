@@ -1267,7 +1267,7 @@ export function InventoryPage() {
                               {stamp}
                             </Badge>
                           </TableCell>
-                          <TableCell className="num text-right font-bold text-[11px] px-1.5 py-1.5">{pcs > 0 ? pcs : "—"}</TableCell>
+                          <TableCell className="num text-right font-bold text-[11px] px-1.5 py-1.5">{pcs !== undefined ? pcs : 0}</TableCell>
                           <TableCell className="num text-right font-semibold text-[11px] px-1.5 py-1.5">{grams(gr)}</TableCell>
                           <TableCell className="num text-right font-semibold text-[11px] text-slate-700 dark:text-slate-300 px-1.5 py-1.5">{grams(less)}</TableCell>
                           <TableCell className="num text-right font-bold text-[11px] text-amber-950 dark:text-amber-100 px-1.5 py-1.5">{grams(net)}</TableCell>

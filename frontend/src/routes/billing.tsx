@@ -370,7 +370,7 @@ export function BillingPage() {
 
   // Dynamic Line Items State
   const [lineItems, setLineItems] = useState<WholesaleBillItem[]>([
-    { id: "1", type: "S", description: "", stamp: "22K", netWt: 0, touch: 91.6, labour: 0, rate: 9000, fineGold: 0, amount: 0 },
+    { id: "1", type: "S", description: "", stamp: "22K", netWt: 0, touch: 91.6, labour: 0, rate: 0, fineGold: 0, amount: 0 },
   ]);
 
   // Payment Summary State
@@ -429,9 +429,9 @@ export function BillingPage() {
           netWt: Number(item.netWt ?? 0),
           touch: Number(item.touch ?? 91.6),
           labour: Number(item.labour ?? 0),
-          rate: Number(item.rate ?? (item.amount && item.netWt ? Math.round(item.amount / item.netWt) : 9000)),
+          rate: Number(item.rate ?? (item.amount && item.netWt ? Math.round(item.amount / item.netWt) : 0)),
           fineGold: Number(item.fineGold ?? Number(((item.netWt || 0) * ((item.touch || 91.6) / 100)).toFixed(3))),
-          amount: Number(item.amount ?? Math.round((item.netWt || 0) * (item.rate || 9000))),
+          amount: Number(item.amount ?? (item.rate ? Math.round((item.netWt || 0) * item.rate) : 0)),
           remark: item.remark || "",
           lotId: item.lotId,
         }))
@@ -439,7 +439,7 @@ export function BillingPage() {
     } else {
       const fallbackNet = Number(fullInv.netWt || fullInv.taxable || fullInv.total || inv.total || 0);
       const fallbackAmount = Number(fullInv.total || fullInv.taxable || inv.total || 0);
-      const fallbackRate = fallbackNet > 0 && fallbackAmount > 0 ? Math.round(fallbackAmount / fallbackNet) : 9000;
+      const fallbackRate = fallbackNet > 0 && fallbackAmount > 0 ? Math.round(fallbackAmount / fallbackNet) : 0;
 
       setLineItems([
         {
@@ -528,7 +528,7 @@ export function BillingPage() {
     setRoundOffSundryAmount(0);
 
     setLineItems([
-      { id: "1", type: "S", description: "", netWt: 0, touch: 92, labour: 0, rate: 9000, fineGold: 0, amount: 0 },
+      { id: "1", type: "S", description: "", stamp: "22K", netWt: 0, touch: 91.6, labour: 0, rate: 0, fineGold: 0, amount: 0 },
     ]);
 
     const lots = await getLotsApi();
@@ -917,9 +917,9 @@ Thank you for your business!`;
 
                 <!-- 4. Grand Total Row -->
                 <tr class="grand-row font-bold">
-                  <td colspan="9" class="text-right" style="text-transform: uppercase; font-size: 11px;">Grand Total (Invoice Amount)</td>
+                  <td colspan="9" class="text-right" style="text-transform: uppercase; font-size: 11px;">${grandTotalAmt > 0 ? 'Grand Total (Invoice Amount)' : 'Grand Total (Pure Metal Weight)'}</td>
                   <td class="text-right font-mono" style="font-weight: 900; color: #78350f;">G ${totalFineGold.toFixed(3)}</td>
-                  <td class="text-right font-mono" style="font-weight: 900; font-size: 12px;">₹${grandTotalAmt.toFixed(2)}</td>
+                  <td class="text-right font-mono" style="font-weight: 900; font-size: 12px; color: ${grandTotalAmt > 0 ? '#000000' : '#78350f'};">${grandTotalAmt > 0 ? `₹${grandTotalAmt.toFixed(2)}` : `${totalFineGold.toFixed(3)}g Fine`}</td>
                 </tr>
 
                 <!-- 5. Payment Received (Paid) Row -->
@@ -930,20 +930,20 @@ Thank you for your business!`;
                     ${onlineAmt > 0 ? `<span style="font-family: monospace; color: #1e293b;">${onlineType}: ₹${onlineAmt.toFixed(2)}</span>` : ''}
                     ${totalPaidAmt === 0 ? `<span style="color: #64748b; font-style: italic;">No advance payment recorded</span>` : ''}
                   </td>
-                  <td class="text-right font-mono" style="font-weight: bold; color: #065f46;">${totalPaidAmt > 0 ? 'PAID' : 'NIL'}</td>
+                  <td class="text-right font-mono" style="font-weight: bold; color: #065f46;">${totalPaidAmt > 0 ? 'PAID' : (grandTotalAmt === 0 && totalFineGold > 0 ? 'METAL' : 'NIL')}</td>
                   <td class="text-right font-mono" style="font-weight: 900; color: #047857; font-size: 12px;">₹${totalPaidAmt.toFixed(2)}</td>
                 </tr>
 
                 <!-- 6. Balance Due / Pending Row -->
-                <tr class="due-row" style="background: ${balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4'}; color: ${balanceDueAmt > 0 ? '#881337' : '#14532d'};">
+                <tr class="due-row" style="background: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4') : '#fffbeb'}; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#881337' : '#14532d') : '#78350f'};">
                   <td colspan="9" class="text-right" style="text-transform: uppercase; font-size: 11px;">
-                    ${balanceDueAmt > 0 ? 'Balance Due (Pending Amount)' : 'Balance Due (Status: Fully Settled)'}
+                    ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? 'Balance Due (Pending Amount)' : 'Balance Due (Status: Fully Settled)') : 'Metal Due (Pending Fine Gold Balance)'}
                   </td>
-                  <td class="text-right font-mono" style="font-weight: 900; color: ${balanceDueAmt > 0 ? '#b91c1c' : '#15803d'};">
-                    ${balanceDueAmt > 0 ? 'DUE' : 'PAID'}
+                  <td class="text-right font-mono" style="font-weight: 900; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#b91c1c' : '#15803d') : '#78350f'};">
+                    ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? 'DUE' : 'PAID') : 'FINE DUE'}
                   </td>
-                  <td class="text-right font-mono" style="font-weight: 900; font-size: 13px; color: ${balanceDueAmt > 0 ? '#b91c1c' : '#15803d'};">
-                    ₹${balanceDueAmt.toFixed(2)}
+                  <td class="text-right font-mono" style="font-weight: 900; font-size: 13px; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#b91c1c' : '#15803d') : '#78350f'};">
+                    ${grandTotalAmt > 0 ? `₹${balanceDueAmt.toFixed(2)}` : `${totalFineGold.toFixed(3)}g Fine`}
                   </td>
                 </tr>
 
@@ -951,7 +951,7 @@ Thank you for your business!`;
                 <tr class="closing-row font-bold">
                   <td colspan="9" class="text-right" style="text-transform: uppercase;">Closing Balance Summary</td>
                   <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">${totalFineGold > 0 ? `G ${totalFineGold.toFixed(3)}` : 'Nil'}</td>
-                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">${balanceDueAmt > 0 ? `₹${balanceDueAmt.toFixed(2)} Due` : '₹0.00 (Nil)'}</td>
+                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? `₹${balanceDueAmt.toFixed(2)} Due` : '₹0.00 (Nil)') : `${totalFineGold.toFixed(3)}g Fine Due`}</td>
                 </tr>
               </tbody>
             </table>
@@ -959,8 +959,8 @@ Thank you for your business!`;
             <!-- 3-Box Financial Summary Cards -->
             <div class="summary-cards">
               <div class="summary-card" style="background: #ffffff;">
-                <div style="font-size: 9.5px; font-weight: bold; color: #64748b; text-transform: uppercase;">Total Bill Amount</div>
-                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: #0f172a; margin-top: 2px;">₹${grandTotalAmt.toFixed(2)}</div>
+                <div style="font-size: 9.5px; font-weight: bold; color: #64748b; text-transform: uppercase;">${grandTotalAmt > 0 ? 'Total Bill Amount' : 'Invoice Metal Fine'}</div>
+                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: #0f172a; margin-top: 2px;">${grandTotalAmt > 0 ? `₹${grandTotalAmt.toFixed(2)}` : `${totalFineGold.toFixed(3)}g`}</div>
                 <div style="font-size: 9.5px; font-weight: bold; color: #78350f; font-family: monospace;">Fine: ${totalFineGold.toFixed(3)}g</div>
               </div>
               <div class="summary-card" style="background: #f0fdf4; border-color: #a7f3d0;">
@@ -970,11 +970,11 @@ Thank you for your business!`;
                   ${cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : `₹0 Paid`}
                 </div>
               </div>
-              <div class="summary-card" style="background: ${balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4'}; border-color: ${balanceDueAmt > 0 ? '#fecdd3' : '#a7f3d0'};">
-                <div style="font-size: 9.5px; font-weight: bold; color: ${balanceDueAmt > 0 ? '#9f1239' : '#065f46'}; text-transform: uppercase;">Balance Due</div>
-                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: ${balanceDueAmt > 0 ? '#be123c' : '#047857'}; margin-top: 2px;">₹${balanceDueAmt.toFixed(2)}</div>
-                <div style="font-size: 9.5px; font-weight: bold; color: ${balanceDueAmt > 0 ? '#be123c' : '#047857'}; text-transform: uppercase;">
-                  ${balanceDueAmt > 0 ? '● Pending Payment' : '✓ Paid in Full'}
+              <div class="summary-card" style="background: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4') : '#fffbeb'}; border-color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fecdd3' : '#a7f3d0') : '#fde68a'};">
+                <div style="font-size: 9.5px; font-weight: bold; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#9f1239' : '#065f46') : '#78350f'}; text-transform: uppercase;">${grandTotalAmt > 0 ? 'Balance Due' : 'Metal Fine Due'}</div>
+                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#be123c' : '#047857') : '#78350f'}; margin-top: 2px;">${grandTotalAmt > 0 ? `₹${balanceDueAmt.toFixed(2)}` : `${totalFineGold.toFixed(3)}g Fine`}</div>
+                <div style="font-size: 9.5px; font-weight: bold; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#be123c' : '#047857') : '#78350f'}; text-transform: uppercase;">
+                  ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '● Pending Payment' : '✓ Paid in Full') : '● Metal Due on Khata'}
                 </div>
               </div>
             </div>
@@ -1103,7 +1103,7 @@ Thank you for your business!`;
       netWt: 0,
       touch: 91.6,
       wstg: 0,
-      rate: 9000,
+      rate: 0,
       labour: 0,
       labourOn: "Per Gm",
       otherCharges: 0,
@@ -1177,7 +1177,9 @@ Thank you for your business!`;
         }
 
         // Line Total (₹) calculated using Fine Wt (fineGold) * Gold Rate
-        if (rt > 0 || lbr > 0 || !updated.amount) {
+        if (rt === 0 && lbr === 0) {
+          updated.amount = 0;
+        } else if (rt > 0 || lbr > 0) {
           const baseAmt = updated.fineGold * rt;
           updated.amount = Math.round(baseAmt + lbrAmt);
         }
@@ -1284,8 +1286,8 @@ Thank you for your business!`;
 
     const effectiveTouch = touchVal + wstgVal;
     const fineVal = Number((netWtVal * (effectiveTouch / 100)).toFixed(3));
-    const defaultRate = Number(lot.ratePerGram) || 9000;
-    const calculatedAmt = Math.round(netWtVal * defaultRate);
+    const defaultRate = Number(lot.ratePerGram) || 0;
+    const calculatedAmt = defaultRate > 0 ? Math.round(fineVal * defaultRate) : 0;
 
     setLineItems((prev) =>
       prev.map((item) => {
@@ -1310,7 +1312,7 @@ Thank you for your business!`;
       })
     );
 
-    toast.info(`Selected Inventory Item "${nameVal}"! Auto-filled Net Wt: ${netWtVal}g, Amount: ₹${calculatedAmt}`);
+    toast.info(`Selected Inventory Item "${nameVal}"! Auto-filled Net Wt: ${netWtVal}g, Fine Wt: ${fineVal}g`);
   };
 
   // Filter Customers based on search term
@@ -1385,7 +1387,14 @@ Thank you for your business!`;
       ? rawNo
       : `INV-${String(rawNo.replace(/\D/g, "") || "1").padStart(4, "0")}`;
 
-    const invoiceStatus = balanceDue <= 0 ? "Paid" : totalPaid > 0 ? "Partially Paid" : "Unpaid";
+    const invoiceStatus =
+      grandTotal === 0 && (totalSalesFineGold > 0 || totalSalesNetWt > 0)
+        ? "Metal Due"
+        : balanceDue <= 0
+        ? "Paid"
+        : totalPaid > 0
+        ? "Partially Paid"
+        : "Unpaid";
 
     const newBill: WholesaleBill = {
       billNo: formattedBillNo,
@@ -1869,26 +1878,40 @@ Thank you for your business!`;
                     <TableCell className="num text-right font-extrabold text-blue-700 dark:text-blue-400">
                       {fineGoldSum.toFixed(3)} g
                     </TableCell>
-                    <TableCell className="num text-right font-black text-slate-950 dark:text-slate-100">{inr(totalAmt)}</TableCell>
+                    <TableCell className="num text-right font-black text-slate-950 dark:text-slate-100">
+                      {totalAmt > 0 ? inr(totalAmt) : <span className="text-amber-800 dark:text-amber-300 font-bold">{fineGoldSum.toFixed(3)}g (Metal)</span>}
+                    </TableCell>
                     <TableCell className="num text-right font-black">
-                      {balanceDue > 0 ? (
-                        <span className="text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20 text-xs font-black">
-                          {inr(balanceDue)}
-                        </span>
+                      {totalAmt > 0 ? (
+                        balanceDue > 0 ? (
+                          <span className="text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20 text-xs font-black">
+                            {inr(balanceDue)}
+                          </span>
+                        ) : (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold text-xs bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                            ₹0 (Paid)
+                          </span>
+                        )
                       ) : (
-                        <span className="text-emerald-600 dark:text-emerald-400 font-bold text-xs bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                          ₹0 (Paid)
+                        <span className="text-amber-800 dark:text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 text-xs font-black">
+                          {fineGoldSum.toFixed(3)}g Fine Due
                         </span>
                       )}
                     </TableCell>
                     <TableCell className="text-center">
-                      {balanceDue > 0 ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 shadow-2xs">
-                          ⚠️ Due: {inr(balanceDue)}
-                        </span>
+                      {totalAmt > 0 ? (
+                        balanceDue > 0 ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 shadow-2xs">
+                            ⚠️ Due: {inr(balanceDue)}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 shadow-2xs">
+                            ✓ Paid (Settled)
+                          </span>
+                        )
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 shadow-2xs">
-                          ✓ Paid (Settled)
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 shadow-2xs">
+                          ✨ Metal Due: {fineGoldSum.toFixed(3)}g
                         </span>
                       )}
                     </TableCell>
@@ -2334,7 +2357,7 @@ Thank you for your business!`;
                             data-so-r={index}
                             data-so-c={5}
                             type="number"
-                            value={item.pieces || 1}
+                            value={item.pieces !== undefined && item.pieces !== null ? item.pieces : 1}
                             onChange={(e) => updateLineItem(item.id, "pieces", Number(e.target.value))}
                             onKeyDown={(e) => handleKeyDownGrid(e, index, 5)}
                             className="w-full h-7 px-1 text-xs text-center font-bold bg-transparent border-0 rounded-none focus:bg-slate-100 dark:focus:bg-slate-800"
@@ -2699,8 +2722,8 @@ Thank you for your business!`;
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-muted-foreground font-semibold">Due:</span>
-                    <strong className={`font-black ${balanceDue > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
-                      {inr(Math.max(0, balanceDue))}
+                    <strong className={`font-black ${grandTotal > 0 ? (balanceDue > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400") : "text-amber-700 dark:text-amber-400 font-mono"}`}>
+                      {grandTotal > 0 ? inr(Math.max(0, balanceDue)) : `${totalSalesFineGold.toFixed(3)}g Fine Due`}
                     </strong>
                   </div>
                 </div>
@@ -2719,7 +2742,7 @@ Thank you for your business!`;
                   </div>
                   <div className="bg-white dark:bg-slate-950 p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs">
                     <span className="text-[9px] text-muted-foreground font-semibold block uppercase tracking-wider">Invoice Total</span>
-                    <span className="text-xs font-black text-foreground">{inr(grandTotal)}</span>
+                    <span className="text-xs font-black text-foreground">{grandTotal > 0 ? inr(grandTotal) : `${totalSalesFineGold.toFixed(3)}g Fine`}</span>
                   </div>
                 </div>
 
@@ -2745,7 +2768,7 @@ Thank you for your business!`;
                     <div className="border-l border-slate-700 pl-3">
                       <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Amount Due</span>
                       <span className="text-base font-black text-emerald-400">
-                        {inr(selectedCustomerKhata.cashAmount + grandTotal - totalPaid)}
+                        {grandTotal > 0 || selectedCustomerKhata.cashAmount !== 0 ? inr(selectedCustomerKhata.cashAmount + grandTotal - totalPaid) : "₹0.00 (Metal Only)"}
                       </span>
                     </div>
                   </div>
@@ -3253,19 +3276,21 @@ Thank you for your business!`;
                         </tr>
 
                         {/* 6. Balance Due / Due Row */}
-                        <tr className={`font-black border-b-2 border-slate-900 ${balanceDueAmt > 0 ? "bg-rose-50/90 text-rose-950" : "bg-emerald-50/90 text-emerald-950"}`}>
+                        <tr className={`font-black border-b-2 border-slate-900 ${balanceDueAmt > 0 ? "bg-rose-50/90 text-rose-950" : (grandTotalAmt === 0 && totalFine > 0) ? "bg-amber-50/90 text-amber-950" : "bg-emerald-50/90 text-emerald-950"}`}>
                           <td colSpan={9} className="border-r border-slate-900 p-1.5 text-right uppercase tracking-wider text-[11px]">
-                            {balanceDueAmt > 0 ? "Balance Due (Pending Amount)" : "Balance Due (Status: Fully Settled)"}
+                            {balanceDueAmt > 0 ? "Balance Due (Pending Amount)" : (grandTotalAmt === 0 && totalFine > 0) ? "Metal Due (Pending Pure Gold Fine)" : "Balance Due (Status: Fully Settled)"}
                           </td>
                           <td className="border-r border-slate-900 p-1.5 text-right font-mono text-[10.5px]">
                             {balanceDueAmt > 0 ? (
                               <span className="text-rose-700 font-black tracking-wider uppercase">DUE</span>
+                            ) : (grandTotalAmt === 0 && totalFine > 0) ? (
+                              <span className="text-amber-700 font-black tracking-wider uppercase">METAL DUE</span>
                             ) : (
                               <span className="text-emerald-700 font-black tracking-wider uppercase">PAID</span>
                             )}
                           </td>
-                          <td className={`p-1.5 text-right font-mono font-black text-[12px] ${balanceDueAmt > 0 ? "text-rose-700" : "text-emerald-700"}`}>
-                            ₹{balanceDueAmt.toFixed(2)}
+                          <td className={`p-1.5 text-right font-mono font-black text-[12px] ${balanceDueAmt > 0 ? "text-rose-700" : (grandTotalAmt === 0 && totalFine > 0) ? "text-amber-700" : "text-emerald-700"}`}>
+                            {grandTotalAmt === 0 && totalFine > 0 ? `G ${totalFine.toFixed(3)}` : `₹${balanceDueAmt.toFixed(2)}`}
                           </td>
                         </tr>
 
@@ -3278,7 +3303,7 @@ Thank you for your business!`;
                             {totalFine > 0 ? `G ${totalFine.toFixed(3)}` : "Nil"}
                           </td>
                           <td className="p-1.5 text-right font-mono text-amber-400 font-black">
-                            {balanceDueAmt > 0 ? `₹${balanceDueAmt.toFixed(2)} Due` : "₹0.00 (Nil)"}
+                            {balanceDueAmt > 0 ? `₹${balanceDueAmt.toFixed(2)} Due` : (grandTotalAmt === 0 && totalFine > 0) ? `${totalFine.toFixed(3)}g Metal Due` : "₹0.00 (Nil)"}
                           </td>
                         </tr>
                       </>
@@ -3321,15 +3346,15 @@ Thank you for your business!`;
                       {cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : `₹0 Paid`}
                     </div>
                   </div>
-                  <div className={`p-2.5 border rounded text-center shadow-2xs ${balanceDueAmt > 0 ? "bg-rose-50/60 border-rose-300" : "bg-emerald-50/60 border-emerald-300"}`}>
-                    <div className={`text-[10px] font-bold uppercase tracking-wider ${balanceDueAmt > 0 ? "text-rose-800" : "text-emerald-800"}`}>
-                      Balance Due
+                  <div className={`p-2.5 border rounded text-center shadow-2xs ${balanceDueAmt > 0 ? "bg-rose-50/60 border-rose-300" : (grandTotalAmt === 0 && totalFine > 0) ? "bg-amber-50/60 border-amber-300" : "bg-emerald-50/60 border-emerald-300"}`}>
+                    <div className={`text-[10px] font-bold uppercase tracking-wider ${balanceDueAmt > 0 ? "text-rose-800" : (grandTotalAmt === 0 && totalFine > 0) ? "text-amber-800" : "text-emerald-800"}`}>
+                      {grandTotalAmt === 0 && totalFine > 0 ? "Fine Gold Due" : "Balance Due"}
                     </div>
-                    <div className={`text-base font-black font-mono mt-0.5 ${balanceDueAmt > 0 ? "text-rose-700" : "text-emerald-700"}`}>
-                      ₹{balanceDueAmt.toFixed(2)}
+                    <div className={`text-base font-black font-mono mt-0.5 ${balanceDueAmt > 0 ? "text-rose-700" : (grandTotalAmt === 0 && totalFine > 0) ? "text-amber-700" : "text-emerald-700"}`}>
+                      {grandTotalAmt === 0 && totalFine > 0 ? `${totalFine.toFixed(3)} g` : `₹${balanceDueAmt.toFixed(2)}`}
                     </div>
-                    <div className={`text-[10px] font-extrabold uppercase tracking-wide ${balanceDueAmt > 0 ? "text-rose-600" : "text-emerald-600"}`}>
-                      {balanceDueAmt > 0 ? "● Pending Payment" : "✓ Paid in Full"}
+                    <div className={`text-[10px] font-extrabold uppercase tracking-wide ${balanceDueAmt > 0 ? "text-rose-600" : (grandTotalAmt === 0 && totalFine > 0) ? "text-amber-600" : "text-emerald-600"}`}>
+                      {balanceDueAmt > 0 ? "● Pending Payment" : (grandTotalAmt === 0 && totalFine > 0) ? "● Metal Due (Pending Pure Fine)" : "✓ Paid in Full"}
                     </div>
                   </div>
                 </div>

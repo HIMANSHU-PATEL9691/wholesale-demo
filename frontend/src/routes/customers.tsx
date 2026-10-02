@@ -2554,26 +2554,43 @@ export function CustomersPage() {
                       const startIndex = (currentPage - 1) * LEDGER_PAGE_SIZE;
                       const paginated = partyInvoices.slice(startIndex, startIndex + LEDGER_PAGE_SIZE);
 
-                      return paginated.map((inv, idx) => (
-                        <TableRow key={inv._id || idx}>
-                          <TableCell className="font-mono font-bold text-foreground">{inv.no || inv.invoiceNo}</TableCell>
-                          <TableCell>{inv.date}</TableCell>
-                          <TableCell className="font-semibold text-foreground">
-                            {inv.items && inv.items.length > 0
-                              ? `${inv.items.length} Jewellery Item(s) (${inv.items[0]?.itemName || "Ornament"})`
-                              : inv.itemName || "Custom Gold Jewellery Invoice"}
-                          </TableCell>
-                          <TableCell className="num text-right font-extrabold text-foreground">{inr(inv.total)}</TableCell>
-                          <TableCell className="num text-right font-extrabold text-rose-700">{inr(inv.balanceDue || 0)}</TableCell>
-                          <TableCell className="text-right font-bold">
-                            {((inv.status || "").toLowerCase() === "paid" || Number(inv.balanceDue) === 0) ? (
-                              <Badge className="bg-emerald-600 text-white font-bold text-xs">Paid</Badge>
-                            ) : (inv.status || "").toLowerCase() === "partial" ? (
-                              <Badge className="bg-amber-600 text-white font-bold text-xs">Partial</Badge>
-                            ) : (
-                              <Badge className="bg-rose-600 text-white font-bold text-xs">Unpaid</Badge>
-                            )}
-                          </TableCell>
+                      return paginated.map((inv, idx) => {
+                        const invTotal = Number(inv.total || 0);
+                        const invFine = (inv.items && Array.isArray(inv.items))
+                          ? inv.items.reduce((s: number, it: any) => s + (Number(it.fineGold) || 0), 0)
+                          : (Number(inv.fineGold) || Number(inv.netWt) || 0);
+                        const isMetalInvoice = invTotal === 0 && invFine > 0;
+
+                        return (
+                          <TableRow key={inv._id || idx}>
+                            <TableCell className="font-mono font-bold text-foreground">{inv.no || inv.invoiceNo}</TableCell>
+                            <TableCell>{inv.date}</TableCell>
+                            <TableCell className="font-semibold text-foreground">
+                              {inv.items && inv.items.length > 0
+                                ? `${inv.items.length} Jewellery Item(s) (${inv.items[0]?.itemName || "Ornament"})`
+                                : inv.itemName || "Custom Gold Jewellery Invoice"}
+                            </TableCell>
+                            <TableCell className="num text-right font-extrabold text-foreground">
+                              {isMetalInvoice ? `G ${invFine.toFixed(3)}` : inr(inv.total)}
+                            </TableCell>
+                            <TableCell className="num text-right font-extrabold text-rose-700">
+                              {isMetalInvoice ? (
+                                <span className="text-amber-700 font-extrabold font-mono">{invFine.toFixed(3)}g Due</span>
+                              ) : (
+                                inr(inv.balanceDue || 0)
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right font-bold">
+                              {isMetalInvoice ? (
+                                <Badge className="bg-amber-600 text-white font-bold text-xs">Metal Due</Badge>
+                              ) : ((inv.status || "").toLowerCase() === "paid" || Number(inv.balanceDue) === 0) ? (
+                                <Badge className="bg-emerald-600 text-white font-bold text-xs">Paid</Badge>
+                              ) : (inv.status || "").toLowerCase() === "partial" ? (
+                                <Badge className="bg-amber-600 text-white font-bold text-xs">Partial</Badge>
+                              ) : (
+                                <Badge className="bg-rose-600 text-white font-bold text-xs">Unpaid</Badge>
+                              )}
+                            </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1.5">
                               <Button
@@ -2595,7 +2612,8 @@ export function CustomersPage() {
                             </div>
                           </TableCell>
                         </TableRow>
-                      ));
+                        );
+                      });
                     })()}
                   </TableBody>
                 </Table>
