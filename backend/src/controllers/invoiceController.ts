@@ -92,8 +92,8 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
     if (saved && saved.items && Array.isArray(saved.items)) {
       for (const item of saved.items) {
         if ((item.type || "S") !== "S") continue;
-        const itemPcs = Number(item.pieces ?? 1);
-        const itemGross = Number(item.grossWeight ?? item.netWt ?? 0);
+        const itemPcs = Number(item.pieces !== undefined && item.pieces !== null ? item.pieces : ((item as any).pc ?? (item as any).quantity ?? 1));
+        const itemGross = Number(item.grossWeight ?? item.grossWt ?? item.netWt ?? 0);
         const itemNet = Number(item.netWt ?? 0);
         const queryId = item.lotId || item.lot || "";
         const queryName = (item.itemName || item.description || "").trim().toLowerCase();
@@ -208,8 +208,8 @@ export const updateInvoice = async (req: Request, res: Response): Promise<void> 
       if (oldInvoice.items && Array.isArray(oldInvoice.items)) {
         for (const prevItem of oldInvoice.items) {
           if ((prevItem.type || "S") !== "S") continue;
-          const pPcs = Number(prevItem.pieces ?? 1);
-          const pGross = Number(prevItem.grossWeight ?? prevItem.netWt ?? 0);
+          const pPcs = Number(prevItem.pieces !== undefined && prevItem.pieces !== null ? prevItem.pieces : ((prevItem as any).pc ?? (prevItem as any).quantity ?? 1));
+          const pGross = Number(prevItem.grossWeight ?? prevItem.grossWt ?? prevItem.netWt ?? 0);
           const pNet = Number(prevItem.netWt ?? 0);
           const qId = prevItem.lotId || prevItem.lot || "";
           const qName = (prevItem.itemName || prevItem.description || "").trim().toLowerCase();
@@ -248,8 +248,8 @@ export const updateInvoice = async (req: Request, res: Response): Promise<void> 
       if (updated.items && Array.isArray(updated.items)) {
         for (const newItem of updated.items) {
           if ((newItem.type || "S") !== "S") continue;
-          const nPcs = Number(newItem.pieces ?? 1);
-          const nGross = Number(newItem.grossWeight ?? newItem.netWt ?? 0);
+          const nPcs = Number(newItem.pieces !== undefined && newItem.pieces !== null ? newItem.pieces : ((newItem as any).pc ?? (newItem as any).quantity ?? 1));
+          const nGross = Number(newItem.grossWeight ?? newItem.grossWt ?? newItem.netWt ?? 0);
           const nNet = Number(newItem.netWt ?? 0);
           const qId = newItem.lotId || newItem.lot || "";
           const qName = (newItem.itemName || newItem.description || "").trim().toLowerCase();

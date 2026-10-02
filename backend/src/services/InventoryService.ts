@@ -178,13 +178,7 @@ export class InventoryService {
       item.weight = item.currentNetWeight;
       item.grossWeight = item.currentGrossWeight;
 
-      let remPcs = Math.max(0, (item.pieces || 0) - quantityOut);
-      if (item.currentNetWeight <= 0 && item.currentGrossWeight <= 0) {
-        remPcs = 0;
-      } else if (remPcs <= 0 && (item.currentNetWeight > 0 || item.currentGrossWeight > 0)) {
-        remPcs = 1;
-      }
-      item.pieces = remPcs;
+      item.pieces = Math.max(0, (item.pieces || 0) - quantityOut);
 
       if (item.currentNetWeight <= 0) {
         item.currentStockValue = 0;
@@ -213,10 +207,7 @@ export class InventoryService {
       item.currentStockValue = 0;
       item.status = params.movementType === "KARIGAR_ISSUE" ? "Issued to Karigar" : "Out of Stock";
     } else {
-      if (item.pieces <= 0 && (item.currentNetWeight > 0 || item.currentGrossWeight > 0)) {
-        item.pieces = 1;
-      }
-      item.availableQuantity = Math.max(0, item.pieces - (item.reservedQuantity || 0));
+      item.availableQuantity = Math.max(0, (item.pieces || 0) - (item.reservedQuantity || 0));
       item.goldFineWeight = Number(((item.currentNetWeight * effTunch) / 100).toFixed(3));
       if (item.currentStockValue === undefined || item.currentStockValue === null || item.currentStockValue <= 0) {
         if (item.ratePerGram && Number(item.ratePerGram) > 0) {
@@ -581,9 +572,7 @@ export class InventoryService {
       item.grossWeight = item.currentGrossWeight;
 
       let remPcs = Math.max(0, currentQty);
-      if (item.currentNetWeight > 0 && remPcs < 1) {
-        remPcs = 1;
-      } else if (item.currentNetWeight <= 0) {
+      if (item.currentNetWeight <= 0 && item.currentGrossWeight <= 0) {
         remPcs = 0;
       }
       item.pieces = remPcs;

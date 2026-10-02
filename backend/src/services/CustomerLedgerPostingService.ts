@@ -1244,6 +1244,35 @@ export class CustomerLedgerPostingService {
     const vDate = invoice.date || new Date().toISOString().split("T")[0];
     const totalAmt = Math.round(Number(invoice.total || invoice.subtotal || 0) * 100) / 100;
 
+    // Calculate Net Gold Fine & Silver Fine weights
+    let netGoldFine = 0;
+    let netSilverFine = 0;
+    if (invoice && invoice.items && Array.isArray(invoice.items)) {
+      for (const item of invoice.items) {
+        const tch = Number(item.touch ?? item.tunch ?? 91.6);
+        const wst = Number(item.wstg ?? item.wastage ?? 0);
+        const nw = Number(item.netWt ?? item.netWeight ?? 0);
+        const fine = Number(item.fineGold ?? item.fine ?? (nw * (tch + wst)) / 100);
+        const isSilver = (item.unit || "").toLowerCase().includes("silv") || (item.itemName || item.description || "").toLowerCase().includes("silver");
+        if (isSilver) {
+          netSilverFine += fine;
+        } else {
+          netGoldFine += fine;
+        }
+      }
+    }
+    netGoldFine = Math.round(netGoldFine * 1000) / 1000;
+    netSilverFine = Math.round(netSilverFine * 1000) / 1000;
+
+    const isPureMetalInvoice = totalAmt === 0 && (netGoldFine > 0 || netSilverFine > 0);
+    const goldDr = isPureMetalInvoice ? netGoldFine : 0;
+    const silverDr = isPureMetalInvoice ? netSilverFine : 0;
+    const cashDr = isPureMetalInvoice ? 0 : totalAmt;
+
+    const particularsText = isPureMetalInvoice
+      ? `Sales Bill #${invNo} - Pure Metal Issue (${netGoldFine > 0 ? `${netGoldFine}g Fine Gold` : ""}${netSilverFine > 0 ? ` ${netSilverFine}g Fine Silver` : ""})`
+      : `Sales Bill #${invNo} - Total Amount ₹${totalAmt.toLocaleString("en-IN")}${netGoldFine > 0 ? ` (${netGoldFine}g Fine Gold)` : ""}`;
+
     // Idempotency check: if ledger entry for this invoice already exists, update its values
     let saleEntry = await LedgerEntry.findOne({
       $or: [
@@ -1254,11 +1283,14 @@ export class CustomerLedgerPostingService {
     });
 
     if (saleEntry) {
-      saleEntry.debit = totalAmt;
+      saleEntry.debit = cashDr;
+      saleEntry.goldDebit = goldDr;
+      saleEntry.silverDebit = silverDr;
+      saleEntry.fineWeight = netGoldFine;
       saleEntry.date = vDate;
       saleEntry.party = customer ? customer.name : partyName;
       saleEntry.account = customer ? customer.name : partyName;
-      saleEntry.particulars = `Sales Bill #${invNo} - Total Amount ₹${totalAmt.toLocaleString("en-IN")}`;
+      saleEntry.particulars = particularsText;
       await saleEntry.save();
     } else {
       saleEntry = new LedgerEntry({
@@ -1268,13 +1300,15 @@ export class CustomerLedgerPostingService {
         party: customer ? customer.name : partyName,
         partyId: customer ? String(customer._id) : "",
         account: customer ? customer.name : partyName,
-        particulars: `Sales Bill #${invNo} - Total Amount ₹${totalAmt.toLocaleString("en-IN")}`,
-        debit: totalAmt,
+        particulars: particularsText,
+        debit: cashDr,
         credit: 0,
-        goldDebit: 0,
+        goldDebit: goldDr,
         goldCredit: 0,
-        silverDebit: 0,
+        silverDebit: silverDr,
         silverCredit: 0,
+        fineWeight: netGoldFine,
+        silverFineWeight: netSilverFine,
         voucherType: "Credit Sale",
         sourceType: "SALE",
         sourceId: String(invoice._id || invNo),
@@ -1287,7 +1321,9 @@ export class CustomerLedgerPostingService {
             action: "Sales Invoice Ledger Posted",
             performedBy: invoice.createdBy || "System Admin",
             timestamp: new Date().toISOString(),
-            details: `Invoiced ₹${totalAmt} to ${partyName}`,
+            details: isPureMetalInvoice
+              ? `Invoiced pure metal ${netGoldFine}g Fine Gold to ${partyName}`
+              : `Invoiced ₹${totalAmt} to ${partyName}`,
           },
         ],
       });
