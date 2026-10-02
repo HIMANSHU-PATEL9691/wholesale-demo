@@ -17,6 +17,8 @@ import {
   Calculator,
   Trash2,
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
@@ -633,6 +635,20 @@ export function CashbookPage() {
     });
   }, [allCashbookEntries, searchTerm, selectedAccountFilter, selectedTypeFilter, selectedDateFilter]);
 
+  // 15-item Pagination
+  const PAGE_SIZE = 15;
+  const [currentPage, setCurrentPage] = useState(1);
+  const totalPages = Math.ceil(filteredEntries.length / PAGE_SIZE) || 1;
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedEntries = useMemo(() => {
+    return filteredEntries.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  }, [filteredEntries, safePage]);
+
+  // Reset pagination on filter change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, selectedAccountFilter, selectedTypeFilter, selectedDateFilter]);
+
   // Handle Create Entry - Live directly in MongoDB
   const handleAddEntrySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -911,7 +927,7 @@ export function CashbookPage() {
       {/* Main Cashbook Table Panel */}
       <Panel
         title="Cashbook Transactions & Cash Ledger"
-        subtitle={`Displaying ${filteredEntries.length} cashbook entries`}
+        subtitle={`Displaying ${filteredEntries.length} cashbook entries (Page ${safePage} of ${totalPages})`}
         action={
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="icon" onClick={loadData} title="Refresh Data">
@@ -1001,7 +1017,7 @@ export function CashbookPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredEntries.map((item) => (
+                pagedEntries.map((item) => (
                   <TableRow key={item.id} className="hover:bg-muted/30">
                     <TableCell className="font-mono text-xs text-muted-foreground">
                       {item.date}
@@ -1066,6 +1082,41 @@ export function CashbookPage() {
             </TableBody>
           </Table>
         </div>
+
+        {/* 15-item Pagination Bar */}
+        {filteredEntries.length > 0 && (
+          <div className="flex items-center justify-between px-3 py-2 border-t border-border mt-3 text-xs text-muted-foreground">
+            <div>
+              Showing {Math.min((safePage - 1) * PAGE_SIZE + 1, filteredEntries.length)} to{" "}
+              {Math.min(safePage * PAGE_SIZE, filteredEntries.length)} of {filteredEntries.length} entries (15 per page)
+            </div>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 px-2.5 text-xs font-medium"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                <ChevronLeft className="size-3.5 mr-1" />
+                Previous
+              </Button>
+              <span className="px-2 font-medium text-foreground">
+                Page {safePage} of {totalPages}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 px-2.5 text-xs font-medium"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+                <ChevronRight className="size-3.5 ml-1" />
+              </Button>
+            </div>
+          </div>
+        )}
       </Panel>
 
       {/* Modal 1: Add Cash / Bank Entry */}

@@ -563,3 +563,19 @@ input[type="number"] {
   appearance: textfield;
 }
 
+/* ── Universal Excel-Style Grid Table Styling ─────────────────── */
+table {
+  border-collapse: collapse;
+}
+
+table th,
+table td {
+  border: 1px solid oklch(0.85 0.005 85);
+}
+
+.dark table th,
+.dark table td {
+  border: 1px solid oklch(0.3 0.008 62);
+}
+
+

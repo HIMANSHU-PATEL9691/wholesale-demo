@@ -865,14 +865,17 @@ export function PurchasePage() {
   };
 
   // Save Purchase Voucher
+  // Save Purchase Voucher
   const handleSaveVoucher = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!supplierName) {
       toast.error("Please select a Party / Supplier A/C Name");
       return;
     }
-    if (items.length === 0 || billTotal <= 0) {
-      toast.error("Voucher must contain at least one item with valid amount");
+    const hasValidWeight = totalGrossWt > 0 || totalGoldFine > 0;
+    const hasValidAmount = billTotal > 0;
+    if (items.length === 0 || (!hasValidWeight && !hasValidAmount)) {
+      toast.error("Voucher must contain at least one item with valid weight or amount");
       return;
     }
 
@@ -977,14 +980,24 @@ export function PurchasePage() {
         setOrders((prev) =>
           prev.map((o) => ((o._id || o.no) === editId ? finalEntry : o))
         );
-        toast.success(`Purchase Voucher "${voucherNo}" updated & ledger settled!`);
+        if (billTotal > 0) {
+          toast.success(`Purchase Voucher "${voucherNo}" updated! Total: ${inr(billTotal)}`);
+        } else {
+          toast.success(`Purchase Voucher "${voucherNo}" updated! Fine Gold: ${totalGoldFine.toFixed(3)}g`);
+        }
       } else {
         const saved = await createPurchaseOrderApi(voucherPayload);
         const finalEntry = saved || voucherPayload;
         setOrders([finalEntry, ...orders]);
-        toast.success(
-          `Purchase Voucher "${voucherNo}" saved! Total: ${inr(billTotal)}, Paid: ${inr(resolvedPaid)}, Pending: ${inr(resolvedPending)}`
-        );
+        if (billTotal > 0) {
+          toast.success(
+            `Purchase Voucher "${voucherNo}" saved! Total: ${inr(billTotal)}, Paid: ${inr(resolvedPaid)}, Pending: ${inr(resolvedPending)}`
+          );
+        } else {
+          toast.success(
+            `Purchase Voucher "${voucherNo}" saved! Fine Gold: ${totalGoldFine.toFixed(3)}g credited to ${supplierName}`
+          );
+        }
       }
 
       await loadData();
@@ -1535,31 +1548,42 @@ export function PurchasePage() {
                             {grams(fineGold)}
                           </TableCell>
                           <TableCell className="num text-right px-2 py-1.5 whitespace-nowrap">
-                            <span className="font-extrabold text-foreground text-xs block">{inr(po.amount)}</span>
-                            {(() => {
-                              const billAmt = Number(po.amount) || 0;
-                              const paidAmt = Number(po.paidAmount !== undefined ? po.paidAmount : (po.paymentDetails?.paidAmount ?? 0)) || 0;
-                              const pendingAmt = Number(po.pendingAmount !== undefined ? po.pendingAmount : Math.max(0, billAmt - paidAmt)) || 0;
-                              if (paidAmt >= billAmt && billAmt > 0) {
-                                return (
-                                  <span className="inline-flex items-center gap-0.5 text-[9px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1 py-0.2 rounded border border-emerald-300 mt-0.5">
-                                    ✓ Paid
-                                  </span>
-                                );
-                              } else if (paidAmt > 0) {
-                                return (
-                                  <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-1 py-0.2 rounded border border-amber-300 mt-0.5">
-                                    Due: {inr(pendingAmt)}
-                                  </span>
-                                );
-                              } else {
-                                return (
-                                  <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 px-1 py-0.2 rounded border border-rose-300 mt-0.5">
-                                    Due: {inr(billAmt)}
-                                  </span>
-                                );
-                              }
-                            })()}
+                            {Number(po.amount) > 0 ? (
+                              <>
+                                <span className="font-extrabold text-foreground text-xs block">{inr(po.amount)}</span>
+                                {(() => {
+                                  const billAmt = Number(po.amount) || 0;
+                                  const paidAmt = Number(po.paidAmount !== undefined ? po.paidAmount : (po.paymentDetails?.paidAmount ?? 0)) || 0;
+                                  const pendingAmt = Number(po.pendingAmount !== undefined ? po.pendingAmount : Math.max(0, billAmt - paidAmt)) || 0;
+                                  if (paidAmt >= billAmt && billAmt > 0) {
+                                    return (
+                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1 py-0.2 rounded border border-emerald-300 mt-0.5">
+                                        ✓ Paid
+                                      </span>
+                                    );
+                                  } else if (paidAmt > 0) {
+                                    return (
+                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-1 py-0.2 rounded border border-amber-300 mt-0.5">
+                                        Due: {inr(pendingAmt)}
+                                      </span>
+                                    );
+                                  } else {
+                                    return (
+                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 px-1 py-0.2 rounded border border-rose-300 mt-0.5">
+                                        Due: {inr(billAmt)}
+                                      </span>
+                                    );
+                                  }
+                                })()}
+                              </>
+                            ) : (
+                              <>
+                                <span className="font-bold text-muted-foreground text-xs block">₹0.00</span>
+                                <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-amber-900 dark:text-amber-200 bg-amber-100/70 dark:bg-amber-950/60 px-1 py-0.2 rounded border border-amber-300 mt-0.5">
+                                  Metal Due ({grams(fineGold)})
+                                </span>
+                              </>
+                            )}
                           </TableCell>
                           <TableCell className="px-1.5 py-1.5 text-center">
                             <div className="flex flex-col gap-0.5 items-center">
@@ -1567,6 +1591,13 @@ export function PurchasePage() {
                               {(() => {
                                 const billAmt = Number(po.amount) || 0;
                                 const paidAmt = Number(po.paidAmount !== undefined ? po.paidAmount : (po.paymentDetails?.paidAmount ?? 0)) || 0;
+                                if (billAmt === 0 && (po.fineGoldWeight || 0) > 0) {
+                                  return (
+                                    <Badge variant="outline" className="text-[8.5px] px-1 py-0 font-extrabold bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-300 border-amber-300">
+                                      Metal Due
+                                    </Badge>
+                                  );
+                                }
                                 return paidAmt >= billAmt && billAmt > 0 ? (
                                   <Badge variant="outline" className="text-[8.5px] px-1 py-0 font-extrabold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300">
                                     Settled

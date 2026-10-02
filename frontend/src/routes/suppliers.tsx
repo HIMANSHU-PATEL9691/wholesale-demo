@@ -62,6 +62,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -155,6 +156,124 @@ export function SuppliersPage() {
   const PAGE_SIZE = 15;
   const [supplierPage, setSupplierPage] = useState(1);
   const [statementPage, setStatementPage] = useState(1);
+
+  // Memoized Combined Statement Data, Running Balances, and Total Dr / Cr Sums
+  const statementData = useMemo(() => {
+    if (!selectedSupplier) {
+      return {
+        mergedList: [],
+        enrichedList: [],
+        pagedEntries: [],
+        totalCashDr: 0,
+        totalCashCr: 0,
+        totalGoldDr: 0,
+        totalGoldCr: 0,
+        closingCash: 0,
+        closingGold: 0,
+        opCash: 0,
+        opCashType: "Dr" as "Dr" | "Cr",
+        opGold: 0,
+        opGoldType: "Dr" as "Dr" | "Cr",
+        totalStatementPages: 1,
+        safeStatementPage: 1,
+      };
+    }
+
+    const opCash = Number(selectedSupplier.cashAmountOpening || selectedSupplier.openingCash) || 0;
+    const opCashType: "Dr" | "Cr" = selectedSupplier.cashAmountType || selectedSupplier.openingCashType || "Dr";
+    const initialCash = opCashType === "Dr" ? opCash : -opCash;
+
+    const opGold = Number(selectedSupplier.goldFineOpening || selectedSupplier.openingGold) || 0;
+    const opGoldType: "Dr" | "Cr" = selectedSupplier.goldFineType || selectedSupplier.openingGoldType || "Dr";
+    const initialGold = opGoldType === "Dr" ? opGold : -opGold;
+
+    const mergedList: any[] = [];
+    const seenVouchers = new Set<string>();
+
+    // 1. Add all from supplierLedgerEntries
+    supplierLedgerEntries.forEach((entry) => {
+      const vKey = entry.voucher || entry.vno || entry._id;
+      if (vKey) seenVouchers.add(String(vKey));
+      mergedList.push({
+        date: entry.date,
+        voucher: entry.voucher || entry.vno || "VOUCHER",
+        voucherType: entry.voucherType || "Voucher",
+        debit: Number(entry.debit) || 0,
+        credit: Number(entry.credit) || 0,
+        goldDebit: Number(entry.goldDebit) || 0,
+        goldCredit: Number(entry.goldCredit) || 0,
+        narration: entry.particulars || entry.notes || entry.narration || "",
+        raw: entry,
+      });
+    });
+
+    // 2. Add purchaseOrders for this supplier if not in seenVouchers
+    const sName = (selectedSupplier.name || "").toLowerCase().trim();
+    const fName = (selectedSupplier.firmName || "").toLowerCase().trim();
+    purchaseOrders.forEach((po) => {
+      const pSup = (po.supplier || "").toLowerCase().trim();
+      const matches = pSup === sName || pSup === fName || pSup.includes(sName) || sName.includes(pSup);
+      if (matches && !seenVouchers.has(po.no) && !seenVouchers.has(po.billNo)) {
+        mergedList.push({
+          date: po.date,
+          voucher: po.no,
+          voucherType: "Purchase",
+          debit: 0,
+          credit: Number(po.amount) || 0,
+          goldDebit: 0,
+          goldCredit: Number(po.fineGoldWeight || po.weight) || 0,
+          narration: `Inward Purchase Invoice #${po.billNo || po.no} — ${po.itemName || ""}`,
+          raw: po,
+        });
+      }
+    });
+
+    // Sort chronological
+    mergedList.sort((a, b) => new Date(a.date || 0).getTime() - new Date(b.date || 0).getTime());
+
+    let runningCash = initialCash;
+    let runningGold = initialGold;
+
+    const enrichedList = mergedList.map((row) => {
+      runningCash += (row.debit - row.credit);
+      runningGold += (row.goldDebit - row.goldCredit);
+      return {
+        ...row,
+        runningCash: Math.round(runningCash * 100) / 100,
+        runningGold: Math.round(runningGold * 1000) / 1000,
+      };
+    });
+
+    const totalCashDr = (opCashType === "Dr" ? opCash : 0) + mergedList.reduce((s, r) => s + (Number(r.debit) || 0), 0);
+    const totalCashCr = (opCashType === "Cr" ? opCash : 0) + mergedList.reduce((s, r) => s + (Number(r.credit) || 0), 0);
+    const totalGoldDr = (opGoldType === "Dr" ? opGold : 0) + mergedList.reduce((s, r) => s + (Number(r.goldDebit) || 0), 0);
+    const totalGoldCr = (opGoldType === "Cr" ? opGold : 0) + mergedList.reduce((s, r) => s + (Number(r.goldCredit) || 0), 0);
+
+    const closingCash = Math.round((totalCashDr - totalCashCr) * 100) / 100;
+    const closingGold = Math.round((totalGoldDr - totalGoldCr) * 1000) / 1000;
+
+    const totalStatementPages = Math.ceil(enrichedList.length / PAGE_SIZE) || 1;
+    const safeStatementPage = Math.min(statementPage, totalStatementPages);
+    const pagedEntries = enrichedList.slice((safeStatementPage - 1) * PAGE_SIZE, safeStatementPage * PAGE_SIZE);
+
+    return {
+      mergedList,
+      enrichedList,
+      pagedEntries,
+      totalCashDr,
+      totalCashCr,
+      totalGoldDr,
+      totalGoldCr,
+      closingCash,
+      closingGold,
+      opCash,
+      opCashType,
+      opGold,
+      opGoldType,
+      totalStatementPages,
+      safeStatementPage,
+    };
+  }, [selectedSupplier, supplierLedgerEntries, purchaseOrders, statementPage]);
 
   useEffect(() => {
     setSupplierPage(1);
@@ -1213,9 +1332,23 @@ export function SuppliersPage() {
                     {selectedSupplier.group || "SUPPLIER"}
                   </Badge>
                 </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Firm: <strong className="text-foreground font-semibold">{selectedSupplier.firmName || selectedSupplier.name}</strong> • Code: <span className="font-mono font-bold text-foreground">{selectedSupplier.code || selectedSupplier.acNo}</span> • City: <span className="font-semibold text-foreground">{selectedSupplier.city || "—"}</span> • Phone: <span className="font-mono font-semibold text-foreground">{selectedSupplier.phone || "No phone registered"}</span>
-                </p>
+                <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span>Firm: <strong className="text-foreground font-semibold">{selectedSupplier.firmName || selectedSupplier.name}</strong></span>
+                  <span>•</span>
+                  <span>Code: <strong className="font-mono font-bold text-foreground">{selectedSupplier.code || selectedSupplier.acNo}</strong></span>
+                  {selectedSupplier.city && (
+                    <>
+                      <span>•</span>
+                      <span>City: <strong className="font-semibold text-foreground">{selectedSupplier.city}</strong></span>
+                    </>
+                  )}
+                  {selectedSupplier.phone && (
+                    <>
+                      <span>•</span>
+                      <span>Phone: <strong className="font-mono font-semibold text-foreground">{selectedSupplier.phone}</strong></span>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1268,108 +1401,197 @@ export function SuppliersPage() {
             </div>
           </div>
 
-          {/* AUDIT-READY LIVE BALANCE KPI CARDS */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 my-3">
+          {/* AUDIT-READY LIVE BALANCE KPI CARDS WITH HIGH-CONTRAST CLEAR TYPOGRAPHY */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 my-3.5">
             {(() => {
-              const cashBal = Number(selectedSupplier.outstanding ?? selectedSupplier.cashAmountOpening) || 0;
-              const isCashPayable = cashBal < 0;
-              const isCashReceivable = cashBal > 0;
-              const isCashSettled = Math.abs(cashBal) <= 0.01;
+              // Calculate live cash metrics
+              const closingCash = statementData.closingCash;
+              const isCashPayable = closingCash < 0;
+              const isCashReceivable = closingCash > 0;
+              const isCashSettled = Math.abs(closingCash) <= 0.01;
 
               return (
                 <div
-                  className={`p-3.5 rounded-xl border transition-all ${
+                  className={`p-4 rounded-xl border-2 transition-all flex flex-col justify-between shadow-xs ${
                     isCashSettled
-                      ? "bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800"
+                      ? "bg-card border-slate-200 dark:border-slate-800"
                       : isCashPayable
-                      ? "bg-rose-50/80 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800"
-                      : "bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800"
+                      ? "bg-rose-50/60 dark:bg-rose-950/20 border-rose-300 dark:border-rose-800"
+                      : "bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800"
                   }`}
                 >
-                  <span className="text-[11px] text-muted-foreground font-semibold block">Outstanding Cash Balance</span>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span
-                      className={`text-lg font-black ${
-                        isCashSettled
-                          ? "text-muted-foreground font-semibold"
-                          : isCashPayable
-                          ? "text-rose-700 dark:text-rose-300"
-                          : "text-emerald-700 dark:text-emerald-300"
-                      }`}
-                    >
-                      {inr(Math.abs(cashBal))}
-                    </span>
-                    {isCashSettled ? (
-                      <Badge variant="outline" className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                        ₹0 Settled
-                      </Badge>
-                    ) : isCashPayable ? (
-                      <Badge variant="outline" className="text-[10px] font-black bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/60 dark:text-rose-300">
-                        Payable (Credit / Cr)
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="text-[10px] font-black bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300">
-                        Advance (Debit / Dr)
-                      </Badge>
-                    )}
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300 tracking-wide uppercase">
+                        Outstanding Cash Balance
+                      </span>
+                      {isCashSettled ? (
+                        <Badge variant="outline" className="text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5">
+                          ₹0 Settled
+                        </Badge>
+                      ) : isCashPayable ? (
+                        <Badge variant="outline" className="text-xs font-black bg-rose-100 text-rose-900 border-rose-300 dark:bg-rose-950 dark:text-rose-200 px-2 py-0.5">
+                          Payable (Credit / Cr)
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-xs font-black bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-200 px-2 py-0.5">
+                          Advance (Debit / Dr)
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="flex items-baseline gap-2 mt-2">
+                      <span
+                        className={`text-2xl font-black tracking-tight ${
+                          isCashSettled
+                            ? "text-slate-700 dark:text-slate-300"
+                            : isCashPayable
+                            ? "text-rose-700 dark:text-rose-300"
+                            : "text-emerald-700 dark:text-emerald-300"
+                        }`}
+                      >
+                        {inr(Math.abs(closingCash))}
+                      </span>
+                      <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                        {isCashSettled ? "Settled" : isCashPayable ? "Cr (Payable)" : "Dr (Advance)"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Explicit Cash Dr & Cr Total Breakdown with High Contrast & Clear Text */}
+                  <div className="mt-3.5 pt-3 border-t border-border/80 grid grid-cols-2 gap-2.5">
+                    <div className="bg-emerald-100/70 dark:bg-emerald-950/60 p-2.5 rounded-lg border border-emerald-400/60 dark:border-emerald-700">
+                      <span className="text-[11px] text-emerald-900 dark:text-emerald-300 font-bold block">
+                        Total Cash Dr (Paid)
+                      </span>
+                      <span className="text-sm font-black text-emerald-950 dark:text-emerald-100 font-mono mt-0.5 block">
+                        {inr(statementData.totalCashDr)}
+                      </span>
+                    </div>
+                    <div className="bg-rose-100/70 dark:bg-rose-950/60 p-2.5 rounded-lg border border-rose-400/60 dark:border-rose-700">
+                      <span className="text-[11px] text-rose-900 dark:text-rose-300 font-bold block">
+                        Total Cash Cr (Billed)
+                      </span>
+                      <span className="text-sm font-black text-rose-950 dark:text-rose-100 font-mono mt-0.5 block">
+                        {inr(statementData.totalCashCr)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               );
             })()}
 
             {(() => {
-              const goldBal = Number(selectedSupplier.fineGoldBalance ?? selectedSupplier.goldFineOpening) || 0;
-              const isGoldPayable = goldBal < 0;
-              const isGoldReceivable = goldBal > 0;
-              const isGoldSettled = Math.abs(goldBal) <= 0.001;
+              // Calculate live metal metrics
+              const closingGold = statementData.closingGold;
+              const isGoldPayable = closingGold < 0;
+              const isGoldReceivable = closingGold > 0;
+              const isGoldSettled = Math.abs(closingGold) <= 0.001;
 
               return (
                 <div
-                  className={`p-3.5 rounded-xl border transition-all ${
+                  className={`p-4 rounded-xl border-2 transition-all flex flex-col justify-between shadow-xs ${
                     isGoldSettled
-                      ? "bg-slate-50 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800"
+                      ? "bg-card border-slate-200 dark:border-slate-800"
                       : isGoldPayable
-                      ? "bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800"
-                      : "bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800"
+                      ? "bg-amber-50/60 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800"
+                      : "bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800"
                   }`}
                 >
-                  <span className="text-[11px] text-muted-foreground font-semibold block">Fine Gold Balance (24K)</span>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span
-                      className={`text-lg font-black ${
-                        isGoldSettled
-                          ? "text-muted-foreground font-semibold"
-                          : isGoldPayable
-                          ? "text-amber-900 dark:text-amber-300"
-                          : "text-emerald-700 dark:text-emerald-300"
-                      }`}
-                    >
-                      {grams(Math.abs(goldBal))}
-                    </span>
-                    {isGoldSettled ? (
-                      <Badge variant="outline" className="text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                        0.000 g Settled
-                      </Badge>
-                    ) : isGoldPayable ? (
-                      <Badge variant="outline" className="text-[10px] font-black bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 flex items-center gap-1">
-                        <Scale className="size-3 text-amber-600" />
-                        Metal Payable (Credit / Cr)
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="text-[10px] font-black bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 flex items-center gap-1">
-                        <Scale className="size-3 text-emerald-600" />
-                        Advance Metal (Debit / Dr)
-                      </Badge>
-                    )}
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300 tracking-wide uppercase">
+                        Fine Gold Balance (24K)
+                      </span>
+                      {isGoldSettled ? (
+                        <Badge variant="outline" className="text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5">
+                          0.000 g Settled
+                        </Badge>
+                      ) : isGoldPayable ? (
+                        <Badge variant="outline" className="text-xs font-black bg-amber-100 text-amber-950 border-amber-400 dark:bg-amber-950 dark:text-amber-200 px-2 py-0.5 flex items-center gap-1">
+                          <Scale className="size-3.5 text-amber-700 dark:text-amber-400" />
+                          Metal Payable (Credit / Cr)
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-xs font-black bg-emerald-100 text-emerald-950 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-200 px-2 py-0.5 flex items-center gap-1">
+                          <Scale className="size-3.5 text-emerald-600" />
+                          Advance Metal (Debit / Dr)
+                        </Badge>
+                      )}
+                    </div>
+
+                    <div className="flex items-baseline gap-2 mt-2">
+                      <span
+                        className={`text-2xl font-black tracking-tight ${
+                          isGoldSettled
+                            ? "text-slate-700 dark:text-slate-300"
+                            : isGoldPayable
+                            ? "text-amber-950 dark:text-amber-200"
+                            : "text-emerald-700 dark:text-emerald-300"
+                        }`}
+                      >
+                        {grams(Math.abs(closingGold))}
+                      </span>
+                      <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                        {isGoldSettled ? "Settled" : isGoldPayable ? "Cr (Metal Payable)" : "Dr (Advance Metal)"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Explicit Gold Dr & Cr Total Breakdown with High Contrast & Clear Text */}
+                  <div className="mt-3.5 pt-3 border-t border-border/80 grid grid-cols-2 gap-2.5">
+                    <div className="bg-amber-100/70 dark:bg-amber-950/60 p-2.5 rounded-lg border border-amber-400/60 dark:border-amber-700">
+                      <span className="text-[11px] text-amber-900 dark:text-amber-300 font-bold block">
+                        Total Gold Dr (Issued)
+                      </span>
+                      <span className="text-sm font-black text-amber-950 dark:text-amber-100 font-mono mt-0.5 block">
+                        {grams(statementData.totalGoldDr)}
+                      </span>
+                    </div>
+                    <div className="bg-purple-100/70 dark:bg-purple-950/60 p-2.5 rounded-lg border border-purple-400/60 dark:border-purple-700">
+                      <span className="text-[11px] text-purple-900 dark:text-purple-300 font-bold block">
+                        Total Gold Cr (Pur/Rec)
+                      </span>
+                      <span className="text-sm font-black text-purple-950 dark:text-purple-100 font-mono mt-0.5 block">
+                        {grams(statementData.totalGoldCr)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               );
             })()}
 
-            <div className="bg-muted/40 border border-border p-3.5 rounded-xl flex flex-col justify-between">
-              <span className="text-[11px] text-muted-foreground font-semibold block">Contact Info</span>
-              <span className="text-xs font-bold text-foreground block">{selectedSupplier.phone || "No phone registered"}</span>
-              <span className="text-[11px] text-muted-foreground">{selectedSupplier.city || "—"}{selectedSupplier.state ? `, ${selectedSupplier.state}` : ""}</span>
+            {/* 3rd Card: Contact & Supplier Info without "No phone registered" */}
+            <div className="bg-card border-2 border-border p-4 rounded-xl flex flex-col justify-between shadow-xs">
+              <div>
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 tracking-wide uppercase block">
+                  Supplier Profile Details
+                </span>
+                <div className="mt-2 space-y-1.5">
+                  <div className="text-sm font-bold text-foreground truncate">
+                    {selectedSupplier.firmName || selectedSupplier.name}
+                  </div>
+                  {selectedSupplier.phone ? (
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+                      <Phone className="size-3.5 text-amber-600 shrink-0" />
+                      <span className="font-mono">{selectedSupplier.phone}</span>
+                    </div>
+                  ) : null}
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                    <MapPin className="size-3.5 text-amber-600 shrink-0" />
+                    <span>{selectedSupplier.city || "City not specified"}{selectedSupplier.state ? `, ${selectedSupplier.state}` : ""}</span>
+                  </div>
+                  {selectedSupplier.gstin && (
+                    <div className="text-[11px] font-mono font-semibold text-muted-foreground">
+                      GSTIN: <span className="text-foreground font-bold">{selectedSupplier.gstin}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="pt-2.5 mt-3 border-t border-border/80 flex items-center justify-between text-xs font-semibold text-muted-foreground">
+                <span>Account: <strong className="text-foreground">{selectedSupplier.group || "Supplier"}</strong></span>
+                <span>Code: <strong className="font-mono font-bold text-foreground">{selectedSupplier.code || selectedSupplier.acNo}</strong></span>
+              </div>
             </div>
           </div>
 
@@ -1384,8 +1606,13 @@ export function SuppliersPage() {
 
               <TabsContent value="ledger" className="mt-3 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-foreground text-xs">Combined Cash & Metal Account Statement</span>
-                  <Button size="sm" variant="outline" onClick={() => window.print()} className="h-7 text-xs font-bold gap-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-extrabold text-foreground text-xs">Combined Cash & Metal Account Statement</span>
+                    <Badge variant="outline" className="text-[10px] font-bold bg-amber-50 text-amber-900 border-amber-200">
+                      {statementData.enrichedList.length} Entries
+                    </Badge>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => handlePrintSupplierStatement(selectedSupplier)} className="h-7 text-xs font-bold gap-1 border-amber-400">
                     <Printer className="size-3.5" /> Print Statement
                   </Button>
                 </div>
@@ -1396,10 +1623,10 @@ export function SuppliersPage() {
                       <TableRow>
                         <TableHead className="w-24 font-bold">Date</TableHead>
                         <TableHead className="font-bold">Type & Ref</TableHead>
-                        <TableHead className="text-right font-bold text-emerald-800 dark:text-emerald-300">Cash Dr (₹)</TableHead>
-                        <TableHead className="text-right font-bold text-rose-800 dark:text-rose-300">Cash Cr (₹)</TableHead>
-                        <TableHead className="text-right font-bold text-amber-800 dark:text-amber-300">Gold Dr (g)</TableHead>
-                        <TableHead className="text-right font-bold text-purple-800 dark:text-purple-300">Gold Cr (g)</TableHead>
+                        <TableHead className="text-right font-bold text-emerald-800 dark:text-emerald-300">Cash Dr (₹) [Paid]</TableHead>
+                        <TableHead className="text-right font-bold text-rose-800 dark:text-rose-300">Cash Cr (₹) [Billed]</TableHead>
+                        <TableHead className="text-right font-bold text-amber-800 dark:text-amber-300">Gold Dr (g) [Issued]</TableHead>
+                        <TableHead className="text-right font-bold text-purple-800 dark:text-purple-300">Gold Cr (g) [Pur/Rec]</TableHead>
                         <TableHead className="text-center font-bold text-foreground bg-muted/60">Net Running Bal</TableHead>
                         <TableHead className="font-bold">Narration</TableHead>
                         <TableHead className="w-16 text-center font-bold">Action</TableHead>
@@ -1408,12 +1635,12 @@ export function SuppliersPage() {
                     <TableBody>
                       {/* Opening Balance Row */}
                       {(() => {
-                        const opCash = Number(selectedSupplier.cashAmountOpening || selectedSupplier.openingCash) || 0;
-                        const opCashType = selectedSupplier.cashAmountType || selectedSupplier.openingCashType || "Dr";
+                        const opCash = statementData.opCash;
+                        const opCashType = statementData.opCashType;
                         const isCashDr = opCashType === "Dr";
 
-                        const opGold = Number(selectedSupplier.goldFineOpening || selectedSupplier.openingGold) || 0;
-                        const opGoldType = selectedSupplier.goldFineType || selectedSupplier.openingGoldType || "Dr";
+                        const opGold = statementData.opGold;
+                        const opGoldType = statementData.opGoldType;
                         const isGoldDr = opGoldType === "Dr";
 
                         return (
@@ -1453,90 +1680,15 @@ export function SuppliersPage() {
                         );
                       })()}
 
-                      {/* Transaction Rows: Combined Ledger Entries & Purchase Invoices */}
-                      {(() => {
-                        const opCash = Number(selectedSupplier.cashAmountOpening || selectedSupplier.openingCash) || 0;
-                        const opCashType = selectedSupplier.cashAmountType || selectedSupplier.openingCashType || "Dr";
-                        const initialCash = opCashType === "Dr" ? opCash : -opCash;
-
-                        const opGold = Number(selectedSupplier.goldFineOpening || selectedSupplier.openingGold) || 0;
-                        const opGoldType = selectedSupplier.goldFineType || selectedSupplier.openingGoldType || "Dr";
-                        const initialGold = opGoldType === "Dr" ? opGold : -opGold;
-
-                        // Merge supplierLedgerEntries with purchaseOrders if missing
-                        const mergedList: any[] = [];
-                        const seenVouchers = new Set<string>();
-
-                        // 1. Add all from supplierLedgerEntries
-                        supplierLedgerEntries.forEach((entry) => {
-                          const vKey = entry.voucher || entry.vno || entry._id;
-                          if (vKey) seenVouchers.add(String(vKey));
-                          mergedList.push({
-                            date: entry.date,
-                            voucher: entry.voucher || entry.vno || "VOUCHER",
-                            voucherType: entry.voucherType || "Voucher",
-                            debit: Number(entry.debit) || 0,
-                            credit: Number(entry.credit) || 0,
-                            goldDebit: Number(entry.goldDebit) || 0,
-                            goldCredit: Number(entry.goldCredit) || 0,
-                            narration: entry.particulars || entry.notes || entry.narration || "",
-                            raw: entry,
-                          });
-                        });
-
-                        // 2. Add purchaseOrders for this supplier if not in seenVouchers
-                        const sName = (selectedSupplier.name || "").toLowerCase().trim();
-                        const fName = (selectedSupplier.firmName || "").toLowerCase().trim();
-                        purchaseOrders.forEach((po) => {
-                          const pSup = (po.supplier || "").toLowerCase().trim();
-                          const matches = pSup === sName || pSup === fName || pSup.includes(sName) || sName.includes(pSup);
-                          if (matches && !seenVouchers.has(po.no) && !seenVouchers.has(po.billNo)) {
-                            mergedList.push({
-                              date: po.date,
-                              voucher: po.no,
-                              voucherType: "Purchase",
-                              debit: 0,
-                              credit: Number(po.amount) || 0,
-                              goldDebit: 0,
-                              goldCredit: Number(po.fineGoldWeight || po.weight) || 0,
-                              narration: `Inward Purchase Invoice #${po.billNo || po.no} — ${po.itemName || ""}`,
-                              raw: po,
-                            });
-                          }
-                        });
-
-                        // Sort chronological
-                        mergedList.sort((a, b) => new Date(a.date || 0).getTime() - new Date(b.date || 0).getTime());
-
-                        // Calculate progressive running balance for each entry
-                        let runningCash = initialCash;
-                        let runningGold = initialGold;
-
-                        const enrichedList = mergedList.map((row) => {
-                          runningCash += (row.debit - row.credit);
-                          runningGold += (row.goldDebit - row.goldCredit);
-                          return {
-                            ...row,
-                            runningCash: Math.round(runningCash * 100) / 100,
-                            runningGold: Math.round(runningGold * 1000) / 1000,
-                          };
-                        });
-
-                        const totalStatementPages = Math.ceil(enrichedList.length / PAGE_SIZE) || 1;
-                        const safeStatementPage = Math.min(statementPage, totalStatementPages);
-                        const pagedEntries = enrichedList.slice((safeStatementPage - 1) * PAGE_SIZE, safeStatementPage * PAGE_SIZE);
-
-                        if (enrichedList.length === 0) {
-                          return (
-                            <TableRow>
-                              <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
-                                No transactions found yet. Use <strong>"Pay Cash"</strong>, <strong>"Receive Gold"</strong>, <strong>"Issue Gold"</strong>, or <strong>"Bhav Kaat"</strong> above.
-                              </TableCell>
-                            </TableRow>
-                          );
-                        }
-
-                        return pagedEntries.map((row, rIdx) => {
+                      {/* Transaction Rows */}
+                      {statementData.enrichedList.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
+                            No transactions found yet. Use <strong>"Pay Cash"</strong>, <strong>"Receive Gold"</strong>, <strong>"Issue Gold"</strong>, or <strong>"Bhav Kaat"</strong> above.
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        statementData.pagedEntries.map((row, rIdx) => {
                           const vType = (row.voucherType || "").toLowerCase();
                           const isPur = vType.includes("purchase");
                           const isPay = (vType.includes("payment") || vType.includes("diya")) && !vType.includes("gold");
@@ -1632,58 +1784,78 @@ export function SuppliersPage() {
                               </TableCell>
                             </TableRow>
                           );
-                        });
-                      })()}
+                        })
+                      )}
                     </TableBody>
+
+                    {/* Table Footer Showing Complete Credit & Debit Totals & Net Closing Balances */}
+                    <TableFooter className="bg-amber-100/60 dark:bg-amber-950/40 border-t-2 border-amber-300 dark:border-amber-800 font-bold">
+                      <TableRow>
+                        <TableCell colSpan={2} className="font-extrabold text-foreground text-xs uppercase tracking-wide">
+                          Total Khata Summary
+                        </TableCell>
+                        <TableCell className="text-right font-mono font-extrabold text-emerald-800 dark:text-emerald-300 text-xs">
+                          {inr(statementData.totalCashDr)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono font-extrabold text-rose-800 dark:text-rose-300 text-xs">
+                          {inr(statementData.totalCashCr)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono font-extrabold text-amber-900 dark:text-amber-300 text-xs">
+                          {grams(statementData.totalGoldDr)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono font-extrabold text-purple-900 dark:text-purple-300 text-xs">
+                          {grams(statementData.totalGoldCr)}
+                        </TableCell>
+                        <TableCell className="text-center font-mono text-[11px] bg-amber-200/40 dark:bg-amber-900/30">
+                          <div className="flex flex-col items-center">
+                            <span className={statementData.closingCash >= 0 ? "text-emerald-800 dark:text-emerald-300 font-extrabold" : "text-rose-800 dark:text-rose-300 font-extrabold"}>
+                              {inr(Math.abs(statementData.closingCash))} {statementData.closingCash >= 0 ? "Dr" : "Cr"}
+                            </span>
+                            <span className={statementData.closingGold >= 0 ? "text-emerald-800 dark:text-emerald-300 font-extrabold" : "text-amber-900 dark:text-amber-300 font-extrabold"}>
+                              {grams(Math.abs(statementData.closingGold))} {statementData.closingGold >= 0 ? "Dr" : "Cr"}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell colSpan={2} className="text-muted-foreground text-[10px]">
+                          Net Closing Balance ({statementData.enrichedList.length} txns)
+                        </TableCell>
+                      </TableRow>
+                    </TableFooter>
                   </Table>
 
                   {/* Supplier Khata 15-Item Pagination Controls */}
-                  {(() => {
-                    const totalItems = supplierLedgerEntries.length + purchaseOrders.filter((p) => {
-                      const sName = (selectedSupplier.name || "").toLowerCase().trim();
-                      const fName = (selectedSupplier.firmName || "").toLowerCase().trim();
-                      const pSup = (p.supplier || "").toLowerCase().trim();
-                      return pSup === sName || pSup === fName || pSup.includes(sName) || sName.includes(pSup);
-                    }).length;
-
-                    const totalStatementPages = Math.ceil(totalItems / PAGE_SIZE) || 1;
-                    const safeStatementPage = Math.min(statementPage, totalStatementPages);
-
-                    if (totalItems <= PAGE_SIZE) return null;
-
-                    return (
-                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20">
-                        <div className="text-xs text-muted-foreground font-semibold">
-                          Showing <span className="font-bold text-foreground">{(safeStatementPage - 1) * PAGE_SIZE + 1}</span> to{" "}
-                          <span className="font-bold text-foreground">{Math.min(safeStatementPage * PAGE_SIZE, totalItems)}</span> of{" "}
-                          <span className="font-bold text-foreground">{totalItems}</span> transactions (15 per page)
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 px-3 text-xs font-bold gap-1"
-                            onClick={() => setStatementPage((p) => Math.max(1, p - 1))}
-                            disabled={safeStatementPage <= 1}
-                          >
-                            <ChevronLeft className="size-4" /> Previous
-                          </Button>
-                          <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
-                            Page {safeStatementPage} of {totalStatementPages}
-                          </div>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 px-3 text-xs font-bold gap-1"
-                            onClick={() => setStatementPage((p) => Math.min(totalStatementPages, p + 1))}
-                            disabled={safeStatementPage >= totalStatementPages}
-                          >
-                            Next <ChevronRight className="size-4" />
-                          </Button>
-                        </div>
+                  {statementData.enrichedList.length > PAGE_SIZE && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20">
+                      <div className="text-xs text-muted-foreground font-semibold">
+                        Showing <span className="font-bold text-foreground">{(statementData.safeStatementPage - 1) * PAGE_SIZE + 1}</span> to{" "}
+                        <span className="font-bold text-foreground">{Math.min(statementData.safeStatementPage * PAGE_SIZE, statementData.enrichedList.length)}</span> of{" "}
+                        <span className="font-bold text-foreground">{statementData.enrichedList.length}</span> transactions (15 per page)
                       </div>
-                    );
-                  })()}
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-3 text-xs font-bold gap-1"
+                          onClick={() => setStatementPage((p) => Math.max(1, p - 1))}
+                          disabled={statementData.safeStatementPage <= 1}
+                        >
+                          <ChevronLeft className="size-4" /> Previous
+                        </Button>
+                        <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                          Page {statementData.safeStatementPage} of {statementData.totalStatementPages}
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-3 text-xs font-bold gap-1"
+                          onClick={() => setStatementPage((p) => Math.min(statementData.totalStatementPages, p + 1))}
+                          disabled={statementData.safeStatementPage >= statementData.totalStatementPages}
+                        >
+                          Next <ChevronRight className="size-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </TabsContent>
 

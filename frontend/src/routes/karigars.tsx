@@ -373,8 +373,8 @@ export function KarigarsPage() {
       fineBal < 0
         ? `+${Math.abs(fineBal).toFixed(3)} g (Metal Added by Karigar · Store owes Karigar)`
         : fineBal > 0
-        ? `-${fineBal.toFixed(3)} g (Metal Deducted / Loss (Dr) · Karigar owes Store)`
-        : `0.000 g (Entire Metal Balance Settled)`;
+          ? `-${fineBal.toFixed(3)} g (Metal Deducted / Loss (Dr) · Karigar owes Store)`
+          : `0.000 g (Entire Metal Balance Settled)`;
 
     const netBalColor = fineBal < 0 ? "#047857" : fineBal > 0 ? "#b91c1c" : "#334155";
     const netBalBg = fineBal < 0 ? "#f0fdf4" : fineBal > 0 ? "#fef2f2" : "#f8fafc";
@@ -622,7 +622,7 @@ export function KarigarsPage() {
               <td>
                 <div class="brand-name">ANKIT JEWELLERS</div>
                 <div class="brand-sub">Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesalers</div>
-                <div class="brand-address">Zaveri Bazaar, Rajkot, Gujarat · Phone: +91 98250 12345</div>
+                <div class="brand-address">Zaveri Bazaar, Rajkot, Gujarat · Phone: +91 95161 66101</div>
               </td>
               <td style="text-align: right; width: 230px;">
                 <div class="doc-card">
@@ -757,7 +757,7 @@ export function KarigarsPage() {
           setTimeout(() => {
             try {
               if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
-            } catch (_) {}
+            } catch (_) { }
           }, 2000);
         }
       }, 250);
@@ -1393,127 +1393,127 @@ export function KarigarsPage() {
                       const currentPage = Math.min(karigarListPage, totalPages);
                       const pagedKarigars = filteredKarigars.slice((currentPage - 1) * 15, currentPage * 15);
                       return pagedKarigars.map((k) => (
-                      <TableRow key={k._id || k.code} className="hover:bg-amber-500/5 transition-colors text-xs cursor-pointer" onClick={() => handleOpenKarigarProfile(k)}>
-                        <TableCell className="num font-black text-amber-700 dark:text-amber-400">{k.code}</TableCell>
-                        <TableCell className="font-extrabold text-foreground">
-                          <div className="flex items-center gap-2">
-                            <div className="size-7 rounded-full bg-amber-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                              {k.name.charAt(0)}
+                        <TableRow key={k._id || k.code} className="hover:bg-amber-500/5 transition-colors text-xs cursor-pointer" onClick={() => handleOpenKarigarProfile(k)}>
+                          <TableCell className="num font-black text-amber-700 dark:text-amber-400">{k.code}</TableCell>
+                          <TableCell className="font-extrabold text-foreground">
+                            <div className="flex items-center gap-2">
+                              <div className="size-7 rounded-full bg-amber-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                                {k.name.charAt(0)}
+                              </div>
+                              <div>
+                                <div className="font-extrabold text-amber-950 dark:text-amber-200">{k.name}</div>
+                                {k.isSubSupplier && (
+                                  <Badge variant="outline" className="text-[9px] bg-blue-100 text-blue-900 border-blue-300 font-bold px-1 py-0">
+                                    Sub-Supplier
+                                  </Badge>
+                                )}
+                              </div>
                             </div>
-                            <div>
-                              <div className="font-extrabold text-amber-950 dark:text-amber-200">{k.name}</div>
-                              {k.isSubSupplier && (
-                                <Badge variant="outline" className="text-[9px] bg-blue-100 text-blue-900 border-blue-300 font-bold px-1 py-0">
-                                  Sub-Supplier
-                                </Badge>
+                          </TableCell>
+                          <TableCell className="num font-semibold">{k.phone || "—"}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="text-[11px] font-semibold bg-amber-50 text-amber-800 border-amber-200">
+                              {k.specialization || "Artisan"}
+                            </Badge>
+                          </TableCell>
+
+                          {/* GOLD ISSUED */}
+                          <TableCell className="num text-right font-bold text-amber-900 dark:text-amber-200">
+                            <div className="flex flex-col items-end">
+                              <span className="font-mono font-black text-xs text-amber-900 dark:text-amber-300">
+                                {(Number(k.issued || 0)).toFixed(3)} g
+                              </span>
+                              <span className="text-[9px] text-muted-foreground font-semibold">
+                                Issued / Debit (Dr)
+                              </span>
+                            </div>
+                          </TableCell>
+
+                          {/* GOLD RETURNED */}
+                          <TableCell className="num text-right font-bold text-emerald-900 dark:text-emerald-200">
+                            <div className="flex flex-col items-end">
+                              <span className="font-mono font-black text-xs text-emerald-700 dark:text-emerald-300">
+                                {(Number(k.returned || 0)).toFixed(3)} g
+                              </span>
+                              <span className="text-[9px] text-muted-foreground font-semibold">
+                                Returned / Credit (Cr)
+                              </span>
+                            </div>
+                          </TableCell>
+
+                          {/* FINE BALANCE (LENA / DENA) */}
+                          <TableCell className="num text-right font-black bg-amber-500/5 px-3">
+                            {(() => {
+                              const bal = k.netGoldDue || 0;
+                              if (bal > 0) {
+                                return (
+                                  <div className="flex flex-col items-end">
+                                    <span className="text-rose-700 dark:text-rose-300 font-black text-xs font-mono">
+                                      ⚠️ Due (Dr): {bal.toFixed(3)} g
+                                    </span>
+                                    <Badge className="bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300 font-extrabold text-[9px] px-1.5 py-0">
+                                      Artisan Due (Dr)
+                                    </Badge>
+                                  </div>
+                                );
+                              } else if (bal < 0) {
+                                return (
+                                  <div className="flex flex-col items-end">
+                                    <span className="text-emerald-700 dark:text-emerald-300 font-black text-xs font-mono">
+                                      ✓ Advance (Cr): {Math.abs(bal).toFixed(3)} g
+                                    </span>
+                                    <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300 font-black text-[9px] px-1.5 py-0">
+                                      Artisan Credit (Cr)
+                                    </Badge>
+                                  </div>
+                                );
+                              }
+                              return <span className="text-muted-foreground font-semibold text-xs">0.000 g (Settled)</span>;
+                            })()}
+                          </TableCell>
+                          <TableCell className="num text-right font-bold text-emerald-700">
+                            {inr(k.cashBalance || 0)}
+                          </TableCell>
+                          <TableCell>
+                            <StatusPill status={k.status || "Active"} />
+                          </TableCell>
+                          <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-[11px] font-bold gap-1 bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100"
+                                onClick={() => handleOpenKarigarProfile(k)}
+                              >
+                                <User className="size-3.5" /> View Profile
+                              </Button>
+                              {!isKarigarUser && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 text-[11px] font-semibold gap-1 bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700 dark:bg-rose-950/30 dark:border-rose-800 dark:text-rose-300"
+                                    onClick={() => handleClearKarigarProfile(k)}
+                                    disabled={clearingProfile}
+                                    title={`Clear profile transactions of ${k.name} without deleting ID (${k.code})`}
+                                  >
+                                    <RotateCcw className="size-3" /> Clear Profile
+                                  </Button>
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="size-7 text-destructive hover:bg-destructive/10"
+                                    onClick={() => handleDeleteKarigar(k)}
+                                    title={`Delete Karigar ${k.name}`}
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                  </Button>
+                                </>
                               )}
                             </div>
-                          </div>
-                        </TableCell>
-                        <TableCell className="num font-semibold">{k.phone || "—"}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline" className="text-[11px] font-semibold bg-amber-50 text-amber-800 border-amber-200">
-                            {k.specialization || "Artisan"}
-                          </Badge>
-                        </TableCell>
-
-                        {/* GOLD ISSUED */}
-                        <TableCell className="num text-right font-bold text-amber-900 dark:text-amber-200">
-                          <div className="flex flex-col items-end">
-                            <span className="font-mono font-black text-xs text-amber-900 dark:text-amber-300">
-                              {(Number(k.issued || 0)).toFixed(3)} g
-                            </span>
-                            <span className="text-[9px] text-muted-foreground font-semibold">
-                              Issued / Debit (Dr)
-                            </span>
-                          </div>
-                        </TableCell>
-
-                        {/* GOLD RETURNED */}
-                        <TableCell className="num text-right font-bold text-emerald-900 dark:text-emerald-200">
-                          <div className="flex flex-col items-end">
-                            <span className="font-mono font-black text-xs text-emerald-700 dark:text-emerald-300">
-                              {(Number(k.returned || 0)).toFixed(3)} g
-                            </span>
-                            <span className="text-[9px] text-muted-foreground font-semibold">
-                              Returned / Credit (Cr)
-                            </span>
-                          </div>
-                        </TableCell>
-
-                        {/* FINE BALANCE (LENA / DENA) */}
-                        <TableCell className="num text-right font-black bg-amber-500/5 px-3">
-                          {(() => {
-                            const bal = k.netGoldDue || 0;
-                            if (bal > 0) {
-                              return (
-                                <div className="flex flex-col items-end">
-                                  <span className="text-rose-700 dark:text-rose-300 font-black text-xs font-mono">
-                                    ⚠️ Due (Dr): {bal.toFixed(3)} g
-                                  </span>
-                                  <Badge className="bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-300 font-extrabold text-[9px] px-1.5 py-0">
-                                    Artisan Due (Dr)
-                                  </Badge>
-                                </div>
-                              );
-                            } else if (bal < 0) {
-                              return (
-                                <div className="flex flex-col items-end">
-                                  <span className="text-emerald-700 dark:text-emerald-300 font-black text-xs font-mono">
-                                    ✓ Advance (Cr): {Math.abs(bal).toFixed(3)} g
-                                  </span>
-                                  <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-300 font-black text-[9px] px-1.5 py-0">
-                                    Artisan Credit (Cr)
-                                  </Badge>
-                                </div>
-                              );
-                            }
-                            return <span className="text-muted-foreground font-semibold text-xs">0.000 g (Settled)</span>;
-                          })()}
-                        </TableCell>
-                        <TableCell className="num text-right font-bold text-emerald-700">
-                          {inr(k.cashBalance || 0)}
-                        </TableCell>
-                        <TableCell>
-                          <StatusPill status={k.status || "Active"} />
-                        </TableCell>
-                        <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-end gap-1">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 text-[11px] font-bold gap-1 bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100"
-                              onClick={() => handleOpenKarigarProfile(k)}
-                            >
-                              <User className="size-3.5" /> View Profile
-                            </Button>
-                            {!isKarigarUser && (
-                              <>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-[11px] font-semibold gap-1 bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700 dark:bg-rose-950/30 dark:border-rose-800 dark:text-rose-300"
-                                  onClick={() => handleClearKarigarProfile(k)}
-                                  disabled={clearingProfile}
-                                  title={`Clear profile transactions of ${k.name} without deleting ID (${k.code})`}
-                                >
-                                  <RotateCcw className="size-3" /> Clear Profile
-                                </Button>
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  className="size-7 text-destructive hover:bg-destructive/10"
-                                  onClick={() => handleDeleteKarigar(k)}
-                                  title={`Delete Karigar ${k.name}`}
-                                >
-                                  <Trash2 className="size-3.5" />
-                                </Button>
-                              </>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ));
+                          </TableCell>
+                        </TableRow>
+                      ));
                     })()
                   )}
                 </TableBody>

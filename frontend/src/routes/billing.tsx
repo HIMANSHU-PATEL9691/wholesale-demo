@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import { FileText, Plus, Trash2, Printer, Share2, Check, Eye, X, Boxes, Sparkles, User, MapPin, Phone, FileCheck, Search, UserPlus, Pencil, Calculator, Calendar, CreditCard, CheckCircle2, Receipt, BadgeDollarSign, Package, AlertCircle } from "lucide-react";
+import { FileText, Plus, Trash2, Printer, Share2, Check, Eye, X, Boxes, Sparkles, User, MapPin, Phone, FileCheck, Search, UserPlus, Pencil, Calculator, Calendar, CreditCard, CheckCircle2, Receipt, BadgeDollarSign, Package, AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { PageHeader, Panel, StatCard, StatusPill } from "@/components/erp/ui";
 import { Button } from "@/components/ui/button";
@@ -855,7 +855,7 @@ Thank you for your business!`;
                       <div class="brand-name">ANKIT JEWELLERS</div>
                       <div class="brand-sub">Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesaler</div>
                       <div class="brand-address">Main Market, Zaveri Bazaar, Rajkot, Gujarat - 360001</div>
-                      <div class="brand-contact">Prop: <b>Ankit & Co.</b> · Phone: <b>+91 98250 12345</b></div>
+                      <div class="brand-contact">Prop: <b>Ankit & Co.</b> · Phone: <b>+91 95161 66101</b></div>
                     </div>
                   </div>
                 </td>
@@ -1391,10 +1391,10 @@ Thank you for your business!`;
       grandTotal === 0 && (totalSalesFineGold > 0 || totalSalesNetWt > 0)
         ? "Metal Due"
         : balanceDue <= 0
-        ? "Paid"
-        : totalPaid > 0
-        ? "Partially Paid"
-        : "Unpaid";
+          ? "Paid"
+          : totalPaid > 0
+            ? "Partially Paid"
+            : "Unpaid";
 
     const newBill: WholesaleBill = {
       billNo: formattedBillNo,
@@ -1715,6 +1715,21 @@ Thank you for your business!`;
     return true;
   });
 
+  // 15-item Pagination for Invoices
+  const PAGE_SIZE = 15;
+  const [invoicePage, setInvoicePage] = useState(1);
+
+  // Reset page when filter changes
+  useEffect(() => {
+    setInvoicePage(1);
+  }, [tableSearchQuery, filterStartDate, filterEndDate]);
+
+  const totalInvoicePages = Math.ceil(filteredInvoices.length / PAGE_SIZE) || 1;
+  const safeInvoicePage = Math.min(invoicePage, totalInvoicePages);
+  const pagedInvoices = useMemo(() => {
+    return filteredInvoices.slice((safeInvoicePage - 1) * PAGE_SIZE, safeInvoicePage * PAGE_SIZE);
+  }, [filteredInvoices, safeInvoicePage]);
+
   const totalPendingDue = useMemo(() => {
     return invoiceList.reduce((sum, i) => {
       const totalAmt = Number(i.total || i.taxable || 0);
@@ -1834,7 +1849,7 @@ Thank you for your business!`;
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredInvoices.map((i, idx) => {
+              {pagedInvoices.map((i, idx) => {
                 const totalAmt = Number(i.total || i.taxable || 0);
                 const paidAmt = Number(i.cashAmount || 0) + Number(i.onlineAmount || 0);
                 const balanceDue = i.balanceDue !== undefined && i.balanceDue !== null ? Number(i.balanceDue) : Math.max(0, totalAmt - paidAmt);
@@ -1853,7 +1868,7 @@ Thank you for your business!`;
                     onClick={() => handleOpenViewBill(i)}
                     className="hover:bg-muted/30 transition-colors cursor-pointer"
                   >
-                    <TableCell className="text-center font-bold text-muted-foreground">{idx + 1}</TableCell>
+                    <TableCell className="text-center font-bold text-muted-foreground">{(safeInvoicePage - 1) * PAGE_SIZE + idx + 1}</TableCell>
                     <TableCell className="num font-semibold text-primary">{i.no || i.billNo}</TableCell>
                     <TableCell className="text-muted-foreground">{i.type}</TableCell>
                     <TableCell className="num text-muted-foreground">{i.date}</TableCell>
@@ -1961,6 +1976,40 @@ Thank you for your business!`;
             </TableBody>
           </Table>
         </div>
+
+        {/* Invoices 15-Item Pagination Controls */}
+        {filteredInvoices.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20 mt-3 rounded-lg">
+            <div className="text-xs text-muted-foreground font-semibold">
+              Showing <span className="font-bold text-foreground">{(safeInvoicePage - 1) * PAGE_SIZE + 1}</span> to{" "}
+              <span className="font-bold text-foreground">{Math.min(safeInvoicePage * PAGE_SIZE, filteredInvoices.length)}</span> of{" "}
+              <span className="font-bold text-foreground">{filteredInvoices.length}</span> invoices (15 per page)
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 px-3 text-xs font-bold gap-1"
+                onClick={() => setInvoicePage((p) => Math.max(1, p - 1))}
+                disabled={safeInvoicePage <= 1}
+              >
+                <ChevronLeft className="size-4" /> Previous
+              </Button>
+              <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                Page {safeInvoicePage} of {totalInvoicePages}
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 px-3 text-xs font-bold gap-1"
+                onClick={() => setInvoicePage((p) => Math.min(totalInvoicePages, p + 1))}
+                disabled={safeInvoicePage >= totalInvoicePages}
+              >
+                Next <ChevronRight className="size-4" />
+              </Button>
+            </div>
+          </div>
+        )}
       </Panel>
 
       {/* MMI ERP SALE Voucher Modal Dialog (Exact Match to Reference Screenshot) */}
@@ -2301,14 +2350,14 @@ Thank you for your business!`;
                               ["18K", "20K", "22K", "24K"].includes(String(item.stamp || "").toUpperCase())
                                 ? String(item.stamp || "").toUpperCase()
                                 : item.stamp === "18"
-                                ? "18K"
-                                : item.stamp === "20"
-                                ? "20K"
-                                : item.stamp === "22" || item.stamp === "916"
-                                ? "22K"
-                                : item.stamp === "24"
-                                ? "24K"
-                                : item.stamp || "22K"
+                                  ? "18K"
+                                  : item.stamp === "20"
+                                    ? "20K"
+                                    : item.stamp === "22" || item.stamp === "916"
+                                      ? "22K"
+                                      : item.stamp === "24"
+                                        ? "24K"
+                                        : item.stamp || "22K"
                             }
                             onChange={(e) => updateLineItem(item.id, "stamp", e.target.value)}
                             onKeyDown={(e) => handleKeyDownGrid(e, index, 2)}
@@ -2663,11 +2712,10 @@ Thank you for your business!`;
                           type="number"
                           value={cashAmountInput === "0" ? "" : cashAmountInput}
                           onChange={(e) => setCashAmountInput(e.target.value)}
-                          className={`h-7 text-xs text-right font-extrabold pl-5 bg-white dark:bg-slate-950 rounded-lg ${
-                            totalPaid > grandTotal && grandTotal > 0
+                          className={`h-7 text-xs text-right font-extrabold pl-5 bg-white dark:bg-slate-950 rounded-lg ${totalPaid > grandTotal && grandTotal > 0
                               ? "border-2 border-rose-500 text-rose-600 focus-visible:ring-rose-500"
                               : "border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100"
-                          }`}
+                            }`}
                           placeholder="0"
                         />
                       </div>
@@ -2694,11 +2742,10 @@ Thank you for your business!`;
                           type="number"
                           value={onlineAmountInput === "0" ? "" : onlineAmountInput}
                           onChange={(e) => setOnlineAmountInput(e.target.value)}
-                          className={`h-7 text-xs text-right font-extrabold pl-5 bg-white dark:bg-slate-950 rounded-lg ${
-                            totalPaid > grandTotal && grandTotal > 0
+                          className={`h-7 text-xs text-right font-extrabold pl-5 bg-white dark:bg-slate-950 rounded-lg ${totalPaid > grandTotal && grandTotal > 0
                               ? "border-2 border-rose-500 text-rose-600 focus-visible:ring-rose-500"
                               : "border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100"
-                          }`}
+                            }`}
                           placeholder="0"
                         />
                       </div>
@@ -3038,7 +3085,7 @@ Thank you for your business!`;
                     Main Market, Zaveri Bazaar, Rajkot, Gujarat - 360001
                   </p>
                   <p className="text-[10px] text-slate-950 font-bold mt-0.5">
-                    Prop: <span className="font-extrabold text-slate-900">Ankit & Co.</span> · Phone: <span className="font-mono text-slate-800">+91 98250 12345</span>
+                    Prop: <span className="font-extrabold text-slate-900">Ankit & Co.</span> · Phone: <span className="font-mono text-slate-800">+91 95161 66101</span>
                   </p>
                 </div>
               </div>

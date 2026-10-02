@@ -28,6 +28,8 @@ import {
   PlusCircle,
   Hammer,
   FileSpreadsheet,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 import { PageHeader, Panel, StatCard } from "@/components/erp/ui";
@@ -974,6 +976,28 @@ export function InventoryPage() {
     });
   }, [lotList, searchQuery, categoryFilter, locationFilter, statusFilter]);
 
+  // 15 items per page pagination state
+  const PAGE_SIZE = 15;
+  const [stockPage, setStockPage] = useState(1);
+  const [movementPage, setMovementPage] = useState(1);
+  const [transferPage, setTransferPage] = useState(1);
+
+  useEffect(() => {
+    setStockPage(1);
+  }, [searchQuery, categoryFilter, locationFilter, statusFilter]);
+
+  const totalStockPages = Math.ceil(filteredLots.length / PAGE_SIZE) || 1;
+  const safeStockPage = Math.min(stockPage, totalStockPages);
+  const pagedLots = filteredLots.slice((safeStockPage - 1) * PAGE_SIZE, safeStockPage * PAGE_SIZE);
+
+  const totalMovementPages = Math.ceil(ledgerMovements.length / PAGE_SIZE) || 1;
+  const safeMovementPage = Math.min(movementPage, totalMovementPages);
+  const pagedMovements = ledgerMovements.slice((safeMovementPage - 1) * PAGE_SIZE, safeMovementPage * PAGE_SIZE);
+
+  const totalTransferPages = Math.ceil(transfers.length / PAGE_SIZE) || 1;
+  const safeTransferPage = Math.min(transferPage, totalTransferPages);
+  const pagedTransfers = transfers.slice((safeTransferPage - 1) * PAGE_SIZE, safeTransferPage * PAGE_SIZE);
+
   // Export Handlers for Inventory Stock & Ledger (Excel & PDF)
   const handleExportStockExcel = () => {
     try {
@@ -1212,7 +1236,7 @@ export function InventoryPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredLots.map((item, idx) => {
+                    pagedLots.map((item, idx) => {
                       const curPcs = item.pieces !== undefined ? Number(item.pieces) : (item.openingQuantity !== undefined ? Number(item.openingQuantity) : 0);
                       const curGross = item.currentGrossWeight !== undefined && item.currentGrossWeight !== null ? Number(item.currentGrossWeight) : Number(item.grossWeight || 0);
                       const less = Number(item.lessWeight) || 0;
@@ -1243,7 +1267,7 @@ export function InventoryPage() {
 
                       return (
                         <TableRow key={item._id || item.lot} className={`hover:bg-muted/40 transition-colors border-b border-border/40 ${isOut ? "opacity-60 bg-slate-50/50 dark:bg-slate-900/20" : ""}`}>
-                          <TableCell className="text-center font-bold text-[11px] text-muted-foreground px-1.5 py-1.5">{idx + 1}</TableCell>
+                          <TableCell className="text-center font-bold text-[11px] text-muted-foreground px-1.5 py-1.5">{(safeStockPage - 1) * PAGE_SIZE + idx + 1}</TableCell>
                           <TableCell className="px-2 py-1.5">
                             <div className="flex flex-col">
                               <div className="flex items-center gap-1.5">
@@ -1340,6 +1364,40 @@ export function InventoryPage() {
                   )}
                 </TableBody>
               </Table>
+
+              {/* Stock Lots 15-Item Pagination Controls */}
+              {filteredLots.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20">
+                  <div className="text-xs text-muted-foreground font-semibold">
+                    Showing <span className="font-bold text-foreground">{(safeStockPage - 1) * PAGE_SIZE + 1}</span> to{" "}
+                    <span className="font-bold text-foreground">{Math.min(safeStockPage * PAGE_SIZE, filteredLots.length)}</span> of{" "}
+                    <span className="font-bold text-foreground">{filteredLots.length}</span> items (15 per page)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setStockPage((p) => Math.max(1, p - 1))}
+                      disabled={safeStockPage <= 1}
+                    >
+                      <ChevronLeft className="size-4" /> Previous
+                    </Button>
+                    <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                      Page {safeStockPage} of {totalStockPages}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setStockPage((p) => Math.min(totalStockPages, p + 1))}
+                      disabled={safeStockPage >= totalStockPages}
+                    >
+                      Next <ChevronRight className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </Panel>
         </TabsContent>
@@ -1400,7 +1458,7 @@ export function InventoryPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    ledgerMovements.map((m: any, i: number) => {
+                    pagedMovements.map((m: any, i: number) => {
                       const isFineItem = (m.itemName || "").toLowerCase().includes("fine");
                       const resolvedTunch = m.tunch !== undefined && m.tunch !== null && Number(m.tunch) > 0
                         ? Number(m.tunch)
@@ -1467,6 +1525,40 @@ export function InventoryPage() {
                   )}
                 </TableBody>
               </Table>
+
+              {/* Movements Audit Log 15-Item Pagination Controls */}
+              {ledgerMovements.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20">
+                  <div className="text-xs text-muted-foreground font-semibold">
+                    Showing <span className="font-bold text-foreground">{(safeMovementPage - 1) * PAGE_SIZE + 1}</span> to{" "}
+                    <span className="font-bold text-foreground">{Math.min(safeMovementPage * PAGE_SIZE, ledgerMovements.length)}</span> of{" "}
+                    <span className="font-bold text-foreground">{ledgerMovements.length}</span> movements (15 per page)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setMovementPage((p) => Math.max(1, p - 1))}
+                      disabled={safeMovementPage <= 1}
+                    >
+                      <ChevronLeft className="size-4" /> Previous
+                    </Button>
+                    <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                      Page {safeMovementPage} of {totalMovementPages}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setMovementPage((p) => Math.min(totalMovementPages, p + 1))}
+                      disabled={safeMovementPage >= totalMovementPages}
+                    >
+                      Next <ChevronRight className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </Panel>
         </TabsContent>
@@ -1474,60 +1566,105 @@ export function InventoryPage() {
         {/* TAB 3: TRANSFERS */}
         <TabsContent value="transfers" className="mt-3">
           <Panel title="Vault Transfers" subtitle="Track stock movements across HQ Vaults and Showrooms.">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Transfer ID</TableHead>
-                  <TableHead>From Location</TableHead>
-                  <TableHead>To Location</TableHead>
-                  <TableHead className="text-right">Net Wt</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {transfers.map((t, i) => (
-                  <TableRow key={i}>
-                    <TableCell className="font-bold text-xs">{t.transferId || `TRF-${i + 1}`}</TableCell>
-                    <TableCell className="text-xs">{t.fromLocationName || "HQ Vault"}</TableCell>
-                    <TableCell className="text-xs">{t.toLocationName || "Showroom"}</TableCell>
-                    <TableCell className="num text-right text-xs font-bold">{grams(t.netWeight)}</TableCell>
-                    <TableCell><Badge>{t.status || "Completed"}</Badge></TableCell>
+            <div className="rounded-xl border border-border/80 overflow-hidden shadow-2xs">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Transfer ID</TableHead>
+                    <TableHead>From Location</TableHead>
+                    <TableHead>To Location</TableHead>
+                    <TableHead className="text-right">Net Wt</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {transfers.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="py-10 text-center text-muted-foreground text-xs font-semibold">
+                        No vault transfers recorded yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    pagedTransfers.map((t, i) => (
+                      <TableRow key={i}>
+                        <TableCell className="font-bold text-xs">{t.transferId || `TRF-${(safeTransferPage - 1) * PAGE_SIZE + i + 1}`}</TableCell>
+                        <TableCell className="text-xs">{t.fromLocationName || "HQ Vault"}</TableCell>
+                        <TableCell className="text-xs">{t.toLocationName || "Showroom"}</TableCell>
+                        <TableCell className="num text-right text-xs font-bold">{grams(t.netWeight)}</TableCell>
+                        <TableCell><Badge>{t.status || "Completed"}</Badge></TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+
+              {/* Transfers 15-Item Pagination Controls */}
+              {transfers.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-muted/20">
+                  <div className="text-xs text-muted-foreground font-semibold">
+                    Showing <span className="font-bold text-foreground">{(safeTransferPage - 1) * PAGE_SIZE + 1}</span> to{" "}
+                    <span className="font-bold text-foreground">{Math.min(safeTransferPage * PAGE_SIZE, transfers.length)}</span> of{" "}
+                    <span className="font-bold text-foreground">{transfers.length}</span> transfers (15 per page)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setTransferPage((p) => Math.max(1, p - 1))}
+                      disabled={safeTransferPage <= 1}
+                    >
+                      <ChevronLeft className="size-4" /> Previous
+                    </Button>
+                    <div className="text-xs font-bold px-2.5 py-1 rounded bg-muted text-foreground border border-border">
+                      Page {safeTransferPage} of {totalTransferPages}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-3 text-xs font-bold gap-1"
+                      onClick={() => setTransferPage((p) => Math.min(totalTransferPages, p + 1))}
+                      disabled={safeTransferPage >= totalTransferPages}
+                    >
+                      Next <ChevronRight className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
           </Panel>
         </TabsContent>
       </Tabs>
 
       {/* ========================================================================= */}
+      {/* ========================================================================= */}
       {/* MODAL 1: OPEN.STOCK OPENING STOCK VOUCHER FORM */}
       <Dialog open={isOpenStockModalOpen} onOpenChange={setIsOpenStockModalOpen}>
-        <DialogContent className="max-w-[96vw] xl:max-w-[1520px] border-amber-300 dark:border-slate-800 shadow-2xl max-h-[95vh] overflow-y-auto rounded-2xl p-4 sm:p-6 bg-white dark:bg-slate-950">
-          <div>
+        <DialogContent className="max-w-[99vw] w-[99vw] h-[94vh] max-h-[94vh] border-amber-400 dark:border-slate-800 shadow-2xl rounded-2xl p-4 sm:p-5 bg-white dark:bg-slate-950 flex flex-col justify-between overflow-hidden">
+          <div className="flex flex-col h-full justify-between gap-3 overflow-hidden">
             {/* Window Header */}
-            <div className="flex items-center justify-between border-b border-amber-200 dark:border-slate-800 pb-3 mb-3 pr-8">
-              <div className="flex items-center gap-2">
-                <div className="flex size-9 items-center justify-center rounded-xl bg-amber-600 text-white font-black shadow-xs">
+            <div className="flex flex-wrap items-center justify-between border-b border-amber-200 dark:border-slate-800 pb-3 gap-3 pr-8 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-amber-600 text-white font-black shadow-sm">
                   <Layers className="size-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-amber-950 dark:text-amber-100">
+                  <h3 className="text-lg font-black text-amber-950 dark:text-amber-100 tracking-tight">
                     OPEN.STOCK — Opening Stock Entry Voucher
                   </h3>
                   <p className="text-xs text-muted-foreground font-medium">Jewellery Opening Stock & Gold Fine Calculation</p>
                 </div>
               </div>
 
-              {/* Header Date & Bill No */}
-              <div className="flex items-center gap-4 text-xs bg-amber-50/70 dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-slate-800 shadow-2xs">
+              {/* Header Date & Bill No & Location */}
+              <div className="flex flex-wrap items-center gap-3 text-xs bg-amber-50/80 dark:bg-slate-900 px-3.5 py-1.5 rounded-xl border border-amber-300 dark:border-slate-800 shadow-2xs">
                 <div className="flex items-center gap-2">
                   <Label className="font-black text-amber-950 dark:text-amber-100">Date</Label>
                   <Input
                     type="date"
                     value={openStockDate}
                     onChange={(e) => setOpenStockDate(e.target.value)}
-                    className="h-7 text-xs bg-white dark:bg-slate-950 font-semibold cursor-pointer w-36 border-amber-300"
+                    className="h-7 text-xs bg-white dark:bg-slate-950 font-semibold cursor-pointer w-36 border-amber-300 shadow-none"
                   />
                 </div>
                 <div className="flex items-center gap-2">
@@ -1535,7 +1672,7 @@ export function InventoryPage() {
                   <Input
                     value={openStockBillNo}
                     onChange={(e) => setOpenStockBillNo(e.target.value)}
-                    className="h-7 text-xs bg-white dark:bg-slate-950 font-black w-20 text-center border-amber-300"
+                    className="h-7 text-xs bg-white dark:bg-slate-950 font-black w-24 text-center border-amber-300 shadow-none"
                   />
                 </div>
                 <div className="flex items-center gap-2">
@@ -1544,8 +1681,8 @@ export function InventoryPage() {
                     type="text"
                     value={openStockWarehouse}
                     onChange={(e) => setOpenStockWarehouse(e.target.value)}
-                    placeholder="Enter location manually..."
-                    className="h-7 text-xs bg-white dark:bg-slate-950 font-bold w-48 border-amber-300 placeholder:font-normal placeholder:text-muted-foreground/60"
+                    placeholder="Enter location..."
+                    className="h-7 text-xs bg-white dark:bg-slate-950 font-bold w-52 border-amber-300 placeholder:font-normal placeholder:text-muted-foreground/60 shadow-none"
                     list="open-stock-locations-list"
                   />
                   <datalist id="open-stock-locations-list">
@@ -1557,24 +1694,17 @@ export function InventoryPage() {
               </div>
             </div>
 
-
-            {/* Narration */}
-            <div className="flex items-center gap-3 mb-3 bg-amber-50/70 dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-slate-800 text-xs">
-              <Label className="font-black text-amber-950 dark:text-amber-100 shrink-0">Narration</Label>
-              <Input
-                value={openStockNarration}
-                onChange={(e) => setOpenStockNarration(e.target.value)}
-                placeholder="Opening stock voucher remarks..."
-                className="h-7 text-xs bg-white dark:bg-slate-950 border-amber-300 shadow-none"
-              />
-            </div>
-
             {/* OPEN.STOCK Interactive Multi-Row Grid (Spreadsheet Grid) */}
-            <div className="rounded-xl border border-amber-300 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-hidden mb-3 shadow-xs">
-              <div className="bg-amber-100/80 dark:bg-slate-900 px-4 py-2 border-b border-amber-300 dark:border-slate-800 flex justify-between items-center">
-                <span className="text-xs font-black text-amber-950 dark:text-amber-100 uppercase tracking-wider">
-                  Opening Stock Items Grid
-                </span>
+            <div className="flex-1 rounded-xl border border-amber-300 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-hidden shadow-xs flex flex-col min-h-0">
+              <div className="bg-amber-100/90 dark:bg-slate-900 px-4 py-2 border-b border-amber-300 dark:border-slate-800 flex justify-between items-center shrink-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-black text-amber-950 dark:text-amber-100 uppercase tracking-wider">
+                    Opening Stock Items Grid
+                  </span>
+                  <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-200/70 dark:bg-slate-800 px-2 py-0.5 rounded-md">
+                    {openStockRows.length} Items
+                  </span>
+                </div>
                 <Button
                   type="button"
                   size="sm"
@@ -1586,12 +1716,12 @@ export function InventoryPage() {
                 </Button>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-y-auto flex-1">
                 <Table className="w-full border-collapse">
-                  <TableHeader className="bg-amber-100/90 dark:bg-slate-900 text-[11px] font-black border-b border-amber-300 dark:border-slate-800">
+                  <TableHeader className="sticky top-0 z-10 bg-amber-100 dark:bg-slate-900 text-[11px] font-black border-b border-amber-300 dark:border-slate-800 shadow-2xs">
                     <TableRow>
                       <TableHead className="w-12 text-center font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">S.No</TableHead>
-                      <TableHead className="min-w-[150px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Item Name</TableHead>
+                      <TableHead className="min-w-[160px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Item Name</TableHead>
                       <TableHead className="w-[80px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Stamp</TableHead>
                       <TableHead className="w-[75px] font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Unit</TableHead>
                       <TableHead className="w-[60px] text-center font-black p-1 border-r border-amber-300 dark:border-slate-800 text-amber-950 dark:text-amber-100">Pc</TableHead>
@@ -1794,21 +1924,21 @@ export function InventoryPage() {
             </div>
 
             {/* Bottom Summary Display Bar */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-amber-100/70 dark:bg-slate-900 p-3 rounded-xl border border-amber-300 dark:border-slate-800 text-xs">
-              <div className="sm:col-span-8 flex flex-wrap items-center gap-4 font-bold text-amber-950 dark:text-amber-100">
-                <div className="bg-white dark:bg-slate-950 px-3 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-amber-100/80 dark:bg-slate-900 p-3 rounded-xl border border-amber-300 dark:border-slate-800 text-xs shrink-0">
+              <div className="sm:col-span-8 flex flex-wrap items-center gap-3 font-bold text-amber-950 dark:text-amber-100">
+                <div className="bg-white dark:bg-slate-950 px-3.5 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex items-center gap-2">
                   <span className="text-muted-foreground">Fine:</span>
                   <strong className="text-amber-800 dark:text-amber-300 text-sm font-black">{totalOpenStockGoldFine.toFixed(3)} g</strong>
                 </div>
-                <div className="bg-white dark:bg-slate-950 px-3 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex gap-2">
+                <div className="bg-white dark:bg-slate-950 px-3.5 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex items-center gap-2">
                   <span className="text-muted-foreground">T-G.W.-G:</span>
                   <strong className="text-foreground">{totalOpenStockGrossWt.toFixed(3)} g</strong>
                 </div>
-                <div className="bg-white dark:bg-slate-950 px-3 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex gap-2">
+                <div className="bg-white dark:bg-slate-950 px-3.5 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex items-center gap-2">
                   <span className="text-muted-foreground">No.:</span>
                   <strong className="text-foreground">{totalOpenStockPieces}</strong>
                 </div>
-                <div className="bg-white dark:bg-slate-950 px-3 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex gap-2">
+                <div className="bg-white dark:bg-slate-950 px-3.5 py-1.5 rounded-lg border border-amber-300 shadow-2xs flex items-center gap-2">
                   <span className="text-muted-foreground">Rows:</span>
                   <strong className="text-foreground">{openStockRows.length}</strong>
                 </div>
@@ -1820,16 +1950,16 @@ export function InventoryPage() {
             </div>
 
             {/* Action Buttons */}
-            <DialogFooter className="border-t border-amber-200 dark:border-slate-800 pt-3 mt-3 flex justify-between items-center w-full">
+            <DialogFooter className="border-t border-amber-200 dark:border-slate-800 pt-3 flex flex-row justify-between items-center w-full shrink-0">
               <div className="flex gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => setIsOpenStockPrintOpen(true)}
-                  className="gap-1 font-bold border-amber-300 text-amber-950 dark:text-amber-100 bg-white dark:bg-slate-950"
+                  className="gap-1.5 font-bold border-amber-300 text-amber-950 dark:text-amber-100 bg-white dark:bg-slate-950 hover:bg-amber-50"
                 >
-                  <Printer className="size-3.5" /> Print Options
+                  <Printer className="size-4" /> Print Options
                 </Button>
               </div>
 
@@ -1837,8 +1967,8 @@ export function InventoryPage() {
                 <Button type="button" variant="outline" size="sm" onClick={() => setIsOpenStockModalOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="button" size="sm" onClick={handleSaveOpenStockVoucher} className="font-extrabold bg-amber-600 hover:bg-amber-700 text-white shadow-xs">
-                  <CheckCircle2 className="size-4 mr-1" /> Save OPEN.STOCK Voucher
+                <Button type="button" size="sm" onClick={handleSaveOpenStockVoucher} className="font-extrabold bg-amber-600 hover:bg-amber-700 text-white shadow-xs gap-1.5">
+                  <CheckCircle2 className="size-4" /> Save OPEN.STOCK Voucher
                 </Button>
               </div>
             </DialogFooter>
