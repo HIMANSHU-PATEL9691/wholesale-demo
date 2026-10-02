@@ -44,7 +44,7 @@ export const createPurchaseOrder = async (req: Request, res: Response): Promise<
       totalGoldFine = payload.items.reduce((sum: number, item: any) => sum + (Number(item.goldFineWeight) || 0), 0);
       totalSilverFine = payload.items.reduce((sum: number, item: any) => sum + (Number(item.silverFineWeight) || 0), 0);
 
-      if (!payload.amount) payload.amount = calculatedAmount;
+      if (payload.amount === undefined || payload.amount === null) payload.amount = calculatedAmount;
       if (!payload.pieces) payload.pieces = calculatedQty;
       if (!payload.weight) payload.weight = calculatedGross;
       if (!payload.fineGoldWeight) payload.fineGoldWeight = totalGoldFine;
@@ -421,6 +421,19 @@ export const updatePurchaseOrder = async (req: Request, res: Response): Promise<
   try {
     const id = String(req.params.id);
     const payload = { ...req.body };
+
+    if (Array.isArray(payload.items) && payload.items.length > 0) {
+      const calculatedAmount = payload.items.reduce((sum: number, item: any) => sum + (Number(item.total) || 0), 0);
+      const calculatedQty = payload.items.reduce((sum: number, item: any) => sum + (Number(item.qty) || 0), 0);
+      const calculatedGross = payload.items.reduce((sum: number, item: any) => sum + (Number(item.grossWeight || item.weight) || 0), 0);
+      const totalGoldFine = payload.items.reduce((sum: number, item: any) => sum + (Number(item.goldFineWeight) || 0), 0);
+      
+      if (payload.amount === undefined || payload.amount === null) payload.amount = calculatedAmount;
+      if (!payload.pieces) payload.pieces = calculatedQty;
+      if (!payload.weight) payload.weight = calculatedGross;
+      if (!payload.fineGoldWeight) payload.fineGoldWeight = totalGoldFine;
+      if (!payload.itemName) payload.itemName = payload.items.map((i: any) => i.itemName).filter(Boolean).join(", ");
+    }
 
     const billAmt = Number(payload.amount);
     if (!isNaN(billAmt)) {
