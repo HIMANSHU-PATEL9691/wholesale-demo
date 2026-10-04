@@ -548,24 +548,12 @@ export function PurchasePage() {
   };
 
   // Update item row field
-  // Recalculate Purchase Item Row Calculations + Item Master Auto-Fetch
+  // Recalculate Purchase Item Row Calculations (Manual User Entry)
   const handleItemChange = (id: string, field: keyof PurchaseItemRow, val: any) => {
     setItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
         const updated = { ...item, [field]: val };
-
-        // Item Master Auto-Fetch on Item Name entry
-        if (field === "itemName" && typeof val === "string") {
-          const upperName = val.toUpperCase().trim();
-          const masterPreset = ITEM_MASTER_DEFAULTS[upperName];
-          if (masterPreset) {
-            updated.stamp = masterPreset.stamp;
-            updated.tunch = masterPreset.tunch;
-            updated.wstg = masterPreset.wstg;
-            updated.unit = masterPreset.unit;
-          }
-        }
 
         // Amount-to-Fine Gold calculation mode or direct total/rate entry without weight
         if ((field === "total" || field === "rate") && (inwardEntryMode === "FINE_GOLD" || (Number(updated.grossWeight) === 0 && Number(updated.total) > 0))) {
@@ -593,14 +581,14 @@ export function PurchasePage() {
 
         // MMI Formula: Gold Fine = Net.Wt * ((Tunch + Wstg) / 100)
         const fineGold = (net * totalTouch) / 100;
-        const fineSilver = updated.unit.includes("Silver") ? (net * totalTouch) / 100 : 0;
+        const fineSilver = (updated.unit || "").includes("Silver") ? (net * totalTouch) / 100 : 0;
 
-        const qty = Number(updated.qty) || 1;
+        const qty = Number(updated.qty) || 0;
         const rate = Number(updated.rate) || 0;
         const lbr = Number(updated.labourRate) || 0;
         const other = Number(updated.otherCharges) || 0;
 
-        const lineLabour = updated.on === "Pc" ? qty * lbr : net * lbr;
+        const lineLabour = updated.on === "Pc" ? (qty > 0 ? qty : 1) * lbr : net * lbr;
         const lineTot = field === "total" ? Number(val) : Math.round(net * rate + lineLabour + other);
 
         updated.netWeight = parseFloat(net.toFixed(3));
@@ -2099,25 +2087,14 @@ export function PurchasePage() {
                           </TableCell>
                           <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
                             <select
-                              value={
-                                ["18K", "20K", "22K", "24K", "925"].includes(String(row.stamp || "").toUpperCase())
-                                  ? String(row.stamp || "").toUpperCase()
-                                  : row.stamp === "18"
-                                  ? "18K"
-                                  : row.stamp === "20"
-                                  ? "20K"
-                                  : row.stamp === "22" || row.stamp === "916"
-                                  ? "22K"
-                                  : row.stamp === "24"
-                                  ? "24K"
-                                  : row.stamp || "22K"
-                              }
+                              value={row.stamp || ""}
                               onChange={(e) => handleItemChange(row.id, "stamp", e.target.value)}
                               data-po-r={idx}
                               data-po-c={1}
                               onKeyDown={(e) => handlePurchaseGridKeyDown(e, idx, 1)}
                               className="w-full h-7 px-1 text-xs font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80 cursor-pointer text-center"
                             >
+                              <option value="">—</option>
                               <option value="18K">18K</option>
                               <option value="20K">20K</option>
                               <option value="22K">22K</option>
@@ -2129,7 +2106,7 @@ export function PurchasePage() {
                             <input
                               data-po-r={idx}
                               data-po-c={2}
-                              value={row.remarks}
+                              value={row.remarks || ""}
                               onChange={(e) => handleItemChange(row.id, "remarks", e.target.value)}
                               onKeyDown={(e) => handlePurchaseGridKeyDown(e, idx, 2)}
                               className="w-full h-7 px-1.5 text-xs bg-transparent border-0 rounded-none focus:bg-slate-200/80"
@@ -2141,10 +2118,11 @@ export function PurchasePage() {
                               data-po-r={idx}
                               data-po-c={3}
                               type="number"
-                              value={row.qty}
-                              onChange={(e) => handleItemChange(row.id, "qty", Number(e.target.value))}
+                              value={!row.qty ? "" : row.qty}
+                              onChange={(e) => handleItemChange(row.id, "qty", e.target.value === "" ? 0 : Number(e.target.value))}
                               onKeyDown={(e) => handlePurchaseGridKeyDown(e, idx, 3)}
                               className="w-full h-7 px-1 text-xs text-center font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                              placeholder="0"
                             />
                           </TableCell>
                           <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
@@ -2152,10 +2130,12 @@ export function PurchasePage() {
                               data-po-r={idx}
                               data-po-c={4}
                               type="number"
-                              value={row.grossWeight}
-                              onChange={(e) => handleItemChange(row.id, "grossWeight", Number(e.target.value))}
+                              step="any"
+                              value={!row.grossWeight ? "" : row.grossWeight}
+                              onChange={(e) => handleItemChange(row.id, "grossWeight", e.target.value === "" ? 0 : Number(e.target.value))}
                               onKeyDown={(e) => handlePurchaseGridKeyDown(e, idx, 4)}
                               className="w-full h-7 px-1 text-xs text-right font-extrabold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                              placeholder="0.000"
                             />
                           </TableCell>
                           <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
@@ -2163,10 +2143,12 @@ export function PurchasePage() {
                               data-po-r={idx}
                               data-po-c={5}
                               type="number"
-                              value={row.lessWeight}
-                              onChange={(e) => handleItemChange(row.id, "lessWeight", Number(e.target.value))}
+                              step="any"
+                              value={!row.lessWeight ? "" : row.lessWeight}
+                              onChange={(e) => handleItemChange(row.id, "lessWeight", e.target.value === "" ? 0 : Number(e.target.value))}
                               onKeyDown={(e) => handlePurchaseGridKeyDown(e, idx, 5)}
                               className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                              placeholder="0.000"
                             />
                           </TableCell>
                           <TableCell className="p-1 border-r border-slate-300 dark:border-slate-800 text-right font-black text-slate-950 bg-slate-100/70 dark:bg-slate-900 text-xs">
@@ -2174,7 +2156,7 @@ export function PurchasePage() {
                           </TableCell>
                           <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
                             <input
-                              value={row.unit || "Gm"}
+                              value={row.unit || ""}
                               onChange={(e) => handleItemChange(row.id, "unit", e.target.value)}
                               className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-slate-200/80 text-center"
                               placeholder="Gm"
@@ -2185,10 +2167,12 @@ export function PurchasePage() {
                               data-po-r={idx}
                               data-po-c={6}
                               type="number"
-                              value={row.tunch}
-                              onChange={(e) => handleItemChange(row.id, "tunch", Number(e.target.value))}
+                              step="any"
+                              value={!row.tunch ? "" : row.tunch}
+                              onChange={(e) => handleItemChange(row.id, "tunch", e.target.value === "" ? 0 : Number(e.target.value))}
                               onKeyDown={(e) => handlePurchaseGridKeyDown(e, idx, 6)}
                               className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                              placeholder="0.00"
                             />
                           </TableCell>
                           <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
@@ -2196,10 +2180,12 @@ export function PurchasePage() {
                               data-po-r={idx}
                               data-po-c={7}
                               type="number"
-                              value={row.wstg}
-                              onChange={(e) => handleItemChange(row.id, "wstg", Number(e.target.value))}
+                              step="any"
+                              value={!row.wstg ? "" : row.wstg}
+                              onChange={(e) => handleItemChange(row.id, "wstg", e.target.value === "" ? 0 : Number(e.target.value))}
                               onKeyDown={(e) => handlePurchaseGridKeyDown(e, idx, 7)}
                               className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                              placeholder="0.00"
                             />
                           </TableCell>
                           <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
@@ -2207,23 +2193,27 @@ export function PurchasePage() {
                               data-po-r={idx}
                               data-po-c={8}
                               type="number"
-                              value={row.rate}
-                              onChange={(e) => handleItemChange(row.id, "rate", Number(e.target.value))}
+                              step="any"
+                              value={!row.rate ? "" : row.rate}
+                              onChange={(e) => handleItemChange(row.id, "rate", e.target.value === "" ? 0 : Number(e.target.value))}
                               onKeyDown={(e) => handlePurchaseGridKeyDown(e, idx, 8)}
                               className="w-full h-7 px-1 text-xs text-right font-extrabold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                              placeholder="0"
                             />
                           </TableCell>
                           <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
                             <input
                               type="number"
-                              value={row.labourRate}
-                              onChange={(e) => handleItemChange(row.id, "labourRate", Number(e.target.value))}
+                              step="any"
+                              value={!row.labourRate ? "" : row.labourRate}
+                              onChange={(e) => handleItemChange(row.id, "labourRate", e.target.value === "" ? 0 : Number(e.target.value))}
                               className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                              placeholder="0"
                             />
                           </TableCell>
                           <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
                             <input
-                              value={row.on || "Wt"}
+                              value={row.on || ""}
                               onChange={(e) => handleItemChange(row.id, "on", e.target.value)}
                               className="w-full h-7 px-1 text-xs font-semibold bg-transparent border-0 rounded-none focus:bg-slate-200/80 text-center"
                               placeholder="Wt"
@@ -2232,9 +2222,11 @@ export function PurchasePage() {
                           <TableCell className="p-0 border-r border-slate-200 dark:border-slate-800">
                             <input
                               type="number"
-                              value={row.otherCharges}
-                              onChange={(e) => handleItemChange(row.id, "otherCharges", Number(e.target.value))}
+                              step="any"
+                              value={!row.otherCharges ? "" : row.otherCharges}
+                              onChange={(e) => handleItemChange(row.id, "otherCharges", e.target.value === "" ? 0 : Number(e.target.value))}
                               className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-slate-200/80"
+                              placeholder="0"
                             />
                           </TableCell>
                           <TableCell className="p-1 border-r border-slate-300 dark:border-slate-800 text-right font-black text-blue-950 dark:text-blue-200 bg-blue-50/80 dark:bg-blue-950/60 text-xs">

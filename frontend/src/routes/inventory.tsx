@@ -413,49 +413,25 @@ export function InventoryPage() {
     };
   }, [location.search]);
 
-  // Recalculate Open Stock Row Calculations + Auto Fetch Specs from Item Master
+  // Recalculate Open Stock Row Calculations (Manual User Entry)
   const handleOpenStockRowChange = (id: string, field: keyof OpenStockRow, val: any) => {
     setOpenStockRows((prev) =>
       prev.map((row) => {
         if (row.id !== id) return row;
         const updated = { ...row, [field]: val };
 
-        // Item Master Auto-Fetch on Item Name entry or default fallbacks
-        if (field === "itemName" && typeof val === "string") {
-          const upperName = val.toUpperCase().trim();
-          const masterPreset = ITEM_MASTER_DEFAULTS[upperName];
-          const matchedLot = lotList.find((l) => l.itemName && l.itemName.toUpperCase() === upperName);
-
-          if (masterPreset) {
-            updated.stamp = masterPreset.stamp;
-            updated.tunch = masterPreset.tunch;
-            updated.wstg = masterPreset.wstg;
-            updated.unit = masterPreset.unit;
-          } else if (matchedLot) {
-            if (matchedLot.stamp || matchedLot.purity) updated.stamp = matchedLot.stamp || matchedLot.purity;
-            if (matchedLot.tunch) updated.tunch = matchedLot.tunch;
-            if (matchedLot.wstg !== undefined) updated.wstg = matchedLot.wstg;
-            const isFine = (updated.itemName || "").toLowerCase().includes("fine");
-            if (!updated.stamp) updated.stamp = isFine ? "24K" : "22K";
-            if (!updated.unit) updated.unit = "Gm";
-            if (!updated.tunch) updated.tunch = isFine || updated.stamp === "24K" ? 99.9 : 91.6;
-            if (!updated.labourOn) updated.labourOn = "Wt";
-          }
-        }
-
         // Direct final Less Weight subtraction (do NOT multiply by pc)
         const gr = Number(updated.grossWeight) || 0;
         const less = Number(updated.lessWeight) || 0;
         const net = Math.max(0, gr - less);
 
-        const isFine = (updated.itemName || "").toLowerCase().includes("fine") || updated.stamp === "24K";
-        const tunch = Number(updated.tunch) > 0 ? Number(updated.tunch) : (isFine ? 99.9 : 91.6);
+        const tunch = Number(updated.tunch) || 0;
         const wstg = Number(updated.wstg) || 0;
         const totalTouch = tunch + wstg;
 
-        // MMI Formula: Gold Fine = Net.Wt * ((Tunch + Wstg) / 100)
+        // Formula: Gold Fine = Net.Wt * ((Tunch + Wstg) / 100)
         const fineGold = (net * totalTouch) / 100;
-        const fineSilver = (updated.unit || "Gm").includes("Silver") ? (net * totalTouch) / 100 : 0;
+        const fineSilver = (updated.unit || "").toLowerCase().includes("silver") ? (net * totalTouch) / 100 : 0;
 
         const pc = Number(updated.pc) || 0;
         const rate = Number(updated.rate) || 0;
@@ -465,10 +441,6 @@ export function InventoryPage() {
         const lineLabour = (updated.labourOn || "Wt") === "Pc" ? (pc > 0 ? pc : 1) * lbr : net * lbr;
         const totalVal = Math.round(net * rate + lineLabour + other);
 
-        updated.stamp = updated.stamp || "22K";
-        updated.unit = updated.unit || "Gm";
-        updated.tunch = tunch;
-        updated.labourOn = updated.labourOn || "Wt";
         updated.netWeight = parseFloat(net.toFixed(3));
         updated.goldFineWeight = parseFloat(fineGold.toFixed(3));
         updated.silverFineWeight = parseFloat(fineSilver.toFixed(3));
@@ -558,13 +530,13 @@ export function InventoryPage() {
       {
         id: newId,
         itemName: "",
-        stamp: "22K",
+        stamp: "",
         unit: "Gm",
         pc: "",
         grossWeight: 0,
         lessWeight: 0,
         netWeight: 0,
-        tunch: 91.6,
+        tunch: 0,
         wstg: 0,
         rate: 0,
         labourRate: 0,
@@ -1775,22 +1747,25 @@ export function InventoryPage() {
                         </TableCell>
                         <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
                           <select
-                            value={row.stamp}
+                            value={row.stamp || ""}
                             onChange={(e) => handleOpenStockRowChange(row.id, "stamp", e.target.value)}
                             data-grid-r={idx}
                             data-grid-c={1}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 1)}
                             className="w-full h-7 px-1 text-xs font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80 cursor-pointer text-center"
                           >
+                            <option value="">—</option>
                             <option value="24K">24K</option>
                             <option value="22K">22K</option>
                             <option value="20K">20K</option>
                             <option value="18K">18K</option>
+                            <option value="925">925</option>
+                            <option value="999">999</option>
                           </select>
                         </TableCell>
                         <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
                           <input
-                            value={row.unit || "Gm"}
+                            value={row.unit || ""}
                             onChange={(e) => handleOpenStockRowChange(row.id, "unit", e.target.value)}
                             data-grid-r={idx}
                             data-grid-c={2}
@@ -1819,8 +1794,8 @@ export function InventoryPage() {
                             type="number"
                             step="0.001"
                             placeholder="0.000"
-                            value={row.grossWeight || ""}
-                            onChange={(e) => handleOpenStockRowChange(row.id, "grossWeight", Number(e.target.value))}
+                            value={!row.grossWeight ? "" : row.grossWeight}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "grossWeight", e.target.value === "" ? "" : Number(e.target.value))}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 4)}
                             className="w-full h-7 px-1 text-xs text-right font-extrabold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
                           />
@@ -1832,8 +1807,8 @@ export function InventoryPage() {
                             type="number"
                             step="0.001"
                             placeholder="0.000"
-                            value={row.lessWeight || ""}
-                            onChange={(e) => handleOpenStockRowChange(row.id, "lessWeight", Number(e.target.value))}
+                            value={!row.lessWeight ? "" : row.lessWeight}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "lessWeight", e.target.value === "" ? "" : Number(e.target.value))}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 5)}
                             className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
                           />
@@ -1847,8 +1822,9 @@ export function InventoryPage() {
                             data-grid-c={6}
                             type="number"
                             step="0.01"
-                            value={row.tunch}
-                            onChange={(e) => handleOpenStockRowChange(row.id, "tunch", Number(e.target.value))}
+                            placeholder="0.00"
+                            value={!row.tunch ? "" : row.tunch}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "tunch", e.target.value === "" ? "" : Number(e.target.value))}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 6)}
                             className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
                           />
@@ -1859,8 +1835,9 @@ export function InventoryPage() {
                             data-grid-c={7}
                             type="number"
                             step="0.01"
-                            value={row.wstg}
-                            onChange={(e) => handleOpenStockRowChange(row.id, "wstg", Number(e.target.value))}
+                            placeholder="0.00"
+                            value={!row.wstg ? "" : row.wstg}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "wstg", e.target.value === "" ? "" : Number(e.target.value))}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 7)}
                             className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
                           />
@@ -1870,8 +1847,8 @@ export function InventoryPage() {
                             data-grid-r={idx}
                             data-grid-c={8}
                             type="number"
-                            value={row.rate || ""}
-                            onChange={(e) => handleOpenStockRowChange(row.id, "rate", Number(e.target.value))}
+                            value={!row.rate ? "" : row.rate}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "rate", e.target.value === "" ? "" : Number(e.target.value))}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 8)}
                             className="w-full h-7 px-1 text-xs text-right font-extrabold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
                             placeholder="0"
@@ -1882,8 +1859,8 @@ export function InventoryPage() {
                             data-grid-r={idx}
                             data-grid-c={9}
                             type="number"
-                            value={row.labourRate || ""}
-                            onChange={(e) => handleOpenStockRowChange(row.id, "labourRate", Number(e.target.value))}
+                            value={!row.labourRate ? "" : row.labourRate}
+                            onChange={(e) => handleOpenStockRowChange(row.id, "labourRate", e.target.value === "" ? "" : Number(e.target.value))}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 9)}
                             className="w-full h-7 px-1 text-xs text-right font-bold bg-transparent border-0 rounded-none focus:bg-amber-100/80"
                             placeholder="0"
@@ -1891,7 +1868,7 @@ export function InventoryPage() {
                         </TableCell>
                         <TableCell className="p-0 border-r border-amber-200 dark:border-slate-800">
                           <input
-                            value={row.labourOn || "Wt"}
+                            value={row.labourOn || ""}
                             onChange={(e) => handleOpenStockRowChange(row.id, "labourOn", e.target.value)}
                             data-grid-r={idx}
                             data-grid-c={10}
