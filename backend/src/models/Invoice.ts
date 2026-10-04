@@ -25,6 +25,16 @@ export interface IInvoice extends Document {
   ewb: string;
   status: string;
   items?: any[];
+  goldBhavs?: any[];
+  silvBhavs?: any[];
+  metalReceipts?: any[];
+  metalPaids?: any[];
+  receipts?: any[];
+  payments?: any[];
+  addSundryAmount?: number;
+  lessSundryAmount?: number;
+  rateDiffSundryAmount?: number;
+  roundOffSundryAmount?: number;
   tenantId?: string;
   createdBy?: string;
 }

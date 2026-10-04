@@ -21,15 +21,17 @@ export const getInvoices = async (req: Request, res: Response): Promise<void> =>
     }
     const invoices = await Invoice.find().sort({ _id: -1 }).lean();
 
-    // Self-healing check: if any customer has unpaid bills that were previously overwritten to balanceDue: 0, re-sync their party
+    // Self-healing check: if any customer has unpaid bills, pure-metal bills (total 0), or unrated items, re-sync their party
     const partiesToSync = new Set<string>();
     for (const inv of invoices) {
       const party = (inv.party || inv.partyName || "").trim();
       if (party) {
         const directPaid = (Number(inv.cashAmount) || 0) + (Number(inv.onlineAmount) || 0) + (Number(inv.oldGold) || 0);
         const invTotal = Number(inv.total || 0);
-        // If direct payment at billing was less than total, but balanceDue was set to 0, verify and sync
-        if (invTotal > 0 && directPaid < invTotal && Number(inv.balanceDue || 0) === 0) {
+        const hasUnratedItems = Array.isArray(inv.items) && inv.items.some((it: any) => !it.rate || Number(it.rate) === 0);
+
+        // If pure metal invoice (total 0), unrated items, or direct payment was less than total, sync against ledger
+        if (invTotal === 0 || hasUnratedItems || (invTotal > 0 && directPaid < invTotal && Number(inv.balanceDue || 0) === 0)) {
           partiesToSync.add(party);
         }
       }

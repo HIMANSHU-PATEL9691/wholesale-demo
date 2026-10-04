@@ -249,9 +249,9 @@ export class CustomerLedgerPostingService {
   }
 
   /**
-   * Automatically synchronizes customer invoices (balanceDue, status) against ledger payments
-   * Ensures that payments made for a specific bill only reduce that bill's balance,
-   * while general unallocated receipts are allocated chronologically (FIFO).
+   * Automatically synchronizes customer invoices (rates, totals, balanceDue, status) against ledger payments & Bhav Kaat
+   * Ensures that Bhav Kaat converts open metal invoices into monetary bills with item rates and totals,
+   * while cash payments and metal receipts properly settle invoice balances (FIFO and explicit allocations).
    */
   public static async syncCustomerInvoices(partyName: string, partyId?: string): Promise<void> {
     try {
@@ -294,9 +294,94 @@ export class CustomerLedgerPostingService {
         if (billNoKey) invoiceMap.set(billNoKey, inv);
       }
 
-      // Separate ledger credits into explicit bill allocations and general unallocated credits
+      // Step A: Synchronize Bhav Kaat (Rate Cut) entries to pure-metal or unrated invoices
+      const bhavKaatEntries = entries.filter((e) => {
+        const vt = (e.voucherType || "").toLowerCase();
+        const st = (e.sourceType || "").toUpperCase();
+        return vt.includes("bhav") || vt.includes("bhaav") || st === "BHAV_KAAT";
+      });
+
+      if (bhavKaatEntries.length > 0) {
+        for (const bk of bhavKaatEntries) {
+          const bkRate = Number(bk.ratePerGram || 0);
+          const bkFine = Number(bk.fineWeight || bk.goldCredit || bk.silverCredit || 0);
+          const bkVNo = bk.voucher || bk.vno || "";
+          const bkDate = bk.date || new Date().toISOString().split("T")[0];
+          const bkVal = Number(bk.debit || bkFine * bkRate || 0);
+
+          if (bkRate <= 0 || bkFine <= 0) continue;
+
+          // Find open metal invoice that needs this Bhav Kaat rate cut
+          for (const inv of invoices) {
+            const currentTotal = Number(inv.total || 0);
+            const hasExistingBhav = Array.isArray(inv.goldBhavs) && inv.goldBhavs.some((gb: any) => gb.vno === bkVNo || (gb.rate === bkRate && gb.fine === bkFine));
+
+            // Calculate invoice total fine gold
+            let invFineGold = 0;
+            if (inv.items && Array.isArray(inv.items)) {
+              for (const it of inv.items) {
+                const tch = Number(it.touch ?? it.tunch ?? 91.6);
+                const wst = Number(it.wstg ?? it.wastage ?? 0);
+                const nw = Number(it.netWt ?? it.netWeight ?? 0);
+                const fg = Number(it.fineGold ?? it.fine ?? (nw * (tch + wst)) / 100);
+                invFineGold += fg;
+              }
+            }
+            invFineGold = Math.round(invFineGold * 1000) / 1000;
+
+            if (currentTotal === 0 || hasExistingBhav || (inv.items && inv.items.some((it: any) => !it.rate || Number(it.rate) === 0))) {
+              let updatedItems = false;
+              let itemsSubtotal = 0;
+
+              if (inv.items && Array.isArray(inv.items)) {
+                for (const it of inv.items) {
+                  const tch = Number(it.touch ?? it.tunch ?? 91.6);
+                  const wst = Number(it.wstg ?? it.wastage ?? 0);
+                  const nw = Number(it.netWt ?? it.netWeight ?? 0);
+                  const itFine = Number(it.fineGold ?? it.fine ?? (nw * (tch + wst)) / 100);
+
+                  if (!it.rate || Number(it.rate) === 0) {
+                    it.rate = bkRate;
+                    it.amount = Math.round(itFine * bkRate * 100) / 100;
+                    updatedItems = true;
+                  }
+                  itemsSubtotal += Number(it.amount || 0);
+                }
+              }
+
+              if (updatedItems || currentTotal === 0) {
+                const sundryAdd = Number(inv.addSundryAmount || 0);
+                const sundryLess = Number(inv.lessSundryAmount || 0);
+                const sundryRateDiff = Number(inv.rateDiffSundryAmount || 0);
+                const sundryRound = Number(inv.roundOffSundryAmount || 0);
+                const discount = Number(inv.discount || 0);
+
+                const newTotal = Math.max(0, itemsSubtotal + sundryAdd - sundryLess + sundryRateDiff + sundryRound - discount);
+
+                inv.subtotal = itemsSubtotal;
+                inv.taxable = itemsSubtotal;
+                inv.total = newTotal;
+
+                if (!Array.isArray(inv.goldBhavs)) inv.goldBhavs = [];
+                if (!hasExistingBhav) {
+                  inv.goldBhavs.push({
+                    fine: bkFine,
+                    rate: bkRate,
+                    value: bkVal,
+                    date: bkDate,
+                    vno: bkVNo,
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Step B: Separate ledger credits into explicit bill allocations and general unallocated credits
       const explicitAllocations = new Map<string, number>();
       let unallocatedCreditPool = 0;
+      let totalGoldReceiptPool = 0;
 
       for (const e of entries) {
         if (
@@ -310,6 +395,11 @@ export class CustomerLedgerPostingService {
         }
 
         const credit = Number(e.credit) || 0;
+        const goldCr = Number(e.goldCredit) || 0;
+        if (goldCr > 0) {
+          totalGoldReceiptPool += goldCr;
+        }
+
         if (credit <= 0) continue;
 
         // Check if this credit entry targets specific invoices
@@ -345,40 +435,66 @@ export class CustomerLedgerPostingService {
         }
       }
 
-      // 3. Process each invoice independently (FIFO for unallocated general advance payments)
+      // Step C: Process each invoice (FIFO for payments and balance updates)
       for (const inv of invoices) {
         const invId = String(inv._id);
         const invTotal = Number(inv.total || (inv as any).taxable || 0);
 
-        // Direct payments saved on invoice itself (cash/online/oldGold)
-        const directPaid = (Number(inv.cashAmount) || 0) + (Number(inv.onlineAmount) || 0) + (Number(inv.oldGold) || 0);
-        const linkedCredit = explicitAllocations.get(invId) || 0;
+        if (invTotal > 0) {
+          // Direct payments saved on invoice itself (cash/online/oldGold)
+          const directPaid = (Number(inv.cashAmount) || 0) + (Number(inv.onlineAmount) || 0) + (Number(inv.oldGold) || 0);
+          const linkedCredit = explicitAllocations.get(invId) || 0;
 
-        // Explicit payment specifically for this invoice (avoiding double count between direct payment and linked voucher)
-        const explicitPaid = Math.max(directPaid, linkedCredit);
+          // Explicit payment specifically for this invoice (avoiding double count between direct payment and linked voucher)
+          const explicitPaid = Math.max(directPaid, linkedCredit);
 
-        let paidForThis = Math.min(invTotal, explicitPaid);
-        let remainingDue = Math.max(0, Math.round((invTotal - paidForThis) * 100) / 100);
+          let paidForThis = Math.min(invTotal, explicitPaid);
+          let remainingDue = Math.max(0, Math.round((invTotal - paidForThis) * 100) / 100);
 
-        // Apply unallocated general advance receipts only if this invoice still has due
-        if (remainingDue > 0 && unallocatedCreditPool > 0) {
-          const fromPool = Math.min(remainingDue, unallocatedCreditPool);
-          paidForThis += fromPool;
-          remainingDue = Math.max(0, Math.round((remainingDue - fromPool) * 100) / 100);
-          unallocatedCreditPool = Math.max(0, Math.round((unallocatedCreditPool - fromPool) * 100) / 100);
-        }
+          // Apply unallocated general advance receipts only if this invoice still has due
+          if (remainingDue > 0 && unallocatedCreditPool > 0) {
+            const fromPool = Math.min(remainingDue, unallocatedCreditPool);
+            paidForThis += fromPool;
+            remainingDue = Math.max(0, Math.round((remainingDue - fromPool) * 100) / 100);
+            unallocatedCreditPool = Math.max(0, Math.round((unallocatedCreditPool - fromPool) * 100) / 100);
+          }
 
-        const newBalanceDue = Math.max(0, Math.round(remainingDue * 100) / 100);
-        inv.balanceDue = newBalanceDue;
+          const newBalanceDue = Math.max(0, Math.round(remainingDue * 100) / 100);
+          inv.balanceDue = newBalanceDue;
 
-        if (newBalanceDue === 0) {
-          inv.status = "Paid";
-        } else if (paidForThis > 0) {
-          inv.status = "Partial";
+          if (newBalanceDue === 0) {
+            inv.status = "Paid";
+          } else if (paidForThis > 0) {
+            inv.status = "Partial";
+          } else {
+            inv.status = "Due";
+          }
         } else {
-          inv.status = "Unpaid";
+          // Pure metal invoice with total === 0
+          let invFineGold = 0;
+          if (inv.items && Array.isArray(inv.items)) {
+            for (const it of inv.items) {
+              const tch = Number(it.touch ?? it.tunch ?? 91.6);
+              const wst = Number(it.wstg ?? it.wastage ?? 0);
+              const nw = Number(it.netWt ?? it.netWeight ?? 0);
+              const fg = Number(it.fineGold ?? it.fine ?? (nw * (tch + wst)) / 100);
+              invFineGold += fg;
+            }
+          }
+          invFineGold = Math.round(invFineGold * 1000) / 1000;
+
+          if (invFineGold > 0 && totalGoldReceiptPool >= invFineGold) {
+            totalGoldReceiptPool -= invFineGold;
+            inv.balanceDue = 0;
+            inv.status = "Paid";
+          } else {
+            inv.balanceDue = 0;
+            inv.status = "Metal Due";
+          }
         }
 
+        inv.markModified("items");
+        inv.markModified("goldBhavs");
         await inv.save();
       }
     } catch (err) {
@@ -1330,12 +1446,12 @@ export class CustomerLedgerPostingService {
       await saleEntry.save();
     }
 
-    // Clean up previous immediate payment vouchers for this invoice to prevent duplication
+    // Clean up previous immediate payment & metal receipt vouchers for this invoice to prevent duplication
     await LedgerEntry.deleteMany({
       $or: [
-        { linkedInvoiceId: String(invoice._id || ""), sourceType: "CASH_RECEIPT" },
-        { linkedInvoiceNo: invNo, sourceType: "CASH_RECEIPT" },
-        { sourceId: String(invoice._id || invNo), sourceType: "CASH_RECEIPT" },
+        { linkedInvoiceId: String(invoice._id || ""), sourceType: { $in: ["CASH_RECEIPT", "GOLD_RECEIPT", "SILVER_RECEIPT"] } },
+        { linkedInvoiceNo: invNo, sourceType: { $in: ["CASH_RECEIPT", "GOLD_RECEIPT", "SILVER_RECEIPT"] } },
+        { sourceId: String(invoice._id || invNo), sourceType: { $in: ["CASH_RECEIPT", "GOLD_RECEIPT", "SILVER_RECEIPT"] } },
       ],
     });
 
@@ -1402,14 +1518,17 @@ export class CustomerLedgerPostingService {
       await onlineEntry.save();
     }
 
-    // If Old Gold / Metal return was received against the bill, record Metal Jama
-    const oldGoldAmount = Math.round(Number(invoice.oldGold || 0) * 100) / 100;
-    if (oldGoldAmount > 0 && Array.isArray(invoice.metalReceipts) && invoice.metalReceipts.length > 0) {
+    // Record Metal Receipt / Jama (Gold / Silver received against the bill)
+    if (Array.isArray(invoice.metalReceipts) && invoice.metalReceipts.length > 0) {
       for (const mRec of invoice.metalReceipts) {
-        const mFine = Number(mRec.fineWeight || mRec.fineGold || 0);
+        const mFine = Number(mRec.fineWeight || mRec.fineGold || mRec.fine || 0);
+        if (mFine <= 0) continue;
         const mRate = Number(mRec.rate || 0);
-        const mVal = mFine > 0 && mRate > 0 ? Math.round(mFine * mRate) : oldGoldAmount;
-        const ogVNo = await this.generateVoucherNumber("OG-JAM");
+        const isSilver = String(mRec.metalType || mRec.item || mRec.unit || "").toLowerCase().includes("silv");
+        const mVal = mRate > 0 ? Math.round(mFine * mRate) : Number(mRec.amount || 0);
+        const vPrefix = isSilver ? "SLV-JAM" : "GLD-JAM";
+        const ogVNo = await this.generateVoucherNumber(vPrefix);
+
         await LedgerEntry.create({
           voucher: ogVNo,
           vno: ogVNo,
@@ -1417,15 +1536,19 @@ export class CustomerLedgerPostingService {
           party: customer ? customer.name : partyName,
           partyId: customer ? String(customer._id) : "",
           account: customer ? customer.name : partyName,
-          particulars: `Old Gold received against Sales Bill #${invNo} (${mFine}g @ ₹${mRate}/g)`,
+          particulars: mRec.remarks || mRec.narration || `${isSilver ? "Silver" : "Gold"} Jama received against Sales Bill #${invNo} (${mFine}g${mRate > 0 ? ` @ ₹${mRate}/g` : ""})`,
           debit: 0,
           credit: mVal,
           goldDebit: 0,
-          goldCredit: mFine,
-          goldBalance: 0,
-          goldBalanceType: "Gold Settled",
-          voucherType: "Gold Jama",
-          sourceType: "GOLD_RECEIPT",
+          goldCredit: isSilver ? 0 : mFine,
+          silverDebit: 0,
+          silverCredit: isSilver ? mFine : 0,
+          fineWeight: isSilver ? 0 : mFine,
+          silverFineWeight: isSilver ? mFine : 0,
+          metalType: isSilver ? "Silver" : "Gold",
+          ratePerGram: mRate,
+          voucherType: isSilver ? "Silver Jama" : "Gold Jama",
+          sourceType: isSilver ? "SILVER_RECEIPT" : "GOLD_RECEIPT",
           sourceId: String(invoice._id || invNo),
           linkedInvoiceId: String(invoice._id || ""),
           linkedInvoiceNo: invNo,

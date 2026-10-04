@@ -8,6 +8,7 @@ import AuditLog from "../models/AuditLog";
 import Invoice from "../models/Invoice";
 import { InventoryService } from "../services/InventoryService";
 import UniversalLedgerEntry from "../models/UniversalLedgerEntry";
+import LedgerEntry from "../models/LedgerEntry";
 import { ensureDBConnected } from "../config/db";
 
 
@@ -379,30 +380,58 @@ export const deleteLot = async (req: Request, res: Response): Promise<void> => {
       deleted = await InventoryLot.findByIdAndDelete(id);
     }
     if (!deleted) {
-      deleted = await InventoryLot.findOneAndDelete({ lot: id });
+      deleted = await InventoryLot.findOneAndDelete({ $or: [{ lot: id }, { sku: id }, { barcode: id }] });
     }
 
     if (deleted) {
       const lotId = String(deleted._id);
       const lotCode = deleted.lot;
+      const skuCode = deleted.sku || lotCode;
+      const barcodeCode = deleted.barcode || lotCode;
+      const itemName = deleted.itemName || deleted.metal || "";
+
+      // 1. Delete all Stock Movements for this lot
       await StockMovement.deleteMany({
         $or: [
           { productId: lotId },
+          { productId: lotCode },
           { referenceId: lotCode },
+          { referenceId: lotId },
+          { barcode: barcodeCode },
           { barcode: lotCode },
+          { sku: skuCode },
           { sku: lotCode },
         ],
       });
+
+      // 2. Delete all Universal Ledger Entries for this inventory lot
       await UniversalLedgerEntry.deleteMany({
         $or: [
+          { productId: lotId },
+          { productId: lotCode },
+          { sku: skuCode },
+          { sku: lotCode },
+          { barcode: barcodeCode },
+          { barcode: lotCode },
           { referenceId: lotId },
           { referenceId: lotCode },
           { referenceNumber: lotCode },
+          ...(itemName ? [{ productName: itemName, module: "INVENTORY" as const }] : []),
+        ],
+      });
+
+      // 3. Delete any general LedgerEntry records linked to this lot
+      await LedgerEntry.deleteMany({
+        $or: [
+          { lotId: lotId },
+          { lotId: lotCode },
+          { barcode: barcodeCode },
+          { particulars: { $regex: new RegExp(lotCode.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'), "i") } },
         ],
       });
     }
 
-    res.json({ message: "Inventory item and associated movements deleted", deleted });
+    res.json({ message: "Inventory item and associated movements and ledger records cleared successfully", deleted });
   } catch (error) {
     res.status(500).json({ error: (error as Error).message });
   }
@@ -789,8 +818,18 @@ export const getAuditLog = async (req: Request, res: Response): Promise<void> =>
 export const deleteStockMovement = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    await StockMovement.findByIdAndDelete(id);
-    res.json({ message: "Stock movement ledger entry deleted successfully" });
+    const mov = await StockMovement.findByIdAndDelete(id);
+    if (mov) {
+      await UniversalLedgerEntry.deleteMany({
+        $or: [
+          { referenceId: String(mov._id) },
+          { referenceId: mov.movementId },
+          { referenceNumber: mov.movementId },
+          { referenceId: mov.referenceId },
+        ],
+      });
+    }
+    res.json({ message: "Stock movement and linked ledger entries deleted successfully" });
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
   }
