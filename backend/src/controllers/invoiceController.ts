@@ -85,6 +85,7 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
     if (partyName) {
       try {
         await CustomerLedgerPostingService.postSaleInvoice(saved);
+        await recalculateCustomerTotals(partyName);
       } catch (lErr) {
         console.warn("[CustomerLedgerPostingService Warning]", lErr);
       }
@@ -173,7 +174,8 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
       console.warn("[invoiceController Ledger Warning]", uErr);
     }
 
-    res.status(201).json(saved);
+    const refreshedSaved = await Invoice.findById(saved._id).lean();
+    res.status(201).json(refreshedSaved || saved);
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
   }
@@ -182,8 +184,9 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
 export const updateInvoice = async (req: Request, res: Response): Promise<void> => {
   try {
     const id = String(req.params.id);
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(id);
     let oldInvoice = null;
-    if (id.match(/^[0-9a-fA-F]{24}$/)) {
+    if (isObjectId) {
       oldInvoice = await Invoice.findById(id);
     }
     if (!oldInvoice) {
@@ -191,12 +194,12 @@ export const updateInvoice = async (req: Request, res: Response): Promise<void> 
     }
 
     let updated = null;
-    if (id.match(/^[0-9a-fA-F]{24}$/)) {
+    if (isObjectId) {
       updated = await Invoice.findByIdAndUpdate(id, req.body, { new: true });
     }
     if (!updated) {
       updated = await Invoice.findOneAndUpdate(
-        { $or: [{ _id: id }, { no: id }, { billNo: id }] },
+        { $or: [{ no: id }, { billNo: id }] },
         req.body,
         { new: true }
       );
@@ -296,7 +299,8 @@ export const updateInvoice = async (req: Request, res: Response): Promise<void> 
       await recalculateCustomerTotals(finalParty);
     }
 
-    res.json(updated);
+    const refreshedUpdated = await Invoice.findById(updated?._id || id).lean();
+    res.json(refreshedUpdated || updated);
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
   }

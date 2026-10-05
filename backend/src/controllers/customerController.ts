@@ -180,6 +180,9 @@ export const updateCustomer = async (req: Request, res: Response): Promise<void>
 
     if (updated) {
       await recalculateCustomerTotals(updated.name, String(updated._id));
+      const refreshed = await Customer.findById(updated._id).lean();
+      res.json(refreshed || updated);
+      return;
     }
 
     res.json(updated);

@@ -380,8 +380,11 @@ export class CustomerLedgerPostingService {
 
       // Step B: Separate ledger credits into explicit bill allocations and general unallocated credits
       const explicitAllocations = new Map<string, number>();
+      const explicitGoldAllocations = new Map<string, number>();
+      const explicitSilverAllocations = new Map<string, number>();
       let unallocatedCreditPool = 0;
-      let totalGoldReceiptPool = 0;
+      let unallocatedGoldPool = 0;
+      let unallocatedSilverPool = 0;
 
       for (const e of entries) {
         if (
@@ -396,11 +399,7 @@ export class CustomerLedgerPostingService {
 
         const credit = Number(e.credit) || 0;
         const goldCr = Number(e.goldCredit) || 0;
-        if (goldCr > 0) {
-          totalGoldReceiptPool += goldCr;
-        }
-
-        if (credit <= 0) continue;
+        const silverCr = Number(e.silverCredit) || 0;
 
         // Check if this credit entry targets specific invoices
         const rawTargets: string[] = [];
@@ -411,7 +410,7 @@ export class CustomerLedgerPostingService {
         }
         if (e.linkedInvoiceId) rawTargets.push(String(e.linkedInvoiceId).trim());
         if (e.linkedInvoiceNo) rawTargets.push(String(e.linkedInvoiceNo).trim());
-        if ((e.sourceType === "CASH_RECEIPT" || e.sourceType === "GOLD_RECEIPT") && e.sourceId) {
+        if ((e.sourceType === "CASH_RECEIPT" || e.sourceType === "GOLD_RECEIPT" || e.sourceType === "SILVER_RECEIPT") && e.sourceId) {
           rawTargets.push(String(e.sourceId).trim());
         }
 
@@ -425,13 +424,40 @@ export class CustomerLedgerPostingService {
           }
         }
 
-        if (matchedInvoiceIds.size > 0) {
-          const share = credit / matchedInvoiceIds.size;
-          for (const invId of matchedInvoiceIds) {
-            explicitAllocations.set(invId, (explicitAllocations.get(invId) || 0) + share);
+        // 1. Monetary credit distribution
+        if (credit > 0) {
+          if (matchedInvoiceIds.size > 0) {
+            const share = credit / matchedInvoiceIds.size;
+            for (const invId of matchedInvoiceIds) {
+              explicitAllocations.set(invId, (explicitAllocations.get(invId) || 0) + share);
+            }
+          } else {
+            unallocatedCreditPool += credit;
           }
-        } else {
-          unallocatedCreditPool += credit;
+        }
+
+        // 2. Fine Gold credit distribution
+        if (goldCr > 0) {
+          if (matchedInvoiceIds.size > 0) {
+            const share = goldCr / matchedInvoiceIds.size;
+            for (const invId of matchedInvoiceIds) {
+              explicitGoldAllocations.set(invId, (explicitGoldAllocations.get(invId) || 0) + share);
+            }
+          } else {
+            unallocatedGoldPool += goldCr;
+          }
+        }
+
+        // 3. Fine Silver credit distribution
+        if (silverCr > 0) {
+          if (matchedInvoiceIds.size > 0) {
+            const share = silverCr / matchedInvoiceIds.size;
+            for (const invId of matchedInvoiceIds) {
+              explicitSilverAllocations.set(invId, (explicitSilverAllocations.get(invId) || 0) + share);
+            }
+          } else {
+            unallocatedSilverPool += silverCr;
+          }
         }
       }
 
@@ -440,9 +466,45 @@ export class CustomerLedgerPostingService {
         const invId = String(inv._id);
         const invTotal = Number(inv.total || (inv as any).taxable || 0);
 
+        // Calculate direct metal receipts saved on this invoice
+        let directMetalFineGold = 0;
+        let directMetalFineSilver = 0;
+        let directMetalVal = 0;
+        if (Array.isArray(inv.metalReceipts) && inv.metalReceipts.length > 0) {
+          for (const mr of inv.metalReceipts) {
+            const isSilv = String(mr.metalType || mr.item || mr.unit || "").toLowerCase().includes("silv");
+            const f = Number(mr.fineWeight || mr.fineGold || mr.fine || mr.fineSilver || 0);
+            const rt = Number(mr.rate || 0);
+            const amt = rt > 0 ? Math.round(f * rt) : Number(mr.amount || 0);
+            if (isSilv) {
+              directMetalFineSilver += f;
+            } else {
+              directMetalFineGold += f;
+            }
+            directMetalVal += amt;
+          }
+        }
+
+        // Calculate invoice fine gold and silver weight
+        let invFineGold = 0;
+        let invFineSilver = 0;
+        if (inv.items && Array.isArray(inv.items)) {
+          for (const it of inv.items) {
+            const tch = Number(it.touch ?? it.tunch ?? 91.6);
+            const wst = Number(it.wstg ?? it.wastage ?? 0);
+            const nw = Number(it.netWt ?? it.netWeight ?? 0);
+            const fg = Number(it.fineGold ?? it.fine ?? (nw * (tch + wst)) / 100);
+            const isSilv = (it.unit || "").toLowerCase().includes("silv") || (it.itemName || it.description || "").toLowerCase().includes("silver");
+            if (isSilv) invFineSilver += fg;
+            else invFineGold += fg;
+          }
+        }
+        invFineGold = Math.round(invFineGold * 1000) / 1000;
+        invFineSilver = Math.round(invFineSilver * 1000) / 1000;
+
         if (invTotal > 0) {
-          // Direct payments saved on invoice itself (cash/online/oldGold)
-          const directPaid = (Number(inv.cashAmount) || 0) + (Number(inv.onlineAmount) || 0) + (Number(inv.oldGold) || 0);
+          // Direct payments saved on invoice itself (cash/online/oldGold/metalReceiptValue)
+          const directPaid = (Number(inv.cashAmount) || 0) + (Number(inv.onlineAmount) || 0) + (Number(inv.oldGold) || 0) + directMetalVal;
           const linkedCredit = explicitAllocations.get(invId) || 0;
 
           // Explicit payment specifically for this invoice (avoiding double count between direct payment and linked voucher)
@@ -464,32 +526,35 @@ export class CustomerLedgerPostingService {
 
           if (newBalanceDue === 0) {
             inv.status = "Paid";
-          } else if (paidForThis > 0) {
+          } else if (paidForThis > 0 || directMetalFineGold > 0 || directMetalFineSilver > 0) {
             inv.status = "Partial";
           } else {
             inv.status = "Due";
           }
         } else {
           // Pure metal invoice with total === 0
-          let invFineGold = 0;
-          if (inv.items && Array.isArray(inv.items)) {
-            for (const it of inv.items) {
-              const tch = Number(it.touch ?? it.tunch ?? 91.6);
-              const wst = Number(it.wstg ?? it.wastage ?? 0);
-              const nw = Number(it.netWt ?? it.netWeight ?? 0);
-              const fg = Number(it.fineGold ?? it.fine ?? (nw * (tch + wst)) / 100);
-              invFineGold += fg;
-            }
-          }
-          invFineGold = Math.round(invFineGold * 1000) / 1000;
+          const explicitGold = explicitGoldAllocations.get(invId) || 0;
+          let paidGoldForThis = Math.max(directMetalFineGold, explicitGold);
+          let remainingGoldDue = Math.max(0, Math.round((invFineGold - paidGoldForThis) * 1000) / 1000);
 
-          if (invFineGold > 0 && totalGoldReceiptPool >= invFineGold) {
-            totalGoldReceiptPool -= invFineGold;
-            inv.balanceDue = 0;
-            inv.status = "Paid";
+          if (remainingGoldDue > 0 && unallocatedGoldPool > 0) {
+            const fromGoldPool = Math.min(remainingGoldDue, unallocatedGoldPool);
+            paidGoldForThis += fromGoldPool;
+            unallocatedGoldPool = Math.max(0, Math.round((unallocatedGoldPool - fromGoldPool) * 1000) / 1000);
+            remainingGoldDue = Math.max(0, Math.round((invFineGold - paidGoldForThis) * 1000) / 1000);
+          }
+
+          inv.balanceDue = 0;
+          if (invFineGold > 0) {
+            if (paidGoldForThis >= (invFineGold - 0.005)) {
+              inv.status = "Paid";
+            } else if (paidGoldForThis > 0) {
+              inv.status = "Partial";
+            } else {
+              inv.status = "Metal Due";
+            }
           } else {
-            inv.balanceDue = 0;
-            inv.status = "Metal Due";
+            inv.status = "Paid";
           }
         }
 
@@ -1363,6 +1428,10 @@ export class CustomerLedgerPostingService {
     // Calculate Net Gold Fine & Silver Fine weights
     let netGoldFine = 0;
     let netSilverFine = 0;
+    let hasRatedItems = false;
+    let unratedGoldFine = 0;
+    let unratedSilverFine = 0;
+
     if (invoice && invoice.items && Array.isArray(invoice.items)) {
       for (const item of invoice.items) {
         const tch = Number(item.touch ?? item.tunch ?? 91.6);
@@ -1370,6 +1439,15 @@ export class CustomerLedgerPostingService {
         const nw = Number(item.netWt ?? item.netWeight ?? 0);
         const fine = Number(item.fineGold ?? item.fine ?? (nw * (tch + wst)) / 100);
         const isSilver = (item.unit || "").toLowerCase().includes("silv") || (item.itemName || item.description || "").toLowerCase().includes("silver");
+        const itRate = Number(item.rate || 0);
+
+        if (itRate > 0) {
+          hasRatedItems = true;
+        } else {
+          if (isSilver) unratedSilverFine += fine;
+          else unratedGoldFine += fine;
+        }
+
         if (isSilver) {
           netSilverFine += fine;
         } else {
@@ -1379,11 +1457,13 @@ export class CustomerLedgerPostingService {
     }
     netGoldFine = Math.round(netGoldFine * 1000) / 1000;
     netSilverFine = Math.round(netSilverFine * 1000) / 1000;
+    unratedGoldFine = Math.round(unratedGoldFine * 1000) / 1000;
+    unratedSilverFine = Math.round(unratedSilverFine * 1000) / 1000;
 
     const isPureMetalInvoice = totalAmt === 0 && (netGoldFine > 0 || netSilverFine > 0);
-    const goldDr = isPureMetalInvoice ? netGoldFine : 0;
-    const silverDr = isPureMetalInvoice ? netSilverFine : 0;
-    const cashDr = isPureMetalInvoice ? 0 : totalAmt;
+    const goldDr = hasRatedItems ? unratedGoldFine : netGoldFine;
+    const silverDr = hasRatedItems ? unratedSilverFine : netSilverFine;
+    const cashDr = totalAmt;
 
     const particularsText = isPureMetalInvoice
       ? `Sales Bill #${invNo} - Pure Metal Issue (${netGoldFine > 0 ? `${netGoldFine}g Fine Gold` : ""}${netSilverFine > 0 ? ` ${netSilverFine}g Fine Silver` : ""})`
@@ -1552,6 +1632,7 @@ export class CustomerLedgerPostingService {
           sourceId: String(invoice._id || invNo),
           linkedInvoiceId: String(invoice._id || ""),
           linkedInvoiceNo: invNo,
+          allocatedInvoiceIds: [String(invoice._id || invNo)],
           createdBy: invoice.createdBy || "System Admin",
         });
       }
