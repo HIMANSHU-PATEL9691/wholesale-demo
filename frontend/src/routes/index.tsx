@@ -231,8 +231,8 @@ export function Dashboard() {
         ).toFixed(3)
       );
 
-      const issued = Number((ledgerGoldDebit + Number(c.totalGoldIssued || 0)).toFixed(3));
-      const received = Number((ledgerGoldCredit + Number(c.totalGoldReceived || 0)).toFixed(3));
+      const issued = Math.max(ledgerGoldDebit, Number(c.totalGoldIssued || 0));
+      const received = Math.max(ledgerGoldCredit, Number(c.totalGoldReceived || 0));
 
       // Live Cash Dues from DB + Unpaid Invoices
       const invoiceCashDue = cInvoices.reduce(

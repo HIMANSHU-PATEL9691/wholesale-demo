@@ -402,6 +402,26 @@ export function BillingPage() {
     return Number(((g * (t + w)) / 100).toFixed(3));
   }, [metalPayGross, metalPayTouch, metalPayWstg]);
 
+  // Computed Previously Paid Metal Fine from existing invoice receipts
+  const previouslyPaidMetalFine = useMemo(() => {
+    if (!metalRcptList || !Array.isArray(metalRcptList)) return 0;
+    return Number(
+      metalRcptList
+        .reduce((sum: number, mr: any) => {
+          const directFine = Number(mr.fineWeight || mr.fineGold || mr.fine || 0);
+          if (directFine > 0) return sum + directFine;
+          const g = Number(mr.grossWeight || mr.grossWt || mr.netWeight || mr.netWt || 0);
+          const t = Number(mr.touch || mr.tunch || 100);
+          const w = Number(mr.wstg || 0);
+          return sum + Number(((g * (t + w)) / 100).toFixed(3));
+        }, 0)
+        .toFixed(3)
+    );
+  }, [metalRcptList]);
+
+  // Total Metal Paid Fine = Previously Recorded + Newly Entered Live
+  const totalMetalPaidFine = Number((previouslyPaidMetalFine + calcMetalPayFine).toFixed(3));
+
   // Bhaav Kaat (Gold Rate Cut / Fix Rate) Modal State for Billing
   const [isBhaavKaatOpen, setIsBhaavKaatOpen] = useState(false);
   const [bhaavMetalType, setBhaavMetalType] = useState<"Gold" | "Silver">("Gold");
@@ -559,6 +579,8 @@ export function BillingPage() {
 
   // Edit Invoice State
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
+  const [editingInvoiceOriginalNetFine, setEditingInvoiceOriginalNetFine] = useState(0);
+  const [editingInvoiceOriginalNetCash, setEditingInvoiceOriginalNetCash] = useState(0);
 
   // Edit Invoice Handler - Load complete invoice data into form without data loss
   const handleEditInvoice = (inv: any) => {
@@ -578,12 +600,30 @@ export function BillingPage() {
 
     const rawNo = String(fullInv.billNo || fullInv.no || inv.billNo || inv.no || "").replace(/^INV-|^BILL-/, "");
     setFormBillNo(rawNo);
-    setFormParty(fullInv.partyName || fullInv.party || inv.partyName || inv.party || "");
+
+    const partyName = fullInv.partyName || fullInv.party || inv.partyName || inv.party || "";
+    setFormParty(partyName);
     setFormContactPerson(fullInv.contactPerson || fullInv.partyName || fullInv.party || inv.contactPerson || "");
     setFormPhone(fullInv.phone || inv.phone || "");
     setFormAddress(fullInv.address || inv.address || "");
     setFormDate(toIsoDate(fullInv.date || inv.date || ""));
     setFormSeries("ESTIMATE");
+
+    const matched = customerList.find(
+      (c) => c.name.toLowerCase().trim() === partyName.toLowerCase().trim()
+    );
+    if (matched) {
+      const goldBal = matched.runningBalance?.goldFine ?? matched.goldBalance ?? matched.openingBalance?.goldFine ?? 0;
+      const silverBal = matched.runningBalance?.silverFine ?? matched.openingBalance?.silverFine ?? 0;
+      const cashBal = matched.runningBalance?.amount ?? matched.outstanding ?? matched.openingBalance?.amount ?? 0;
+      setSelectedCustomerKhata({
+        goldFine: goldBal,
+        silverFine: silverBal,
+        cashAmount: cashBal,
+        dueAmount: cashBal,
+        group: matched.group || "CUSTOMER",
+      });
+    }
 
     const sourceItems = fullInv.items && fullInv.items.length > 0 ? fullInv.items : inv.items && inv.items.length > 0 ? inv.items : null;
 
@@ -649,23 +689,37 @@ export function BillingPage() {
     setBalAdjustList(fullInv.balAdjustments || inv.balAdjustments || []);
     setCommisionList(fullInv.commisions || inv.commisions || []);
 
-    if (fullInv.metalReceipts && Array.isArray(fullInv.metalReceipts) && fullInv.metalReceipts.length > 0) {
-      const mr = fullInv.metalReceipts[0];
-      setMetalPayType(mr.metalType === "Silver" ? "Silver" : "Gold");
-      setMetalPayGross(String(mr.grossWeight || mr.fineWeight || mr.fineGold || mr.fine || ""));
-      setMetalPayTouch(String(mr.touch || mr.tunch || "100.00"));
-      setMetalPayWstg(String(mr.wstg || "0.00"));
-      setMetalPayRate(mr.rate ? String(mr.rate) : "");
-      setMetalPayRemarks(mr.remarks || mr.narration || "");
+    // Restore saved Metal Jama so it is shown on the bill
+    const existingMetalReceipts = fullInv.metalReceipts && Array.isArray(fullInv.metalReceipts) ? fullInv.metalReceipts : inv.metalReceipts && Array.isArray(inv.metalReceipts) ? inv.metalReceipts : [];
+    setMetalRcptList(existingMetalReceipts);
+
+    // Keep payment input fields clean and ready for new manual entry by the user
+    setMetalPayType("Gold");
+    setMetalPayGross("");
+    setMetalPayTouch("100.00");
+    setMetalPayWstg("0.00");
+    setMetalPayRate("");
+    setMetalPayRemarks("");
+    if (existingMetalReceipts.length > 0) {
       setPaymentCollectionMode("METAL");
     } else {
-      setMetalPayGross("");
-      setMetalPayTouch("100.00");
-      setMetalPayWstg("0.00");
-      setMetalPayRate("");
-      setMetalPayRemarks("");
-      setPaymentCollectionMode("CASH_ONLINE");
+      setPaymentCollectionMode(Number(fullInv.cashAmount ?? inv.cashAmount ?? 0) > 0 || Number(fullInv.onlineAmount ?? inv.onlineAmount ?? 0) > 0 ? "CASH_ONLINE" : "CASH_ONLINE");
     }
+
+    // Store original net invoice impact previously in customer ledger
+    const effectiveItems = (sourceItems && Array.isArray(sourceItems) && sourceItems.length > 0) ? sourceItems : fullInv.items || inv.items || [];
+    const origGoldFine = (effectiveItems || []).reduce((sum: number, it: any) => {
+      const net = Number(it.netWt || 0);
+      const tch = Number(it.touch || 91.6);
+      return sum + (Number(it.fineGold) || Number(((net * tch) / 100).toFixed(3)));
+    }, 0);
+    const origMetalPaidFine = (fullInv.metalReceipts || inv.metalReceipts || []).reduce((sum: number, mr: any) => sum + Number(mr.fineWeight || mr.fineGold || mr.fine || 0), 0);
+    setEditingInvoiceOriginalNetFine(origGoldFine - origMetalPaidFine);
+
+    const origCashPaid = Number(fullInv.cashAmount ?? inv.cashAmount ?? 0);
+    const origOnlinePaid = Number(fullInv.onlineAmount ?? inv.onlineAmount ?? 0);
+    const origTotalAmt = Number(fullInv.total ?? inv.total ?? 0);
+    setEditingInvoiceOriginalNetCash(origTotalAmt - origCashPaid - origOnlinePaid);
 
     setAddSundryAmount(Number(fullInv.addSundryAmount ?? inv.addSundryAmount ?? 0));
     setLessSundryAmount(Number(fullInv.lessSundryAmount ?? inv.lessSundryAmount ?? 0));
@@ -677,11 +731,10 @@ export function BillingPage() {
     toast.info(`Editing Wholesale Bill #${rawNo}`);
   };
 
-  // When opening form for a new bill, reset form completely
-  const handleOpenForm = async () => {
-    console.log("[Billing] handleOpenForm called - creating new bill...");
+  // Reset all invoice form fields cleanly
+  const resetFormFields = (customNextBillNo?: string) => {
     setEditingInvoiceId(null);
-    const nextBillNo = getNextBillNo(invoiceList);
+    const nextBillNo = customNextBillNo || getNextBillNo(invoiceList);
     setFormBillNo(nextBillNo);
     setFormDate(new Date().toISOString().split("T")[0]);
     setFormSeries("ESTIMATE");
@@ -699,6 +752,7 @@ export function BillingPage() {
     setOnlineType("UPI");
     setOnlineAmountInput("0");
 
+    setMetalPayType("Gold");
     setMetalPayGross("");
     setMetalPayTouch("100.00");
     setMetalPayWstg("0.00");
@@ -706,7 +760,6 @@ export function BillingPage() {
     setMetalPayRemarks("");
     setPaymentCollectionMode("CASH_ONLINE");
 
-    // Reset all settlement lists and sundry inputs for clean new bill
     setReceiptList([]);
     setPaymentList([]);
     setMetalRcptList([]);
@@ -716,6 +769,7 @@ export function BillingPage() {
     setAdjustList([]);
     setBalAdjustList([]);
     setCommisionList([]);
+    setTransferList([]);
     setActiveDockAction(null);
 
     setAddSundryAmount(0);
@@ -723,9 +777,24 @@ export function BillingPage() {
     setRateDiffSundryAmount(0);
     setRoundOffSundryAmount(0);
 
+    setFormDiaVal("0");
+    setFormStnVal("0");
+    setFormRateDiff("0");
+    setFormNarration("");
+    setPreviousBalInput("0");
+
     setLineItems([
       { id: "1", type: "S", description: "", stamp: "22K", netWt: 0, touch: 91.6, labour: 0, rate: 0, fineGold: 0, amount: 0 },
     ]);
+    setSelectedCustomerKhata({ goldFine: 0, silverFine: 0, cashAmount: 0, dueAmount: 0, group: "CUSTOMER" });
+    setEditingInvoiceOriginalNetFine(0);
+    setEditingInvoiceOriginalNetCash(0);
+  };
+
+  // When opening form for a new bill, reset form completely
+  const handleOpenForm = async () => {
+    console.log("[Billing] handleOpenForm called - creating new bill...");
+    resetFormFields();
 
     const lots = await getLotsApi();
     if (lots) setAvailableLots(lots);
@@ -930,6 +999,13 @@ Thank you for your business!`;
     const goldBhavs = bill.goldBhavs && Array.isArray(bill.goldBhavs) ? bill.goldBhavs : [];
     const settlements = bill.settlements && Array.isArray(bill.settlements) ? bill.settlements : [];
 
+    const totalMetalPaidFine = metalReceipts.reduce((sum: number, mr: any) => {
+      return sum + (Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || (Number(mr.grossWeight || mr.grossWt || mr.netWeight || mr.netWt || 0) * (Number(mr.touch || mr.tunch || 100) / 100)));
+    }, 0);
+    const metalFineDue = Math.max(0, totalFineGold - totalMetalPaidFine);
+    const isFullySettled = grandTotalAmt > 0 ? balanceDueAmt <= 0 : metalFineDue <= 0.0005;
+    const isPartiallyPaid = grandTotalAmt > 0 ? (totalPaidAmt > 0 && balanceDueAmt > 0) : (totalMetalPaidFine > 0 && metalFineDue > 0.0005);
+
     const settlementsHtml = [
       ...metalReceipts.map((mr: any) => `
         <tr style="font-weight: normal; font-family: Arial, sans-serif; background: #fffbeb;">
@@ -1123,31 +1199,32 @@ Thank you for your business!`;
                   <td colspan="9" class="text-right" style="font-size: 11px;">
                     <span style="font-weight: 900; text-transform: uppercase; color: #065f46; margin-right: 8px;">Payment Received (Paid):</span>
                     ${cashAmt > 0 ? `<span style="font-family: monospace; color: #1e293b; margin-right: 8px;">Cash: ₹${cashAmt.toFixed(2)}</span>` : ''}
-                    ${onlineAmt > 0 ? `<span style="font-family: monospace; color: #1e293b;">${onlineType}: ₹${onlineAmt.toFixed(2)}</span>` : ''}
-                    ${totalPaidAmt === 0 ? `<span style="color: #64748b; font-style: italic;">No advance payment recorded</span>` : ''}
+                    ${onlineAmt > 0 ? `<span style="font-family: monospace; color: #1e293b; margin-right: 8px;">${onlineType}: ₹${onlineAmt.toFixed(2)}</span>` : ''}
+                    ${totalMetalPaidFine > 0 ? `<span style="font-family: monospace; color: #78350f; font-weight: bold; margin-right: 8px;">Metal: ${totalMetalPaidFine.toFixed(3)}g Fine</span>` : ''}
+                    ${totalPaidAmt === 0 && totalMetalPaidFine === 0 ? `<span style="color: #64748b; font-style: italic;">No advance payment recorded</span>` : ''}
                   </td>
-                  <td class="text-right font-mono" style="font-weight: bold; color: #065f46;">${totalPaidAmt > 0 ? 'PAID' : (grandTotalAmt === 0 && totalFineGold > 0 ? 'METAL' : 'NIL')}</td>
-                  <td class="text-right font-mono" style="font-weight: 900; color: #047857; font-size: 12px;">₹${totalPaidAmt.toFixed(2)}</td>
+                  <td class="text-right font-mono" style="font-weight: bold; color: #065f46;">${isFullySettled ? 'PAID' : (isPartiallyPaid ? 'PARTIAL' : 'NIL')}</td>
+                  <td class="text-right font-mono" style="font-weight: 900; color: #047857; font-size: 12px;">${totalPaidAmt > 0 ? `₹${totalPaidAmt.toFixed(2)}` : (totalMetalPaidFine > 0 ? `${totalMetalPaidFine.toFixed(3)}g Fine` : '₹0.00')}</td>
                 </tr>
 
                 <!-- 6. Balance Due / Pending Row -->
-                <tr class="due-row" style="background: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4') : '#fffbeb'}; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#881337' : '#14532d') : '#78350f'};">
+                <tr class="due-row" style="background: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4') : (metalFineDue > 0.0005 ? '#fffbeb' : '#f0fdf4')}; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#881337' : '#14532d') : (metalFineDue > 0.0005 ? '#78350f' : '#14532d')};">
                   <td colspan="9" class="text-right" style="text-transform: uppercase; font-size: 11px;">
-                    ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? 'Balance Due (Pending Amount)' : 'Balance Due (Status: Fully Settled)') : 'Metal Due (Pending Fine Gold Balance)'}
+                    ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? 'Balance Due (Pending Amount)' : 'Balance Due (Status: Fully Settled)') : (metalFineDue <= 0.0005 ? 'Metal Settled (Fully Paid)' : 'Metal Due (Pending Fine Gold Balance)')}
                   </td>
-                  <td class="text-right font-mono" style="font-weight: 900; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#b91c1c' : '#15803d') : '#78350f'};">
-                    ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? 'DUE' : 'PAID') : 'FINE DUE'}
+                  <td class="text-right font-mono" style="font-weight: 900; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#b91c1c' : '#15803d') : (metalFineDue > 0.0005 ? '#78350f' : '#15803d')};">
+                    ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? 'DUE' : 'PAID') : (metalFineDue <= 0.0005 ? 'PAID' : (totalMetalPaidFine > 0 ? 'PARTIAL' : 'FINE DUE'))}
                   </td>
-                  <td class="text-right font-mono" style="font-weight: 900; font-size: 13px; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#b91c1c' : '#15803d') : '#78350f'};">
-                    ${grandTotalAmt > 0 ? `₹${balanceDueAmt.toFixed(2)}` : `${totalFineGold.toFixed(3)}g Fine`}
+                  <td class="text-right font-mono" style="font-weight: 900; font-size: 13px; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#b91c1c' : '#15803d') : (metalFineDue > 0.0005 ? '#78350f' : '#15803d')};">
+                    ${grandTotalAmt > 0 ? `₹${balanceDueAmt.toFixed(2)}` : (metalFineDue <= 0.0005 ? '0.000g (Settled)' : `${metalFineDue.toFixed(3)}g Fine`)}
                   </td>
                 </tr>
 
                 <!-- 7. Closing Balance Summary Row -->
                 <tr class="closing-row font-bold">
                   <td colspan="9" class="text-right" style="text-transform: uppercase;">Closing Balance Summary</td>
-                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">${totalFineGold > 0 ? `G ${totalFineGold.toFixed(3)}` : 'Nil'}</td>
-                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? `₹${balanceDueAmt.toFixed(2)} Due` : '₹0.00 (Nil)') : `${totalFineGold.toFixed(3)}g Fine Due`}</td>
+                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">${metalFineDue > 0.0005 ? `G ${metalFineDue.toFixed(3)}` : 'Nil'}</td>
+                  <td class="text-right font-mono" style="color:#ffffff; font-weight:900;">${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? `₹${balanceDueAmt.toFixed(2)} Due` : '₹0.00 (Nil)') : (metalFineDue > 0.0005 ? `${metalFineDue.toFixed(3)}g Fine Due` : '0.000g (Nil)')}</td>
                 </tr>
               </tbody>
             </table>
@@ -1161,16 +1238,18 @@ Thank you for your business!`;
               </div>
               <div class="summary-card" style="background: #f0fdf4; border-color: #a7f3d0;">
                 <div style="font-size: 9.5px; font-weight: bold; color: #065f46; text-transform: uppercase;">Amount Paid</div>
-                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: #047857; margin-top: 2px;">₹${totalPaidAmt.toFixed(2)}</div>
+                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: #047857; margin-top: 2px;">
+                  ${totalPaidAmt > 0 && totalMetalPaidFine > 0 ? `₹${totalPaidAmt.toFixed(2)} + ${totalMetalPaidFine.toFixed(3)}g` : totalPaidAmt > 0 ? `₹${totalPaidAmt.toFixed(2)}` : totalMetalPaidFine > 0 ? `${totalMetalPaidFine.toFixed(3)}g Fine` : `₹0.00`}
+                </div>
                 <div style="font-size: 9.5px; color: #047857; font-weight: 600;">
-                  ${cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : `₹0 Paid`}
+                  ${cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : totalMetalPaidFine > 0 ? `Metal Paid (Jama)` : `₹0 Paid`}
                 </div>
               </div>
-              <div class="summary-card" style="background: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4') : '#fffbeb'}; border-color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fecdd3' : '#a7f3d0') : '#fde68a'};">
-                <div style="font-size: 9.5px; font-weight: bold; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#9f1239' : '#065f46') : '#78350f'}; text-transform: uppercase;">${grandTotalAmt > 0 ? 'Balance Due' : 'Metal Fine Due'}</div>
-                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#be123c' : '#047857') : '#78350f'}; margin-top: 2px;">${grandTotalAmt > 0 ? `₹${balanceDueAmt.toFixed(2)}` : `${totalFineGold.toFixed(3)}g Fine`}</div>
-                <div style="font-size: 9.5px; font-weight: bold; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#be123c' : '#047857') : '#78350f'}; text-transform: uppercase;">
-                  ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '● Pending Payment' : '✓ Paid in Full') : '● Metal Due on Khata'}
+              <div class="summary-card" style="background: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4') : (metalFineDue > 0.0005 ? '#fffbeb' : '#f0fdf4')}; border-color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fecdd3' : '#a7f3d0') : (metalFineDue > 0.0005 ? '#fde68a' : '#a7f3d0')};">
+                <div style="font-size: 9.5px; font-weight: bold; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#9f1239' : '#065f46') : (metalFineDue > 0.0005 ? '#78350f' : '#065f46')}; text-transform: uppercase;">${grandTotalAmt > 0 ? 'Balance Due' : (metalFineDue <= 0.0005 ? 'Metal Settled' : 'Metal Fine Due')}</div>
+                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#be123c' : '#047857') : (metalFineDue > 0.0005 ? '#78350f' : '#047857')}; margin-top: 2px;">${grandTotalAmt > 0 ? `₹${balanceDueAmt.toFixed(2)}` : (metalFineDue <= 0.0005 ? '0.000g' : `${metalFineDue.toFixed(3)}g Fine`)}</div>
+                <div style="font-size: 9.5px; font-weight: bold; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#be123c' : '#047857') : (metalFineDue > 0.0005 ? '#78350f' : '#047857')}; text-transform: uppercase;">
+                  ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '● Pending Payment' : '✓ Paid in Full') : (metalFineDue <= 0.0005 ? '✓ Paid in Full' : `● Metal Due (${metalFineDue.toFixed(3)}g)`)}
                 </div>
               </div>
             </div>
@@ -1290,7 +1369,27 @@ Thank you for your business!`;
       balanceDue: balanceDue,
       status: balanceDue <= 0 ? "Paid" : (Number(cashAmountInput) + Number(onlineAmountInput)) > 0 ? "Partially Paid" : "Unpaid",
       settlements: [],
-      metalReceipts: metalRcptList,
+      metalReceipts: [
+        ...(metalRcptList || []),
+        ...(calcMetalPayFine > 0
+          ? [
+              {
+                metalType: metalPayType,
+                item: `${metalPayType.toUpperCase()} JAMA`,
+                grossWeight: Number(metalPayGross) || calcMetalPayFine,
+                netWeight: Number(metalPayGross) || calcMetalPayFine,
+                touch: Number(metalPayTouch) || 100,
+                wstg: Number(metalPayWstg) || 0,
+                fineWeight: calcMetalPayFine,
+                fineGold: metalPayType === "Gold" ? calcMetalPayFine : 0,
+                fineSilver: metalPayType === "Silver" ? calcMetalPayFine : 0,
+                rate: Number(metalPayRate) || 0,
+                amount: Number(metalPayRate) > 0 ? Math.round(calcMetalPayFine * Number(metalPayRate)) : 0,
+                remarks: metalPayRemarks || `Metal payment (${calcMetalPayFine}g ${metalPayType}) received`,
+              },
+            ]
+          : []),
+      ],
       metalPaids: metalPaidList,
       goldBhavs: goldBhavList,
     };
@@ -1567,6 +1666,19 @@ Thank you for your business!`;
   const totalPaid = cashAmount + onlineAmount;
   const balanceDue = grandTotal - totalPaid;
 
+  // Customer's ledger balance outside of this invoice
+  const otherKhataGoldFine = editingInvoiceId
+    ? Number((selectedCustomerKhata.goldFine - editingInvoiceOriginalNetFine).toFixed(3))
+    : selectedCustomerKhata.goldFine;
+
+  const otherKhataCashAmount = editingInvoiceId
+    ? Number((selectedCustomerKhata.cashAmount - editingInvoiceOriginalNetCash).toFixed(2))
+    : selectedCustomerKhata.cashAmount;
+
+  // Total Net Settlement = Other Khata + Current Bill Balance
+  const netSettlementGoldDue = Number((otherKhataGoldFine + (totalSalesFineGold - totalReturnFineGold) - totalMetalPaidFine).toFixed(3));
+  const netSettlementCashDue = Number((otherKhataCashAmount + grandTotal - totalPaid).toFixed(2));
+
   const handleSaveWholesaleBill = async (e: React.FormEvent) => {
     e.preventDefault();
     console.log("[Billing] handleSaveWholesaleBill saving bill for party:", formParty);
@@ -1595,16 +1707,7 @@ Thank you for your business!`;
       ? rawNo
       : `INV-${String(rawNo.replace(/\D/g, "") || "1").padStart(4, "0")}`;
 
-    const invoiceStatus =
-      grandTotal === 0 && (totalSalesFineGold > 0 || totalSalesNetWt > 0)
-        ? "Metal Due"
-        : balanceDue <= 0
-          ? "Paid"
-          : totalPaid > 0
-            ? "Partially Paid"
-            : "Unpaid";
-
-    const activeMetalReceipts = calcMetalPayFine > 0
+    const newMetalReceiptList = calcMetalPayFine > 0
       ? [
           {
             metalType: metalPayType,
@@ -1621,7 +1724,21 @@ Thank you for your business!`;
             remarks: metalPayRemarks || `Metal payment (${calcMetalPayFine}g ${metalPayType}) received against Sales Bill #${formattedBillNo}`,
           },
         ]
-      : (metalRcptList && metalRcptList.length > 0 ? metalRcptList : []);
+      : [];
+
+    const activeMetalReceipts = [...(metalRcptList || []), ...newMetalReceiptList];
+
+    const totalMetalPaidFine = activeMetalReceipts.reduce((sum, mr) => sum + Number(mr.fineWeight || mr.fineGold || mr.fine || 0), 0);
+    const totalMetalPaidAmt = activeMetalReceipts.reduce((sum, mr) => sum + Number(mr.amount || 0), 0);
+
+    const invoiceStatus =
+      grandTotal === 0 && (totalSalesFineGold > 0 || totalSalesNetWt > 0)
+        ? (totalMetalPaidFine >= (totalSalesFineGold - 0.005) && totalSalesFineGold > 0 ? "Paid" : totalMetalPaidFine > 0 ? "Partially Paid" : "Metal Due")
+        : (balanceDue <= 0 || (totalPaid + totalMetalPaidAmt >= grandTotal && grandTotal > 0))
+          ? "Paid"
+          : (totalPaid > 0 || totalMetalPaidFine > 0 || totalMetalPaidAmt > 0)
+            ? "Partially Paid"
+            : "Unpaid";
 
     const newBill: WholesaleBill = {
       billNo: formattedBillNo,
@@ -1702,102 +1819,96 @@ Thank you for your business!`;
       roundOffSundryAmount,
     };
 
-    if (editingInvoiceId) {
-      const saved = await updateInvoiceApi(editingInvoiceId, newInvSummary);
-      const updatedItem = saved && saved._id ? saved : newInvSummary;
-      setInvoiceList((prev) =>
-        prev.map((i) =>
-          (i._id && i._id === editingInvoiceId) || i.no === editingInvoiceId || i.billNo === editingInvoiceId || i.no === formattedBillNo
-            ? { ...i, ...updatedItem }
-            : i
-        )
-      );
-      toast.success(`Wholesale Bill ${formattedBillNo} updated successfully!`);
-      setEditingInvoiceId(null);
-    } else {
-      const saved = await createInvoiceApi(newInvSummary);
-      const addedItem = saved && saved._id ? saved : newInvSummary;
-      setInvoiceList([addedItem, ...invoiceList]);
-      toast.success(`Wholesale Bill ${formattedBillNo} generated for ${formParty}!`);
+    try {
+      if (editingInvoiceId) {
+        const saved = await updateInvoiceApi(editingInvoiceId, newInvSummary);
+        const updatedItem = saved && saved._id ? saved : newInvSummary;
+        setInvoiceList((prev) =>
+          prev.map((i) =>
+            (i._id && i._id === editingInvoiceId) || i.no === editingInvoiceId || i.billNo === editingInvoiceId || i.no === formattedBillNo
+              ? { ...i, ...updatedItem }
+              : i
+          )
+        );
+        toast.success(`Wholesale Bill ${formattedBillNo} updated successfully!`);
+      } else {
+        const saved = await createInvoiceApi(newInvSummary);
+        const addedItem = saved && saved._id ? saved : newInvSummary;
+        setInvoiceList([addedItem, ...invoiceList]);
+        toast.success(`Wholesale Bill ${formattedBillNo} generated for ${formParty}!`);
+      }
+
+      // SYNC AND UPDATE MATCHING CUSTOMER OR AUTO-CREATE CUSTOMER PROFILE IN MONGODB ATLAS
+      try {
+        const cleanPartyName = formParty.trim();
+        const cleanPartyPhoneDigits = formPhone.replace(/\D/g, "");
+        let matchingCustomer = customerList.find(
+          (c) =>
+            c.name.toLowerCase().trim() === cleanPartyName.toLowerCase() ||
+            (cleanPartyPhoneDigits && cleanPartyPhoneDigits.length >= 10 && c.phone && c.phone.replace(/\D/g, "").slice(-10) === cleanPartyPhoneDigits.slice(-10))
+        );
+
+        if (matchingCustomer) {
+          // Update existing customer contact details if updated
+          if (formPhone.trim() !== matchingCustomer.phone || formAddress.trim() !== matchingCustomer.address || formContactPerson.trim() !== matchingCustomer.contactPerson) {
+            await updateCustomerApi(matchingCustomer._id || matchingCustomer.code, {
+              ...matchingCustomer,
+              phone: formPhone.trim() || matchingCustomer.phone,
+              address: formAddress.trim() || matchingCustomer.address,
+              contactPerson: formContactPerson.trim() || matchingCustomer.contactPerson,
+            });
+          }
+        } else if (cleanPartyName) {
+          // Customer profile auto-created on Invoice page when a new customer is entered
+          const newCustObj = {
+            code: getNextCustomerCode(customerList),
+            name: cleanPartyName,
+            type: "Retailer",
+            city: formAddress ? (formAddress.split(",")[0] ?? "").trim() : "",
+            credit: 5000000,
+            outstanding: 0,
+            goldBalance: 0,
+            group: "CUSTOMER",
+            phone: formPhone.trim() || "—",
+            contactPerson: formContactPerson.trim() || cleanPartyName,
+            address: formAddress.trim(),
+          };
+
+          const savedCust = await createCustomerApi(newCustObj);
+          const addedCust = savedCust && savedCust._id ? savedCust : newCustObj;
+          setCustomerList((prev) => [addedCust, ...prev]);
+          toast.info(`Created new customer profile for "${cleanPartyName}"`);
+        }
+      } catch (custErr) {
+        console.warn("[Billing] Customer sync non-blocking warning:", custErr);
+      }
+
+      // Refresh live state directly from MongoDB (Invoices, Customers, and authoritative Inventory Lots)
+      let freshInvData = null;
+      try {
+        const [freshInvoices, freshCustData, freshLotData] = await Promise.all([
+          getInvoicesApi(),
+          getCustomersApi(),
+          getLotsApi(),
+        ]);
+        freshInvData = freshInvoices;
+        if (freshInvoices) setInvoiceList(freshInvoices);
+        if (freshCustData) setCustomerList(freshCustData);
+        if (freshLotData) setAvailableLots(freshLotData);
+      } catch (refreshErr) {
+        console.warn("[Billing] Refresh non-blocking warning:", refreshErr);
+      }
+
+      // Reset all Form Fields after Save / Update
+      const recycledNext = getNextBillNo(freshInvData || invoiceList);
+      resetFormFields(recycledNext);
+
+      setIsFormOpen(false);
+      setIsViewModalOpen(true);
+    } catch (err: any) {
+      console.error("[Billing] Error saving wholesale bill:", err);
+      toast.error(err?.message || "Failed to save invoice. Please check your inputs.");
     }
-
-    // Calculate Total Gross Weight & Total Fine Gold Weight for line items
-    const totalGrossWt = (lineItems || []).reduce((sum: number, it: any) => sum + Number(it.grossWeight || it.netWt || 0), 0);
-    const totalGoldFine = (lineItems || []).reduce((sum: number, it: any) => {
-      const net = Number(it.netWt || 0);
-      const tch = Number(it.touch || 91.6);
-      return sum + (Number(it.fineGold) || Number(((net * tch) / 100).toFixed(3)));
-    }, 0);
-
-    // Note: Backend createInvoiceApi automatically posts the invoice to the customer ledger via CustomerLedgerPostingService.postSaleInvoice
-
-    // SYNC AND UPDATE MATCHING CUSTOMER OR AUTO-CREATE CUSTOMER PROFILE IN MONGODB ATLAS
-    const cleanPartyName = formParty.trim();
-    const cleanPartyPhoneDigits = formPhone.replace(/\D/g, "");
-    let matchingCustomer = customerList.find(
-      (c) =>
-        c.name.toLowerCase().trim() === cleanPartyName.toLowerCase() ||
-        (cleanPartyPhoneDigits && cleanPartyPhoneDigits.length >= 10 && c.phone && c.phone.replace(/\D/g, "").slice(-10) === cleanPartyPhoneDigits.slice(-10))
-    );
-
-    const allPartyInvoices = [
-      newInvSummary,
-      ...invoiceList.filter(
-        (i) =>
-          i.no !== formattedBillNo &&
-          i.billNo !== formattedBillNo &&
-          (i.party || i.partyName || "").toLowerCase().trim() === cleanPartyName.toLowerCase()
-      ),
-    ];
-    const newCustomerOutstanding = allPartyInvoices.reduce((sum, inv) => sum + (inv.balanceDue || 0), 0);
-
-    if (matchingCustomer) {
-      // Update existing customer contact details (balances are maintained by the authoritative ledger service)
-      const updatedCust = await updateCustomerApi(matchingCustomer._id || matchingCustomer.code, {
-        ...matchingCustomer,
-        outstanding: newCustomerOutstanding,
-        phone: formPhone.trim() || matchingCustomer.phone,
-        address: formAddress.trim() || matchingCustomer.address,
-        contactPerson: formContactPerson.trim() || matchingCustomer.contactPerson,
-      });
-      const finalCust = updatedCust && updatedCust._id ? updatedCust : { ...matchingCustomer, outstanding: newCustomerOutstanding };
-      setCustomerList((prev) =>
-        prev.map((c) => ((c._id && c._id === finalCust._id) || c.code === finalCust.code ? finalCust : c))
-      );
-    } else {
-      // Customer profile auto-created on Invoice page when a new customer is entered
-      const newCustObj = {
-        code: getNextCustomerCode(customerList),
-        name: cleanPartyName,
-        type: "Retailer",
-        city: formAddress ? (formAddress.split(",")[0] ?? "").trim() : "",
-        credit: 5000000,
-        outstanding: newCustomerOutstanding,
-        goldBalance: 0,
-        group: "Gold A",
-        phone: formPhone.trim() || "—",
-        contactPerson: formContactPerson.trim() || cleanPartyName,
-        address: formAddress.trim(),
-      };
-
-      const savedCust = await createCustomerApi(newCustObj);
-      const addedCust = savedCust && savedCust._id ? savedCust : newCustObj;
-      setCustomerList((prev) => [addedCust, ...prev]);
-      toast.info(`Created new customer profile for "${cleanPartyName}" with outstanding due ₹${newCustomerOutstanding.toLocaleString("en-IN")}`);
-    }
-
-    // Refresh live state directly from MongoDB (Invoices, Customers, and authoritative Inventory Lots)
-    const [freshInvData, freshCustData, freshLotData] = await Promise.all([
-      getInvoicesApi(),
-      getCustomersApi(),
-      getLotsApi(),
-    ]);
-    if (freshInvData) setInvoiceList(freshInvData);
-    if (freshCustData) setCustomerList(freshCustData);
-    if (freshLotData) setAvailableLots(freshLotData);
-
-    setIsFormOpen(false);
-    setIsViewModalOpen(true);
   };
 
   // Delete Invoice Handler & Associated Ledger Entries
@@ -2086,6 +2197,14 @@ Thank you for your business!`;
                 return s + (Number(it.fineGold) || Number((net * (tch / 100)).toFixed(3)));
               }, 0) || 0;
 
+              const metalReceipts = i.metalReceipts && Array.isArray(i.metalReceipts) ? i.metalReceipts : [];
+              const metalPaidFine = metalReceipts.reduce((sum: number, mr: any) => {
+                return sum + (Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || (Number(mr.grossWeight || mr.grossWt || mr.netWeight || mr.netWt || 0) * (Number(mr.touch || mr.tunch || 100) / 100)));
+              }, 0);
+              const metalDueFine = Math.max(0, fineGoldSum - metalPaidFine);
+              const isPureMetalPaid = totalAmt === 0 && ((i.status || "").toLowerCase() === "paid" || metalDueFine <= 0.0005);
+              const isPureMetalPartial = totalAmt === 0 && !isPureMetalPaid && (metalPaidFine > 0 || (i.status || "").toLowerCase() === "partial" || (i.status || "").toLowerCase() === "partially paid");
+
               return (
                 <TableRow
                   key={i._id || i.no || idx}
@@ -2105,10 +2224,18 @@ Thank you for your business!`;
                   <TableCell className="font-semibold text-foreground px-3 py-1.5 whitespace-nowrap">
                     <div className="flex items-center gap-1.5 whitespace-nowrap">
                       <span>{i.party || i.partyName}</span>
-                      {balanceDue > 0 && (
-                        <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 bg-rose-100 dark:bg-rose-950 px-1.5 py-0.5 rounded border border-rose-300 shrink-0">
-                          Due
-                        </span>
+                      {totalAmt > 0 ? (
+                        balanceDue > 0 && (
+                          <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 bg-rose-100 dark:bg-rose-950 px-1.5 py-0.5 rounded border border-rose-300 shrink-0">
+                            Due
+                          </span>
+                        )
+                      ) : (
+                        !isPureMetalPaid && (
+                          <span className="text-[10px] font-black text-amber-700 dark:text-amber-400 bg-amber-100 dark:bg-amber-950 px-1.5 py-0.5 rounded border border-amber-300 shrink-0">
+                            {isPureMetalPartial ? "Partial" : "Metal Due"}
+                          </span>
+                        )
                       )}
                     </div>
                   </TableCell>
@@ -2143,9 +2270,17 @@ Thank you for your business!`;
                           ✓ Paid (Settled)
                         </span>
                       )
+                    ) : isPureMetalPaid ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 shadow-2xs whitespace-nowrap">
+                        ✓ Paid (Metal Settled)
+                      </span>
+                    ) : isPureMetalPartial ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 shadow-2xs whitespace-nowrap">
+                        ✨ Metal Due: {metalDueFine.toFixed(3)}g ({metalPaidFine.toFixed(3)}g Paid)
+                      </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 shadow-2xs whitespace-nowrap">
-                        ✨ Metal Due: {fineGoldSum.toFixed(3)}g
+                        ✨ Metal Due: {metalDueFine.toFixed(3)}g
                       </span>
                     )}
                   </TableCell>
@@ -2243,7 +2378,12 @@ Thank you for your business!`;
       </Panel>
 
       {/* MMI ERP SALE Voucher Modal Dialog (Exact Match to Reference Screenshot) */}
-      <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
+      <Dialog open={isFormOpen} onOpenChange={(open) => {
+        setIsFormOpen(open);
+        if (!open) {
+          resetFormFields();
+        }
+      }}>
         <DialogContent className="max-w-[98vw] xl:max-w-[1580px] w-full border-slate-300 dark:border-slate-800 shadow-2xl max-h-[92vh] overflow-y-auto p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-950 scrollbar-thin">
           <form onSubmit={handleSaveWholesaleBill} className="space-y-3">
             {/* Header Title & Top Navigation Buttons Bar */}
@@ -2986,10 +3126,12 @@ Thank you for your business!`;
                             size="sm"
                             className="h-5 text-[10px] px-1.5 font-bold border-amber-300 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50"
                             onClick={() => {
-                              const netGross = Math.max(0, totalSalesGrossWt - totalReturnGrossWt);
-                              setMetalPayGross(netGross > 0 ? netGross.toFixed(3) : "");
-                              setMetalPayTouch("100.00");
-                              setMetalPayWstg("0.00");
+                              const touch = Number(metalPayTouch) || 100;
+                              const wstg = Number(metalPayWstg) || 0;
+                              const effectiveTouch = (touch + wstg) / 100 || 1;
+                              const remainingFineDue = Math.max(0, (totalSalesFineGold - totalReturnFineGold) - previouslyPaidMetalFine);
+                              const neededGross = Number((remainingFineDue / effectiveTouch).toFixed(3));
+                              setMetalPayGross(neededGross > 0 ? neededGross.toFixed(3) : "");
                             }}
                           >
                             Pay Full Metal
@@ -3067,6 +3209,37 @@ Thank you for your business!`;
                     </div>
                   ) : (
                     <div className="space-y-1.5">
+                      {/* Show list of previously recorded metal receipts on this bill */}
+                      {metalRcptList && metalRcptList.length > 0 && (
+                        <div className="p-1.5 bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 rounded-lg space-y-1">
+                          <div className="flex items-center justify-between text-[10px] font-bold text-amber-900 dark:text-amber-200">
+                            <span>Previously Paid Metal ({previouslyPaidMetalFine.toFixed(3)}g):</span>
+                            <span className="text-[9px] text-amber-700 dark:text-amber-300 font-normal">Recorded Receipts</span>
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {metalRcptList.map((mr, idx) => {
+                              const fine = Number(mr.fineWeight || mr.fineGold || mr.fine || 0) || Number(((Number(mr.grossWeight || mr.netWeight || 0) * Number(mr.touch || 100)) / 100).toFixed(3));
+                              return (
+                                <div key={idx} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-amber-300 text-[10px] font-bold text-amber-900 dark:text-amber-100">
+                                  <span>#{idx + 1}: {fine.toFixed(3)}g {mr.metalType || "Gold"}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setMetalRcptList((prev) => prev.filter((_, i) => i !== idx));
+                                      toast.info(`Removed ${fine.toFixed(3)}g metal receipt`);
+                                    }}
+                                    className="text-rose-500 hover:text-rose-700 font-black ml-0.5 hover:bg-rose-50 rounded px-0.5 cursor-pointer"
+                                    title="Remove this metal receipt"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
                       <div className="grid grid-cols-4 gap-1.5">
                         <div>
                           <Label className="text-[9px] font-bold text-amber-950 dark:text-amber-200">Metal</Label>
@@ -3138,9 +3311,9 @@ Thank you for your business!`;
 
                       {calcMetalPayFine > 0 && (
                         <div className="px-2 py-1 bg-amber-100/80 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 rounded-lg flex items-center justify-between text-[10.5px]">
-                          <span className="font-extrabold text-amber-900 dark:text-amber-200">Fine Metal Jama:</span>
+                          <span className="font-extrabold text-amber-900 dark:text-amber-200">New Metal Jama:</span>
                           <span className="font-mono font-black text-amber-950 dark:text-amber-100">
-                            {calcMetalPayFine.toFixed(3)}g {metalPayType} Fine
+                            +{calcMetalPayFine.toFixed(3)}g {metalPayType} Fine
                             {Number(metalPayRate) > 0 && ` (Valued @ ${inr(calcMetalPayFine * Number(metalPayRate))})`}
                           </span>
                         </div>
@@ -3163,9 +3336,14 @@ Thank you for your business!`;
                     <span className="text-muted-foreground font-semibold">Total Paid:</span>
                     <strong className="text-emerald-700 dark:text-emerald-400 font-black">
                       {inr(totalPaid)}
-                      {calcMetalPayFine > 0 && (
+                      {totalMetalPaidFine > 0 && (
                         <span className="text-amber-600 dark:text-amber-400 font-bold ml-1">
-                          + {calcMetalPayFine.toFixed(3)}g
+                          + {totalMetalPaidFine.toFixed(3)}g
+                          {previouslyPaidMetalFine > 0 && calcMetalPayFine > 0 && (
+                            <span className="text-[9px] font-normal text-muted-foreground ml-1">
+                              ({previouslyPaidMetalFine.toFixed(3)}g prev + {calcMetalPayFine.toFixed(3)}g new)
+                            </span>
+                          )}
                         </span>
                       )}
                     </strong>
@@ -3173,7 +3351,7 @@ Thank you for your business!`;
                   <div className="flex items-center gap-1.5">
                     <span className="text-muted-foreground font-semibold">Due:</span>
                     <strong className={`font-black ${grandTotal > 0 ? (balanceDue > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400") : "text-amber-700 dark:text-amber-400 font-mono"}`}>
-                      {grandTotal > 0 ? inr(Math.max(0, balanceDue)) : `${Math.max(0, totalSalesFineGold - totalReturnFineGold - calcMetalPayFine).toFixed(3)}g Fine Due`}
+                      {grandTotal > 0 ? inr(Math.max(0, balanceDue)) : `${Math.max(0, (totalSalesFineGold - totalReturnFineGold) - totalMetalPaidFine).toFixed(3)}g Fine Due`}
                     </strong>
                   </div>
                 </div>
@@ -3212,13 +3390,13 @@ Thank you for your business!`;
                     <div>
                       <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Metal Due</span>
                       <span className="text-xs font-black text-amber-300 font-mono">
-                        {(selectedCustomerKhata.goldFine + (totalSalesFineGold - totalReturnFineGold) - calcMetalPayFine).toFixed(3)} g
+                        {netSettlementGoldDue.toFixed(3)} g
                       </span>
                     </div>
                     <div className="border-l border-slate-700 pl-3">
                       <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">Amount Due</span>
                       <span className="text-base font-black text-emerald-400">
-                        {grandTotal > 0 || selectedCustomerKhata.cashAmount !== 0 ? inr(selectedCustomerKhata.cashAmount + grandTotal - totalPaid) : "₹0.00 (Metal Only)"}
+                        {grandTotal > 0 || selectedCustomerKhata.cashAmount !== 0 || netSettlementCashDue !== 0 ? inr(netSettlementCashDue) : "₹0.00 (Metal Only)"}
                       </span>
                     </div>
                   </div>
@@ -3232,7 +3410,7 @@ Thank you for your business!`;
                 <span>Keyboard: <b>Tab</b> to advance cells, <b>Ins</b> or <b>Enter</b> to add new item row</span>
               </div>
               <div className="flex items-center gap-2">
-                <Button type="button" variant="ghost" size="sm" className="h-8 text-xs font-semibold rounded-lg" onClick={() => setIsFormOpen(false)}>
+                <Button type="button" variant="ghost" size="sm" className="h-8 text-xs font-semibold rounded-lg" onClick={() => { setIsFormOpen(false); resetFormFields(); }}>
                   Cancel
                 </Button>
                 <Button type="button" variant="outline" size="sm" className="h-8 text-xs font-bold border-slate-200 dark:border-slate-700 gap-1.5 rounded-lg" onClick={handleOpenForm}>
@@ -3245,7 +3423,7 @@ Thank you for your business!`;
                   <Printer className="size-3.5" /> Print Invoice
                 </Button>
                 <Button type="submit" size="sm" className="h-8 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 rounded-lg shadow-sm px-4">
-                  <CheckCircle2 className="size-4" /> Save Invoice
+                  <CheckCircle2 className="size-4" /> {editingInvoiceId ? "Update Invoice" : "Save Invoice"}
                 </Button>
               </div>
             </div>          </form>
@@ -3631,6 +3809,13 @@ Thank you for your business!`;
                     const goldBhavs = (activeBill['goldBhavs'] && Array.isArray(activeBill['goldBhavs'])) ? activeBill['goldBhavs'] : [];
                     const settlements = (activeBill['settlements'] && Array.isArray(activeBill['settlements'])) ? activeBill['settlements'] : [];
 
+                    const totalMetalPaidFine = metalReceipts.reduce((sum: number, mr: any) => {
+                      return sum + (Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || (Number(mr.grossWeight || mr.grossWt || mr.netWeight || mr.netWt || 0) * (Number(mr.touch || mr.tunch || 100) / 100)));
+                    }, 0);
+                    const metalFineDue = Math.max(0, totalFine - totalMetalPaidFine);
+                    const isFullySettled = grandTotalAmt > 0 ? balanceDueAmt <= 0 : metalFineDue <= 0.0005;
+                    const isPartiallyPaid = grandTotalAmt > 0 ? (paidAmt > 0 && balanceDueAmt > 0) : (totalMetalPaidFine > 0 && metalFineDue > 0.0005);
+
                     return (
                       <>
                         {/* 1. Items Total Row */}
@@ -3709,13 +3894,13 @@ Thank you for your business!`;
                         {/* 4. Grand Total Row */}
                         <tr className="font-black border-t-2 border-b border-slate-900 bg-slate-100 text-slate-950">
                           <td colSpan={9} className="border-r border-slate-900 p-1.5 text-right uppercase tracking-wider text-[10.5px]">
-                            Grand Total (Invoice Amount)
+                            {grandTotalAmt > 0 ? "Grand Total (Invoice Amount)" : "Grand Total (Pure Metal Weight)"}
                           </td>
                           <td className="border-r border-slate-900 p-1.5 text-right font-mono font-black text-amber-900">
                             G {totalFine.toFixed(3)}
                           </td>
                           <td className="p-1.5 text-right font-mono font-black text-slate-950 text-xs">
-                            ₹{grandTotalAmt.toFixed(2)}
+                            {grandTotalAmt > 0 ? `₹${grandTotalAmt.toFixed(2)}` : `${totalFine.toFixed(3)}g Fine`}
                           </td>
                         </tr>
 
@@ -3724,33 +3909,40 @@ Thank you for your business!`;
                           <td colSpan={9} className="border-r border-slate-900 p-1.5 text-right text-[10.5px]">
                             <span className="uppercase tracking-wider font-extrabold text-emerald-900 mr-2">Payment Received (Paid):</span>
                             {cashAmt > 0 && <span className="font-mono text-slate-700 font-semibold mr-2">Cash: ₹{cashAmt.toFixed(2)}</span>}
-                            {onlineAmt > 0 && <span className="font-mono text-slate-700 font-semibold">{onlineType}: ₹{onlineAmt.toFixed(2)}</span>}
-                            {paidAmt === 0 && <span className="text-slate-500 font-normal italic">No advance received</span>}
+                            {onlineAmt > 0 && <span className="font-mono text-slate-700 font-semibold mr-2">{onlineType}: ₹{onlineAmt.toFixed(2)}</span>}
+                            {totalMetalPaidFine > 0 && <span className="font-mono text-amber-900 font-bold mr-2">Metal: {totalMetalPaidFine.toFixed(3)}g Fine</span>}
+                            {paidAmt === 0 && totalMetalPaidFine === 0 && <span className="text-slate-500 font-normal italic">No advance received</span>}
                           </td>
                           <td className="border-r border-slate-900 p-1.5 text-right font-mono text-[10px] text-emerald-800 font-bold">
-                            {paidAmt > 0 ? "PAID" : "NIL"}
+                            {isFullySettled ? "PAID" : isPartiallyPaid ? "PARTIAL" : "NIL"}
                           </td>
                           <td className="p-1.5 text-right font-mono font-black text-emerald-700 text-[11.5px]">
-                            ₹{paidAmt.toFixed(2)}
+                            {paidAmt > 0 ? `₹${paidAmt.toFixed(2)}` : totalMetalPaidFine > 0 ? `${totalMetalPaidFine.toFixed(3)}g Fine` : "₹0.00"}
                           </td>
                         </tr>
 
                         {/* 6. Balance Due / Due Row */}
-                        <tr className={`font-black border-b-2 border-slate-900 ${balanceDueAmt > 0 ? "bg-rose-50/90 text-rose-950" : (grandTotalAmt === 0 && totalFine > 0) ? "bg-amber-50/90 text-amber-950" : "bg-emerald-50/90 text-emerald-950"}`}>
+                        <tr className={`font-black border-b-2 border-slate-900 ${balanceDueAmt > 0 ? "bg-rose-50/90 text-rose-950" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "bg-amber-50/90 text-amber-950" : "bg-emerald-50/90 text-emerald-950") : "bg-emerald-50/90 text-emerald-950"}`}>
                           <td colSpan={9} className="border-r border-slate-900 p-1.5 text-right uppercase tracking-wider text-[11px]">
-                            {balanceDueAmt > 0 ? "Balance Due (Pending Amount)" : (grandTotalAmt === 0 && totalFine > 0) ? "Metal Due (Pending Pure Gold Fine)" : "Balance Due (Status: Fully Settled)"}
+                            {balanceDueAmt > 0 ? "Balance Due (Pending Amount)" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue <= 0.0005 ? "Metal Settled (Fully Paid)" : "Metal Due (Pending Pure Gold Fine)") : "Balance Due (Status: Fully Settled)"}
                           </td>
                           <td className="border-r border-slate-900 p-1.5 text-right font-mono text-[10.5px]">
                             {balanceDueAmt > 0 ? (
                               <span className="text-rose-700 font-black tracking-wider uppercase">DUE</span>
                             ) : (grandTotalAmt === 0 && totalFine > 0) ? (
-                              <span className="text-amber-700 font-black tracking-wider uppercase">METAL DUE</span>
+                              metalFineDue <= 0.0005 ? (
+                                <span className="text-emerald-700 font-black tracking-wider uppercase">PAID</span>
+                              ) : totalMetalPaidFine > 0 ? (
+                                <span className="text-amber-700 font-black tracking-wider uppercase">PARTIAL</span>
+                              ) : (
+                                <span className="text-amber-700 font-black tracking-wider uppercase">METAL DUE</span>
+                              )
                             ) : (
                               <span className="text-emerald-700 font-black tracking-wider uppercase">PAID</span>
                             )}
                           </td>
-                          <td className={`p-1.5 text-right font-mono font-black text-[12px] ${balanceDueAmt > 0 ? "text-rose-700" : (grandTotalAmt === 0 && totalFine > 0) ? "text-amber-700" : "text-emerald-700"}`}>
-                            {grandTotalAmt === 0 && totalFine > 0 ? `G ${totalFine.toFixed(3)}` : `₹${balanceDueAmt.toFixed(2)}`}
+                          <td className={`p-1.5 text-right font-mono font-black text-[12px] ${balanceDueAmt > 0 ? "text-rose-700" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "text-amber-700" : "text-emerald-700") : "text-emerald-700"}`}>
+                            {grandTotalAmt === 0 && totalFine > 0 ? (metalFineDue <= 0.0005 ? "0.000g (Settled)" : `G ${metalFineDue.toFixed(3)}`) : `₹${balanceDueAmt.toFixed(2)}`}
                           </td>
                         </tr>
 
@@ -3760,10 +3952,10 @@ Thank you for your business!`;
                             Closing Balance Summary
                           </td>
                           <td className="border-r border-slate-700 p-1.5 text-right font-mono text-amber-400 font-black">
-                            {totalFine > 0 ? `G ${totalFine.toFixed(3)}` : "Nil"}
+                            {metalFineDue > 0.0005 ? `G ${metalFineDue.toFixed(3)}` : "Nil"}
                           </td>
                           <td className="p-1.5 text-right font-mono text-amber-400 font-black">
-                            {balanceDueAmt > 0 ? `₹${balanceDueAmt.toFixed(2)} Due` : (grandTotalAmt === 0 && totalFine > 0) ? `${totalFine.toFixed(3)}g Metal Due` : "₹0.00 (Nil)"}
+                            {balanceDueAmt > 0 ? `₹${balanceDueAmt.toFixed(2)} Due` : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? `${metalFineDue.toFixed(3)}g Metal Due` : "0.000g (Nil)") : "₹0.00 (Nil)"}
                           </td>
                         </tr>
                       </>
@@ -3792,29 +3984,37 @@ Thank you for your business!`;
               const paidAmt = cashAmt + onlineAmt;
               const balanceDueAmt = activeBill.balanceDue !== undefined && activeBill.balanceDue !== null ? Number(activeBill.balanceDue) : Math.max(0, grandTotalAmt - paidAmt);
 
+              const metalReceipts = (activeBill['metalReceipts'] && Array.isArray(activeBill['metalReceipts'])) ? activeBill['metalReceipts'] : [];
+              const totalMetalPaidFine = metalReceipts.reduce((sum: number, mr: any) => {
+                return sum + (Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || (Number(mr.grossWeight || mr.grossWt || mr.netWeight || mr.netWt || 0) * (Number(mr.touch || mr.tunch || 100) / 100)));
+              }, 0);
+              const metalFineDue = Math.max(0, totalFine - totalMetalPaidFine);
+
               return (
                 <div className="grid grid-cols-3 gap-2.5 p-2 bg-slate-50 border border-slate-900 rounded-md text-xs">
                   <div className="bg-white p-2.5 border border-slate-300 rounded text-center shadow-2xs">
-                    <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Bill Amount</div>
-                    <div className="text-base font-black text-slate-950 font-mono mt-0.5">₹{grandTotalAmt.toFixed(2)}</div>
+                    <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{grandTotalAmt > 0 ? "Total Bill Amount" : "Total Invoice Fine"}</div>
+                    <div className="text-base font-black text-slate-950 font-mono mt-0.5">{grandTotalAmt > 0 ? `₹${grandTotalAmt.toFixed(2)}` : `${totalFine.toFixed(3)}g`}</div>
                     <div className="text-[10px] text-amber-800 font-bold font-mono">Fine: {totalFine.toFixed(3)}g</div>
                   </div>
                   <div className="bg-emerald-50/50 p-2.5 border border-emerald-300 rounded text-center shadow-2xs">
                     <div className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">Amount Paid</div>
-                    <div className="text-base font-black text-emerald-700 font-mono mt-0.5">₹{paidAmt.toFixed(2)}</div>
+                    <div className="text-base font-black text-emerald-700 font-mono mt-0.5">
+                      {paidAmt > 0 && totalMetalPaidFine > 0 ? `₹${paidAmt.toFixed(2)} + ${totalMetalPaidFine.toFixed(3)}g` : paidAmt > 0 ? `₹${paidAmt.toFixed(2)}` : totalMetalPaidFine > 0 ? `${totalMetalPaidFine.toFixed(3)}g Fine` : "₹0.00"}
+                    </div>
                     <div className="text-[10px] text-emerald-700 font-medium">
-                      {cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : `₹0 Paid`}
+                      {cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : totalMetalPaidFine > 0 ? "Metal Paid (Jama)" : "₹0 Paid"}
                     </div>
                   </div>
-                  <div className={`p-2.5 border rounded text-center shadow-2xs ${balanceDueAmt > 0 ? "bg-rose-50/60 border-rose-300" : (grandTotalAmt === 0 && totalFine > 0) ? "bg-amber-50/60 border-amber-300" : "bg-emerald-50/60 border-emerald-300"}`}>
-                    <div className={`text-[10px] font-bold uppercase tracking-wider ${balanceDueAmt > 0 ? "text-rose-800" : (grandTotalAmt === 0 && totalFine > 0) ? "text-amber-800" : "text-emerald-800"}`}>
-                      {grandTotalAmt === 0 && totalFine > 0 ? "Fine Gold Due" : "Balance Due"}
+                  <div className={`p-2.5 border rounded text-center shadow-2xs ${balanceDueAmt > 0 ? "bg-rose-50/60 border-rose-300" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "bg-amber-50/60 border-amber-300" : "bg-emerald-50/60 border-emerald-300") : "bg-emerald-50/60 border-emerald-300"}`}>
+                    <div className={`text-[10px] font-bold uppercase tracking-wider ${balanceDueAmt > 0 ? "text-rose-800" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "text-amber-800" : "text-emerald-800") : "text-emerald-800"}`}>
+                      {grandTotalAmt === 0 && totalFine > 0 ? (metalFineDue <= 0.0005 ? "Fine Gold Settled" : "Fine Gold Due") : "Balance Due"}
                     </div>
-                    <div className={`text-base font-black font-mono mt-0.5 ${balanceDueAmt > 0 ? "text-rose-700" : (grandTotalAmt === 0 && totalFine > 0) ? "text-amber-700" : "text-emerald-700"}`}>
-                      {grandTotalAmt === 0 && totalFine > 0 ? `${totalFine.toFixed(3)} g` : `₹${balanceDueAmt.toFixed(2)}`}
+                    <div className={`text-base font-black font-mono mt-0.5 ${balanceDueAmt > 0 ? "text-rose-700" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "text-amber-700" : "text-emerald-700") : "text-emerald-700"}`}>
+                      {grandTotalAmt === 0 && totalFine > 0 ? (metalFineDue <= 0.0005 ? "0.000 g" : `${metalFineDue.toFixed(3)} g`) : `₹${balanceDueAmt.toFixed(2)}`}
                     </div>
-                    <div className={`text-[10px] font-extrabold uppercase tracking-wide ${balanceDueAmt > 0 ? "text-rose-600" : (grandTotalAmt === 0 && totalFine > 0) ? "text-amber-600" : "text-emerald-600"}`}>
-                      {balanceDueAmt > 0 ? "● Pending Payment" : (grandTotalAmt === 0 && totalFine > 0) ? "● Metal Due (Pending Pure Fine)" : "✓ Paid in Full"}
+                    <div className={`text-[10px] font-extrabold uppercase tracking-wide ${balanceDueAmt > 0 ? "text-rose-600" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "text-amber-600" : "text-emerald-600") : "text-emerald-600"}`}>
+                      {balanceDueAmt > 0 ? "● Pending Payment" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue <= 0.0005 ? "✓ Paid in Full" : `● Metal Due (${metalFineDue.toFixed(3)}g)`) : "✓ Paid in Full"}
                     </div>
                   </div>
                 </div>

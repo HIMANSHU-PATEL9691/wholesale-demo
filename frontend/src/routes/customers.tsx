@@ -2560,6 +2560,13 @@ export function CustomersPage() {
                           ? inv.items.reduce((s: number, it: any) => s + (Number(it.fineGold) || 0), 0)
                           : (Number(inv.fineGold) || Number(inv.netWt) || 0);
                         const isMetalInvoice = invTotal === 0 && invFine > 0;
+                        const invMetalReceipts = (inv.metalReceipts && Array.isArray(inv.metalReceipts)) ? inv.metalReceipts : [];
+                        const invMetalPaidFine = invMetalReceipts.reduce((sum: number, mr: any) => {
+                          return sum + (Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || (Number(mr.grossWeight || mr.grossWt || mr.netWeight || mr.netWt || 0) * (Number(mr.touch || mr.tunch || 100) / 100)));
+                        }, 0);
+                        const invMetalFineDue = Math.max(0, invFine - invMetalPaidFine);
+                        const isPureMetalPaid = (inv.status || "").toLowerCase() === "paid" || invMetalFineDue <= 0.0005;
+                        const isPureMetalPartial = !isPureMetalPaid && (invMetalPaidFine > 0 || (inv.status || "").toLowerCase() === "partial" || (inv.status || "").toLowerCase() === "partially paid");
 
                         return (
                           <TableRow key={inv._id || idx}>
@@ -2575,20 +2582,34 @@ export function CustomersPage() {
                             </TableCell>
                             <TableCell className="num text-right font-extrabold text-rose-700">
                               {isMetalInvoice ? (
-                                <span className="text-amber-700 font-extrabold font-mono">{invFine.toFixed(3)}g Due</span>
+                                isPureMetalPaid ? (
+                                  <span className="text-emerald-700 font-extrabold font-mono">0.000g (Settled)</span>
+                                ) : isPureMetalPartial ? (
+                                  <span className="text-amber-700 font-extrabold font-mono">{invMetalFineDue.toFixed(3)}g (Partial)</span>
+                                ) : (
+                                  <span className="text-amber-700 font-extrabold font-mono">{invMetalFineDue.toFixed(3)}g Due</span>
+                                )
                               ) : (
                                 inr(inv.balanceDue || 0)
                               )}
                             </TableCell>
                             <TableCell className="text-right font-bold">
                               {isMetalInvoice ? (
-                                <Badge className="bg-amber-600 text-white font-bold text-xs">Metal Due</Badge>
-                              ) : ((inv.status || "").toLowerCase() === "paid" || Number(inv.balanceDue) === 0) ? (
-                                <Badge className="bg-emerald-600 text-white font-bold text-xs">Paid</Badge>
-                              ) : (inv.status || "").toLowerCase() === "partial" ? (
-                                <Badge className="bg-amber-600 text-white font-bold text-xs">Partial</Badge>
+                                isPureMetalPaid ? (
+                                  <Badge className="bg-emerald-600 text-white font-bold text-xs">Paid</Badge>
+                                ) : isPureMetalPartial ? (
+                                  <Badge className="bg-amber-600 text-white font-bold text-xs">Partial</Badge>
+                                ) : (
+                                  <Badge className="bg-amber-600 text-white font-bold text-xs">Metal Due</Badge>
+                                )
                               ) : (
-                                <Badge className="bg-rose-600 text-white font-bold text-xs">Unpaid</Badge>
+                                ((inv.status || "").toLowerCase() === "paid" || (Number(inv.balanceDue) === 0 && (inv.status || "").toLowerCase() !== "partial")) ? (
+                                  <Badge className="bg-emerald-600 text-white font-bold text-xs">Paid</Badge>
+                                ) : (inv.status || "").toLowerCase() === "partial" || (inv.status || "").toLowerCase() === "partially paid" ? (
+                                  <Badge className="bg-amber-600 text-white font-bold text-xs">Partial</Badge>
+                                ) : (
+                                  <Badge className="bg-rose-600 text-white font-bold text-xs">Unpaid</Badge>
+                                )
                               )}
                             </TableCell>
                           <TableCell className="text-right">

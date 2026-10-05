@@ -254,10 +254,18 @@ export function downloadInvoicePdf(bill: any) {
   const balanceDueAmt =
     bill.balanceDue !== undefined && bill.balanceDue !== null ? Number(bill.balanceDue) : Math.max(0, grandTotalAmt - paidAmt);
 
+  const totalMetalPaidFine = metalReceipts.reduce((sum: number, mr: any) => {
+    return sum + (Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || (Number(mr.grossWeight || mr.grossWt || mr.netWeight || mr.netWt || 0) * (Number(mr.touch || mr.tunch || 100) / 100)));
+  }, 0);
+  const metalFineDue = Math.max(0, totalFine - totalMetalPaidFine);
+
   const paymentDesc =
-    paidAmt > 0
-      ? `PAYMENT RECEIVED (PAID): ${cashAmt > 0 ? `Cash: Rs. ${cashAmt.toFixed(2)} ` : ""}${onlineAmt > 0 ? `${onlineType}: Rs. ${onlineAmt.toFixed(2)}` : ""}`
+    paidAmt > 0 || totalMetalPaidFine > 0
+      ? `PAYMENT RECEIVED (PAID): ${cashAmt > 0 ? `Cash: Rs. ${cashAmt.toFixed(2)} ` : ""}${onlineAmt > 0 ? `${onlineType}: Rs. ${onlineAmt.toFixed(2)} ` : ""}${totalMetalPaidFine > 0 ? `Metal: ${totalMetalPaidFine.toFixed(3)}g Fine` : ""}`
       : "PAYMENT RECEIVED (PAID): No advance payment recorded";
+
+  const isFullySettled = grandTotalAmt > 0 ? balanceDueAmt <= 0 : metalFineDue <= 0.0005;
+  const isPartiallyPaid = grandTotalAmt > 0 ? (paidAmt > 0 && balanceDueAmt > 0) : (totalMetalPaidFine > 0 && metalFineDue > 0.0005);
 
   tableBody.push([
     {
@@ -266,11 +274,11 @@ export function downloadInvoicePdf(bill: any) {
       styles: { fontStyle: "bold", halign: "right", fillColor: [236, 253, 245], textColor: [4, 120, 87] },
     },
     {
-      content: paidAmt > 0 ? "PAID" : grandTotalAmt === 0 && totalFine > 0 ? "METAL" : "NIL",
+      content: isFullySettled ? "PAID" : isPartiallyPaid ? "PARTIAL" : "NIL",
       styles: { fontStyle: "bold", halign: "right", fillColor: [236, 253, 245], textColor: [4, 120, 87] },
     },
     {
-      content: `Rs. ${paidAmt.toFixed(2)}`,
+      content: paidAmt > 0 ? `Rs. ${paidAmt.toFixed(2)}` : totalMetalPaidFine > 0 ? `${totalMetalPaidFine.toFixed(3)}g Fine` : "Rs. 0.00",
       styles: { fontStyle: "bold", halign: "right", fillColor: [236, 253, 245], textColor: [4, 120, 87] },
     },
   ]);
@@ -283,31 +291,33 @@ export function downloadInvoicePdf(bill: any) {
           ? balanceDueAmt > 0
             ? "BALANCE DUE (PENDING AMOUNT)"
             : "BALANCE DUE (STATUS: FULLY SETTLED)"
-          : "METAL DUE (PENDING PURE GOLD FINE)",
+          : metalFineDue <= 0.0005
+            ? "METAL SETTLED (FULLY PAID)"
+            : "METAL DUE (PENDING PURE GOLD FINE)",
       colSpan: 9,
       styles: {
         fontStyle: "bold",
         halign: "right",
-        fillColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [255, 241, 242] : [240, 253, 244]) : [255, 251, 235],
-        textColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [185, 28, 28] : [21, 128, 61]) : [180, 83, 9],
+        fillColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [255, 241, 242] : [240, 253, 244]) : (metalFineDue > 0.0005 ? [255, 251, 235] : [240, 253, 244]),
+        textColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [185, 28, 28] : [21, 128, 61]) : (metalFineDue > 0.0005 ? [180, 83, 9] : [21, 128, 61]),
       },
     },
     {
-      content: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? "DUE" : "PAID") : "METAL DUE",
+      content: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? "DUE" : "PAID") : (metalFineDue <= 0.0005 ? "PAID" : totalMetalPaidFine > 0 ? "PARTIAL" : "METAL DUE"),
       styles: {
         fontStyle: "bold",
         halign: "right",
-        fillColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [255, 241, 242] : [240, 253, 244]) : [255, 251, 235],
-        textColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [185, 28, 28] : [21, 128, 61]) : [180, 83, 9],
+        fillColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [255, 241, 242] : [240, 253, 244]) : (metalFineDue > 0.0005 ? [255, 251, 235] : [240, 253, 244]),
+        textColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [185, 28, 28] : [21, 128, 61]) : (metalFineDue > 0.0005 ? [180, 83, 9] : [21, 128, 61]),
       },
     },
     {
-      content: grandTotalAmt > 0 ? `Rs. ${balanceDueAmt.toFixed(2)}` : `G ${totalFine.toFixed(3)}`,
+      content: grandTotalAmt > 0 ? `Rs. ${balanceDueAmt.toFixed(2)}` : (metalFineDue <= 0.0005 ? "0.000g (Settled)" : `G ${metalFineDue.toFixed(3)}`),
       styles: {
         fontStyle: "bold",
         halign: "right",
-        fillColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [255, 241, 242] : [240, 253, 244]) : [255, 251, 235],
-        textColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [185, 28, 28] : [21, 128, 61]) : [180, 83, 9],
+        fillColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [255, 241, 242] : [240, 253, 244]) : (metalFineDue > 0.0005 ? [255, 251, 235] : [240, 253, 244]),
+        textColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [185, 28, 28] : [21, 128, 61]) : (metalFineDue > 0.0005 ? [180, 83, 9] : [21, 128, 61]),
       },
     },
   ]);
@@ -397,13 +407,35 @@ export function downloadInvoicePdf(bill: any) {
     doc.text("AMOUNT PAID", margin + 10 + cardWidth + 8 + cardWidth / 2, cardY + 11, { align: "center" });
     doc.setFontSize(10);
     doc.setTextColor(4, 120, 87);
-    doc.text(`Rs. ${paidAmt.toFixed(2)}`, margin + 10 + cardWidth + 8 + cardWidth / 2, cardY + 23, { align: "center" });
+    doc.text(
+      paidAmt > 0 && totalMetalPaidFine > 0
+        ? `Rs. ${paidAmt.toFixed(2)} + ${totalMetalPaidFine.toFixed(3)}g`
+        : paidAmt > 0
+        ? `Rs. ${paidAmt.toFixed(2)}`
+        : totalMetalPaidFine > 0
+        ? `${totalMetalPaidFine.toFixed(3)} g Fine`
+        : `Rs. 0.00`,
+      margin + 10 + cardWidth + 8 + cardWidth / 2,
+      cardY + 23,
+      { align: "center" }
+    );
     doc.setFontSize(7);
     doc.setTextColor(5, 150, 105);
-    doc.text(paidAmt > 0 ? "Payment Received" : "Rs. 0 Paid", margin + 10 + cardWidth + 8 + cardWidth / 2, cardY + 32, { align: "center" });
+    doc.text(
+      totalMetalPaidFine > 0 && paidAmt > 0
+        ? "Cash/Online + Metal Paid"
+        : totalMetalPaidFine > 0
+        ? "Metal Paid (Jama)"
+        : paidAmt > 0
+        ? "Payment Received"
+        : "Rs. 0 Paid",
+      margin + 10 + cardWidth + 8 + cardWidth / 2,
+      cardY + 32,
+      { align: "center" }
+    );
 
     // Card 3: Due / Fine Due
-    const isDue = balanceDueAmt > 0 || (grandTotalAmt === 0 && totalFine > 0);
+    const isDue = grandTotalAmt > 0 ? balanceDueAmt > 0 : metalFineDue > 0.0005;
     if (isDue) {
       doc.setFillColor(255, 251, 235);
       doc.setDrawColor(253, 230, 138);
@@ -419,11 +451,11 @@ export function downloadInvoicePdf(bill: any) {
     } else {
       doc.setTextColor(4, 120, 87);
     }
-    doc.text(grandTotalAmt === 0 && totalFine > 0 ? "FINE GOLD DUE" : "BALANCE DUE", margin + 10 + (cardWidth + 8) * 2 + cardWidth / 2, cardY + 11, { align: "center" });
+    doc.text(grandTotalAmt === 0 && totalFine > 0 ? (metalFineDue <= 0.0005 ? "FINE GOLD SETTLED" : "FINE GOLD DUE") : "BALANCE DUE", margin + 10 + (cardWidth + 8) * 2 + cardWidth / 2, cardY + 11, { align: "center" });
     doc.setFontSize(10);
-    doc.text(grandTotalAmt === 0 && totalFine > 0 ? `${totalFine.toFixed(3)} g` : `Rs. ${balanceDueAmt.toFixed(2)}`, margin + 10 + (cardWidth + 8) * 2 + cardWidth / 2, cardY + 23, { align: "center" });
+    doc.text(grandTotalAmt === 0 && totalFine > 0 ? (metalFineDue <= 0.0005 ? "0.000 g" : `${metalFineDue.toFixed(3)} g`) : `Rs. ${balanceDueAmt.toFixed(2)}`, margin + 10 + (cardWidth + 8) * 2 + cardWidth / 2, cardY + 23, { align: "center" });
     doc.setFontSize(7);
-    doc.text(isDue ? "Pending Settlement" : "Fully Settled", margin + 10 + (cardWidth + 8) * 2 + cardWidth / 2, cardY + 32, { align: "center" });
+    doc.text(isDue ? (totalMetalPaidFine > 0 ? "Partially Settled" : "Pending Settlement") : "Fully Settled", margin + 10 + (cardWidth + 8) * 2 + cardWidth / 2, cardY + 32, { align: "center" });
   }
 
   // 6. Terms & Conditions + Authorized Signatory
