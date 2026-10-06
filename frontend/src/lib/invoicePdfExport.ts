@@ -88,20 +88,51 @@ export function downloadInvoicePdf(bill: any) {
   doc.setLineWidth(1);
   doc.line(margin + 10, headerBottomY, pageWidth - margin - 10, headerBottomY);
 
-  // 2. Billed To Party Banner
+  // 2. Billed To Party Banner (with customer snapshot support)
+  const snap = bill.customerSnapshot || {};
+  const partyCode = snap.code || bill.customerCode || "";
+  const addressStr = snap.address || bill.address || "";
+  const cityStr = snap.city || bill.city || "";
+  const stateStr = snap.state || bill.state || "";
+  const gstinStr = snap.gstin || bill.gstin || "";
+  const panStr = snap.pan || bill.pan || "";
+  const fullAddress = [addressStr, cityStr, stateStr].filter(Boolean).join(", ");
+
+  const hasSubInfo = Boolean(fullAddress || gstinStr || panStr);
+  const partyBoxHeight = hasSubInfo ? 30 : 20;
   const partyY = headerBottomY + 6;
+
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(1);
-  doc.rect(margin + 10, partyY, contentWidth - 20, 20, "FD");
+  doc.rect(margin + 10, partyY, contentWidth - 20, partyBoxHeight, "FD");
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
+  doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(`Billed To Party: ${partyName.toUpperCase()}`, margin + 18, partyY + 13);
+  doc.text(
+    `Billed To Party: ${partyName.toUpperCase()}${partyCode ? ` [Code: ${partyCode}]` : ""}`,
+    margin + 18,
+    partyY + 12
+  );
 
   if (phone) {
-    doc.text(`Mobile: ${phone}`, pageWidth - margin - 18, partyY + 13, { align: "right" });
+    doc.text(`Mobile: ${phone}`, pageWidth - margin - 18, partyY + 12, { align: "right" });
+  }
+
+  if (hasSubInfo) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(71, 85, 105);
+    const leftText = fullAddress ? `Address: ${fullAddress}` : "";
+    const rightDetails = [gstinStr ? `GSTIN: ${gstinStr}` : "", panStr ? `PAN: ${panStr}` : ""].filter(Boolean).join(" | ");
+    
+    if (leftText) {
+      doc.text(leftText.length > 65 ? `${leftText.slice(0, 62)}...` : leftText, margin + 18, partyY + 23);
+    }
+    if (rightDetails) {
+      doc.text(rightDetails, pageWidth - margin - 18, partyY + 23, { align: "right" });
+    }
   }
 
   // 3. Build Table Rows
@@ -183,31 +214,75 @@ export function downloadInvoicePdf(bill: any) {
     { content: totalItemAmount > 0 ? totalItemAmount.toFixed(2) : (grandTotalAmt > 0 ? grandTotalAmt.toFixed(2) : "0.00"), styles: { fontStyle: "bold", halign: "right", fillColor: [241, 245, 249] } },
   ]);
 
-  // Metal Receipts & Gold Bhav Settlements
+  // Running Customer Khata Statements (MR, RECEIPT, S.GOLD BHAV, LB Bal., Cl. Balance)
   const metalReceipts = bill.metalReceipts && Array.isArray(bill.metalReceipts) ? bill.metalReceipts : [];
   metalReceipts.forEach((mr: any) => {
+    const netW = Number(mr.netWeight || mr.netWt || mr.grossWeight || mr.grossWt || 0);
+    const tch = Number(mr.touch || mr.tunch || 100);
+    const fine = Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || Number((netW * (tch / 100)).toFixed(3));
+    const mrAmt = Number(mr.amount || 0);
     tableBody.push([
-      { content: mr.description || mr.item || (mr.isConvertedFromCash ? `CASH CONVERTED ${mr.metalType || "GOLD"} JAMA @ Rs. ${mr.rate || ""}/g` : "METAL JAMA (RECEIPT)"), colSpan: 2, styles: { fontStyle: "bold", fillColor: [255, 251, 235] } },
-      { content: Number(mr.grossWeight || mr.grossWt || 0).toFixed(3), styles: { halign: "right", fillColor: [255, 251, 235] } },
+      { content: `MR ${mr.description || mr.item || (mr.isConvertedFromCash ? `CASH CONVERTED ${mr.metalType || "GOLD"} JAMA @ Rs. ${mr.rate || ""}/g` : "FINE")}`, colSpan: 2, styles: { fontStyle: "bold", fillColor: [255, 251, 235] } },
+      { content: Number(mr.grossWeight || mr.grossWt || 0) > 0 ? Number(mr.grossWeight || mr.grossWt).toFixed(3) : "-", styles: { halign: "right", fillColor: [255, 251, 235] } },
       { content: "", styles: { fillColor: [255, 251, 235] } },
-      { content: Number(mr.netWeight || mr.netWt || 0).toFixed(3), styles: { halign: "right", fillColor: [255, 251, 235] } },
-      { content: Number(mr.touch || mr.tunch || 0).toFixed(2), styles: { halign: "right", fillColor: [255, 251, 235] } },
+      { content: `-${netW.toFixed(3)}`, styles: { fontStyle: "bold", halign: "right", fillColor: [255, 251, 235] } },
+      { content: tch.toFixed(2), styles: { halign: "right", fillColor: [255, 251, 235] } },
       { content: "", styles: { fillColor: [255, 251, 235] } },
       { content: "", styles: { fillColor: [255, 251, 235] } },
       { content: "", styles: { fillColor: [255, 251, 235] } },
-      { content: `-${Number(mr.fineGold || 0).toFixed(3)}`, styles: { fontStyle: "bold", halign: "right", textColor: [180, 83, 9], fillColor: [255, 251, 235] } },
-      { content: Number(mr.amount || 0) > 0 ? Number(mr.amount).toFixed(2) : "-", styles: { halign: "right", fillColor: [255, 251, 235] } },
+      { content: `-${fine.toFixed(3)}`, styles: { fontStyle: "bold", halign: "right", textColor: [180, 83, 9], fillColor: [255, 251, 235] } },
+      { content: mrAmt > 0 ? `-${mrAmt.toFixed(2)}` : "-", styles: { halign: "right", fillColor: [255, 251, 235] } },
     ]);
   });
 
+  // Cash / Online Payments (RECEIPT)
+  const cashAmt = Number(bill.cashAmount || 0);
+  const onlineAmt = Number(bill.onlineAmount || 0);
+  const onlineType = bill.onlineType || "UPI";
+  const paidAmt = cashAmt + onlineAmt;
+  if (paidAmt > 0) {
+    const rcptDesc = `RECEIPT ${cashAmt > 0 ? `Cash (${partyName})` : ""}${onlineAmt > 0 ? ` ${onlineType} (${partyName})` : ""}`;
+    tableBody.push([
+      { content: rcptDesc, colSpan: 9, styles: { fontStyle: "bold", fillColor: [236, 253, 245], textColor: [4, 120, 87] } },
+      { content: "-", styles: { halign: "right", fillColor: [236, 253, 245] } },
+      { content: `-${paidAmt.toFixed(2)}`, styles: { fontStyle: "bold", halign: "right", textColor: [4, 120, 87], fillColor: [236, 253, 245] } },
+    ]);
+  }
+
+  // Rate Cut / Bhav Kaat (S.GOLD BHAV)
   const goldBhavs = bill.goldBhavs && Array.isArray(bill.goldBhavs) ? bill.goldBhavs : [];
   goldBhavs.forEach((gb: any) => {
     tableBody.push([
-      { content: gb.description || `P.GOLD BHAV @${gb.rate || ""}`, colSpan: 9, styles: { fontStyle: "bold", fillColor: [255, 251, 235] } },
-      { content: Number(gb.fineGold || 0).toFixed(3), styles: { halign: "right", fillColor: [255, 251, 235] } },
-      { content: `-${Number(gb.amount || 0).toFixed(2)}`, styles: { fontStyle: "bold", halign: "right", textColor: [190, 18, 60], fillColor: [255, 251, 235] } },
+      { content: `S.GOLD BHAV @${gb.rate || ""} ${gb.party || partyName}`, colSpan: 9, styles: { fontStyle: "bold", fillColor: [239, 246, 255], textColor: [29, 78, 216] } },
+      { content: `-${Number(gb.fineGold || 0).toFixed(3)}`, styles: { fontStyle: "bold", halign: "right", textColor: [180, 83, 9], fillColor: [239, 246, 255] } },
+      { content: `+${Number(gb.amount || 0).toFixed(2)}`, styles: { fontStyle: "bold", halign: "right", textColor: [29, 78, 216], fillColor: [239, 246, 255] } },
     ]);
   });
+
+  // Previous Ledger Balance (LB Bal.)
+  const balSnapTable = bill.customerBalanceSnapshot || {};
+  const prevGold = Number(balSnapTable.previousGold !== undefined ? balSnapTable.previousGold : (bill.previousBalGold || 0));
+  const prevCash = Number(balSnapTable.previousCash !== undefined ? balSnapTable.previousCash : (bill.previousBalCash || 0));
+  const totalMetalPaidFine = metalReceipts.reduce((sum: number, mr: any) => {
+    return sum + (Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || (Number(mr.grossWeight || mr.grossWt || mr.netWeight || mr.netWt || 0) * (Number(mr.touch || mr.tunch || 100) / 100)));
+  }, 0);
+  const metalFineDue = Math.max(0, totalFine - totalMetalPaidFine);
+  const balanceDueAmt = bill.balanceDue !== undefined && bill.balanceDue !== null ? Number(bill.balanceDue) : Math.max(0, grandTotalAmt - paidAmt);
+  const closeGold = Number(balSnapTable.closingGold !== undefined ? balSnapTable.closingGold : (prevGold + metalFineDue));
+  const closeCash = Number(balSnapTable.closingCash !== undefined ? balSnapTable.closingCash : (prevCash + balanceDueAmt));
+
+  tableBody.push([
+    { content: "LB Bal. [Previous Ledger Balance]", colSpan: 9, styles: { fontStyle: "bold", fillColor: [248, 250, 252] } },
+    { content: prevGold.toFixed(3), styles: { fontStyle: "bold", halign: "right", fillColor: [248, 250, 252] } },
+    { content: prevCash !== 0 ? (prevCash > 0 ? `+${prevCash.toFixed(2)}` : `-${Math.abs(prevCash).toFixed(2)}`) : "-", styles: { fontStyle: "bold", halign: "right", fillColor: [248, 250, 252] } },
+  ]);
+
+  // Closing Balance (Cl. Balance)
+  tableBody.push([
+    { content: "Cl. Balance", colSpan: 9, styles: { fontStyle: "bold", fillColor: [15, 23, 42], textColor: [255, 255, 255] } },
+    { content: `${closeGold.toFixed(3)} ${closeGold > 0 ? "Dr." : closeGold < 0 ? "Cr." : ""}`, styles: { fontStyle: "bold", halign: "right", textColor: [251, 191, 36], fillColor: [15, 23, 42] } },
+    { content: closeCash !== 0 ? `Rs. ${Math.abs(closeCash).toFixed(2)} ${closeCash > 0 ? "Dr." : "Cr."}` : "Nil", styles: { fontStyle: "bold", halign: "right", textColor: [251, 191, 36], fillColor: [15, 23, 42] } },
+  ]);
 
   // Deductions
   if (discountAmt > 0) {
@@ -229,102 +304,9 @@ export function downloadInvoicePdf(bill: any) {
     ]);
   }
 
-  // Grand Total Row
-  tableBody.push([
-    {
-      content: grandTotalAmt > 0 ? "GRAND TOTAL (INVOICE AMOUNT)" : "GRAND TOTAL (PURE METAL WEIGHT)",
-      colSpan: 9,
-      styles: { fontStyle: "bold", halign: "right", fillColor: [248, 250, 252] },
-    },
-    {
-      content: `G ${totalFine.toFixed(3)}`,
-      styles: { fontStyle: "bold", halign: "right", textColor: [180, 83, 9], fillColor: [248, 250, 252] },
-    },
-    {
-      content: grandTotalAmt > 0 ? `Rs. ${grandTotalAmt.toFixed(2)}` : `${totalFine.toFixed(3)}g Fine`,
-      styles: { fontStyle: "bold", halign: "right", textColor: [15, 23, 42], fillColor: [248, 250, 252] },
-    },
-  ]);
-
-  // Payment Received
-  const cashAmt = Number(bill.cashAmount || 0);
-  const onlineAmt = Number(bill.onlineAmount || 0);
-  const onlineType = bill.onlineType || "UPI";
-  const paidAmt = cashAmt + onlineAmt;
-  const balanceDueAmt =
-    bill.balanceDue !== undefined && bill.balanceDue !== null ? Number(bill.balanceDue) : Math.max(0, grandTotalAmt - paidAmt);
-
-  const totalMetalPaidFine = metalReceipts.reduce((sum: number, mr: any) => {
-    return sum + (Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || (Number(mr.grossWeight || mr.grossWt || mr.netWeight || mr.netWt || 0) * (Number(mr.touch || mr.tunch || 100) / 100)));
-  }, 0);
-  const metalFineDue = Math.max(0, totalFine - totalMetalPaidFine);
-
-  const paymentDesc =
-    paidAmt > 0 || totalMetalPaidFine > 0
-      ? `PAYMENT RECEIVED (PAID): ${cashAmt > 0 ? `Cash: Rs. ${cashAmt.toFixed(2)} ` : ""}${onlineAmt > 0 ? `${onlineType}: Rs. ${onlineAmt.toFixed(2)} ` : ""}${totalMetalPaidFine > 0 ? `Metal: ${totalMetalPaidFine.toFixed(3)}g Fine` : ""}`
-      : "PAYMENT RECEIVED (PAID): No advance payment recorded";
-
-  const isFullySettled = grandTotalAmt > 0 ? balanceDueAmt <= 0 : metalFineDue <= 0.0005;
-  const isPartiallyPaid = grandTotalAmt > 0 ? (paidAmt > 0 && balanceDueAmt > 0) : (totalMetalPaidFine > 0 && metalFineDue > 0.0005);
-
-  tableBody.push([
-    {
-      content: paymentDesc,
-      colSpan: 9,
-      styles: { fontStyle: "bold", halign: "right", fillColor: [236, 253, 245], textColor: [4, 120, 87] },
-    },
-    {
-      content: isFullySettled ? "PAID" : isPartiallyPaid ? "PARTIAL" : "NIL",
-      styles: { fontStyle: "bold", halign: "right", fillColor: [236, 253, 245], textColor: [4, 120, 87] },
-    },
-    {
-      content: paidAmt > 0 ? `Rs. ${paidAmt.toFixed(2)}` : totalMetalPaidFine > 0 ? `${totalMetalPaidFine.toFixed(3)}g Fine` : "Rs. 0.00",
-      styles: { fontStyle: "bold", halign: "right", fillColor: [236, 253, 245], textColor: [4, 120, 87] },
-    },
-  ]);
-
-  // Balance Due / Metal Due
-  tableBody.push([
-    {
-      content:
-        grandTotalAmt > 0
-          ? balanceDueAmt > 0
-            ? "BALANCE DUE (PENDING AMOUNT)"
-            : "BALANCE DUE (STATUS: FULLY SETTLED)"
-          : metalFineDue <= 0.0005
-            ? "METAL SETTLED (FULLY PAID)"
-            : "METAL DUE (PENDING PURE GOLD FINE)",
-      colSpan: 9,
-      styles: {
-        fontStyle: "bold",
-        halign: "right",
-        fillColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [255, 241, 242] : [240, 253, 244]) : (metalFineDue > 0.0005 ? [255, 251, 235] : [240, 253, 244]),
-        textColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [185, 28, 28] : [21, 128, 61]) : (metalFineDue > 0.0005 ? [180, 83, 9] : [21, 128, 61]),
-      },
-    },
-    {
-      content: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? "DUE" : "PAID") : (metalFineDue <= 0.0005 ? "PAID" : totalMetalPaidFine > 0 ? "PARTIAL" : "METAL DUE"),
-      styles: {
-        fontStyle: "bold",
-        halign: "right",
-        fillColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [255, 241, 242] : [240, 253, 244]) : (metalFineDue > 0.0005 ? [255, 251, 235] : [240, 253, 244]),
-        textColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [185, 28, 28] : [21, 128, 61]) : (metalFineDue > 0.0005 ? [180, 83, 9] : [21, 128, 61]),
-      },
-    },
-    {
-      content: grandTotalAmt > 0 ? `Rs. ${balanceDueAmt.toFixed(2)}` : (metalFineDue <= 0.0005 ? "0.000g (Settled)" : `G ${metalFineDue.toFixed(3)}`),
-      styles: {
-        fontStyle: "bold",
-        halign: "right",
-        fillColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [255, 241, 242] : [240, 253, 244]) : (metalFineDue > 0.0005 ? [255, 251, 235] : [240, 253, 244]),
-        textColor: grandTotalAmt > 0 ? (balanceDueAmt > 0 ? [185, 28, 28] : [21, 128, 61]) : (metalFineDue > 0.0005 ? [180, 83, 9] : [21, 128, 61]),
-      },
-    },
-  ]);
-
   // 4. Render Table with autoTable
   autoTable(doc, {
-    startY: partyY + 26,
+    startY: partyY + partyBoxHeight + 6,
     margin: { left: margin + 10, right: margin + 10 },
     head: [
       [
@@ -458,8 +440,66 @@ export function downloadInvoicePdf(bill: any) {
     doc.text(isDue ? (totalMetalPaidFine > 0 ? "Partially Settled" : "Pending Settlement") : "Fully Settled", margin + 10 + (cardWidth + 8) * 2 + cardWidth / 2, cardY + 32, { align: "center" });
   }
 
-  // 6. Terms & Conditions + Authorized Signatory
-  const footerY = Math.max(cardY + cardHeight + 14, pageHeight - margin - 75);
+  // 6. Customer Account Statement & Running Balance Box (Separate from Current Invoice Due)
+  const balSnap = bill.customerBalanceSnapshot || {};
+  const prevGoldBal = Number(balSnap.previousGold !== undefined ? balSnap.previousGold : (bill.previousBalGold || 0));
+  const prevCashBal = Number(balSnap.previousCash !== undefined ? balSnap.previousCash : 0);
+  const closingGoldBal = Number(balSnap.closingGold !== undefined ? balSnap.closingGold : (prevGoldBal + totalFine - totalMetalPaidFine));
+  const closingCashBal = Number(balSnap.closingCash !== undefined ? balSnap.closingCash : (prevCashBal + (grandTotalAmt - paidAmt)));
+
+  const khataBoxY = cardY + cardHeight + 8;
+  const khataBoxHeight = 32;
+
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(15, 23, 42);
+  doc.setLineWidth(0.8);
+  doc.roundedRect(margin + 10, khataBoxY, contentWidth - 20, khataBoxHeight, 2, 2, "FD");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  doc.setTextColor(15, 23, 42);
+  doc.text("CUSTOMER ACCOUNT STATEMENT (RUNNING BALANCE PROJECTION):", margin + 16, khataBoxY + 9);
+
+  doc.setFontSize(6.5);
+  const colW = (contentWidth - 20 - 12) / 4;
+  const c1 = margin + 16;
+  const c2 = c1 + colW;
+  const c3 = c2 + colW;
+  const c4 = c3 + colW;
+
+  // Col 1: Previous Balance
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(71, 85, 105);
+  doc.text("Previous Balance:", c1, khataBoxY + 18);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(15, 23, 42);
+  doc.text(`Gold: ${prevGoldBal.toFixed(3)}g | Cash: Rs. ${prevCashBal.toFixed(2)}`, c1, khataBoxY + 26);
+
+  // Col 2: Current Invoice (+)
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(71, 85, 105);
+  doc.text("Current Invoice (+):", c2, khataBoxY + 18);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(180, 83, 9);
+  doc.text(`Gold: +${totalFine.toFixed(3)}g | Cash: +Rs. ${grandTotalAmt.toFixed(2)}`, c2, khataBoxY + 26);
+
+  // Col 3: Payment / Jama (-)
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(71, 85, 105);
+  doc.text("Receipts / Jama (-):", c3, khataBoxY + 18);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(4, 120, 87);
+  doc.text(`Gold: -${totalMetalPaidFine.toFixed(3)}g | Cash: -Rs. ${paidAmt.toFixed(2)}`, c3, khataBoxY + 26);
+
+  // Col 4: Closing Balance (=)
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(15, 23, 42);
+  doc.text("CLOSING BALANCE (=):", c4, khataBoxY + 18);
+  doc.setTextColor(closingGoldBal > 0.0005 ? 180 : 4, closingGoldBal > 0.0005 ? 83 : 120, closingGoldBal > 0.0005 ? 9 : 87);
+  doc.text(`Gold: ${closingGoldBal.toFixed(3)}g Lena | Cash: Rs. ${closingCashBal.toFixed(2)}`, c4, khataBoxY + 26);
+
+  // 7. Terms & Conditions + Authorized Signatory
+  const footerY = Math.max(khataBoxY + khataBoxHeight + 8, pageHeight - margin - 72);
 
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.5);
