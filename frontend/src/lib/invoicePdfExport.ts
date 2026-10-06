@@ -41,7 +41,7 @@ export function downloadInvoicePdf(bill: any) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(71, 85, 105); // Slate-600
-  doc.text("Main Market, Zaveri Bazaar, Rajkot, Gujarat - 360001", margin + 12, margin + 46);
+  doc.text("301-E Block A, Panchratna, 30, Nagarchi Bakhal, Indore", margin + 12, margin + 46);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
@@ -187,7 +187,7 @@ export function downloadInvoicePdf(bill: any) {
   const metalReceipts = bill.metalReceipts && Array.isArray(bill.metalReceipts) ? bill.metalReceipts : [];
   metalReceipts.forEach((mr: any) => {
     tableBody.push([
-      { content: mr.description || "METAL JAMA (RECEIPT)", colSpan: 2, styles: { fontStyle: "bold", fillColor: [255, 251, 235] } },
+      { content: mr.description || mr.item || (mr.isConvertedFromCash ? `CASH CONVERTED ${mr.metalType || "GOLD"} JAMA @ Rs. ${mr.rate || ""}/g` : "METAL JAMA (RECEIPT)"), colSpan: 2, styles: { fontStyle: "bold", fillColor: [255, 251, 235] } },
       { content: Number(mr.grossWeight || mr.grossWt || 0).toFixed(3), styles: { halign: "right", fillColor: [255, 251, 235] } },
       { content: "", styles: { fillColor: [255, 251, 235] } },
       { content: Number(mr.netWeight || mr.netWt || 0).toFixed(3), styles: { halign: "right", fillColor: [255, 251, 235] } },
@@ -411,10 +411,10 @@ export function downloadInvoicePdf(bill: any) {
       paidAmt > 0 && totalMetalPaidFine > 0
         ? `Rs. ${paidAmt.toFixed(2)} + ${totalMetalPaidFine.toFixed(3)}g`
         : paidAmt > 0
-        ? `Rs. ${paidAmt.toFixed(2)}`
-        : totalMetalPaidFine > 0
-        ? `${totalMetalPaidFine.toFixed(3)} g Fine`
-        : `Rs. 0.00`,
+          ? `Rs. ${paidAmt.toFixed(2)}`
+          : totalMetalPaidFine > 0
+            ? `${totalMetalPaidFine.toFixed(3)} g Fine`
+            : `Rs. 0.00`,
       margin + 10 + cardWidth + 8 + cardWidth / 2,
       cardY + 23,
       { align: "center" }
@@ -425,10 +425,10 @@ export function downloadInvoicePdf(bill: any) {
       totalMetalPaidFine > 0 && paidAmt > 0
         ? "Cash/Online + Metal Paid"
         : totalMetalPaidFine > 0
-        ? "Metal Paid (Jama)"
-        : paidAmt > 0
-        ? "Payment Received"
-        : "Rs. 0 Paid",
+          ? "Metal Paid (Jama)"
+          : paidAmt > 0
+            ? "Payment Received"
+            : "Rs. 0 Paid",
       margin + 10 + cardWidth + 8 + cardWidth / 2,
       cardY + 32,
       { align: "center" }
