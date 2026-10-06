@@ -35,6 +35,38 @@ export interface IInvoice extends Document {
   lessSundryAmount?: number;
   rateDiffSundryAmount?: number;
   roundOffSundryAmount?: number;
+  customerSnapshot?: {
+    name?: string;
+    code?: string;
+    mobile?: string;
+    phone?: string;
+    address?: string;
+    city?: string;
+    state?: string;
+    gstin?: string;
+    pan?: string;
+    email?: string;
+    group?: string;
+    type?: string;
+    openingBalance?: any;
+  };
+  customerBalanceSnapshot?: {
+    previousCash?: number;
+    previousGold?: number;
+    previousSilver?: number;
+    currentInvoiceCash?: number;
+    currentInvoiceGold?: number;
+    currentInvoiceSilver?: number;
+    goldReceived?: number;
+    silverReceived?: number;
+    cashReceived?: number;
+    bhavKaatGold?: number;
+    bhavKaatSilver?: number;
+    closingCash?: number;
+    closingGold?: number;
+    closingSilver?: number;
+  };
+  narration?: string;
   tenantId?: string;
   createdBy?: string;
 }
@@ -65,6 +97,9 @@ const InvoiceSchema: Schema = new Schema(
     ewb: { type: String, default: "—" },
     status: { type: String, required: true },
     items: { type: Array, default: [] },
+    customerSnapshot: { type: Object, default: {} },
+    customerBalanceSnapshot: { type: Object, default: {} },
+    narration: { type: String },
   },
   { timestamps: true, strict: false }
 );

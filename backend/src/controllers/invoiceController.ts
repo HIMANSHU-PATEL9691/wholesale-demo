@@ -55,16 +55,17 @@ export const getInvoices = async (req: Request, res: Response): Promise<void> =>
 
 export const createInvoice = async (req: Request, res: Response): Promise<void> => {
   try {
-    const newInvoice = new Invoice(req.body);
-    const saved = await newInvoice.save();
-    const invNo = saved.no || saved.billNo || String(saved._id);
+    const partyName = (req.body.party || req.body.partyName || "").trim();
+    let custDoc = null;
+    if (partyName) {
+      custDoc = await Customer.findOne({ name: new RegExp(`^${partyName.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i") });
+    }
 
     // Calculate Net Gold Fine & Cash Changes for Customer Khata
     let netGoldFineChange = 0;
     let netSilverFineChange = 0;
-
-    if (saved && saved.items && Array.isArray(saved.items)) {
-      for (const item of saved.items) {
+    if (req.body.items && Array.isArray(req.body.items)) {
+      for (const item of req.body.items) {
         const tch = Number(item.touch ?? item.tunch ?? 91.6);
         const wst = Number(item.wstg ?? item.wastage ?? 0);
         const nw = Number(item.netWt ?? item.netWeight ?? 0);
@@ -77,9 +78,73 @@ export const createInvoice = async (req: Request, res: Response): Promise<void> 
         }
       }
     }
+    netGoldFineChange = Math.round(netGoldFineChange * 1000) / 1000;
+    netSilverFineChange = Math.round(netSilverFineChange * 1000) / 1000;
+
+    // Populate customerSnapshot
+    const incomingSnap = req.body.customerSnapshot || {};
+    const customerSnapshot = {
+      name: partyName || custDoc?.name || incomingSnap.name || "",
+      code: custDoc?.code || custDoc?.acNo || incomingSnap.code || "",
+      mobile: custDoc?.mobile || custDoc?.phone || incomingSnap.mobile || req.body.phone || "",
+      phone: custDoc?.phone || custDoc?.mobile || incomingSnap.phone || req.body.phone || "",
+      address: custDoc?.address || incomingSnap.address || req.body.address || "",
+      city: custDoc?.city || incomingSnap.city || (req.body.address ? req.body.address.split(",")[0]?.trim() : "") || "",
+      state: custDoc?.state || incomingSnap.state || "Gujarat",
+      gstin: custDoc?.gstin || incomingSnap.gstin || "",
+      pan: custDoc?.pan || incomingSnap.pan || "",
+      email: custDoc?.email || incomingSnap.email || "",
+      group: custDoc?.group || incomingSnap.group || "CUSTOMER",
+      type: custDoc?.type || incomingSnap.type || "Wholesaler",
+      openingBalance: custDoc?.openingBalance || incomingSnap.openingBalance,
+    };
+    req.body.customerSnapshot = customerSnapshot;
+
+    // Calculate customerBalanceSnapshot
+    const prevGold = req.body.customerBalanceSnapshot?.previousGold !== undefined
+      ? Number(req.body.customerBalanceSnapshot.previousGold)
+      : Number(custDoc?.goldBalance ?? custDoc?.runningBalance?.goldFine ?? 0);
+    const prevSilver = req.body.customerBalanceSnapshot?.previousSilver !== undefined
+      ? Number(req.body.customerBalanceSnapshot.previousSilver)
+      : Number(custDoc?.silverBalance ?? custDoc?.runningBalance?.silverFine ?? 0);
+    const prevCash = req.body.customerBalanceSnapshot?.previousCash !== undefined
+      ? Number(req.body.customerBalanceSnapshot.previousCash)
+      : Number(custDoc?.outstanding ?? custDoc?.runningBalance?.amount ?? 0);
+
+    const isPureMetal = Number(req.body.total || 0) === 0;
+    let goldRcptFine = 0;
+    let silverRcptFine = 0;
+    if (Array.isArray(req.body.metalReceipts)) {
+      for (const mr of req.body.metalReceipts) {
+        const f = Number(mr.fineWeight || mr.fineGold || mr.fine || 0);
+        const isSilv = String(mr.metalType || mr.item || "").toLowerCase().includes("silv");
+        if (isSilv) silverRcptFine += f;
+        else goldRcptFine += f;
+      }
+    }
+    goldRcptFine = Math.round(goldRcptFine * 1000) / 1000;
+    silverRcptFine = Math.round(silverRcptFine * 1000) / 1000;
+
+    req.body.customerBalanceSnapshot = {
+      previousGold: prevGold,
+      previousSilver: prevSilver,
+      previousCash: prevCash,
+      currentInvoiceGold: netGoldFineChange,
+      currentInvoiceSilver: netSilverFineChange,
+      currentInvoiceCash: Number(req.body.total || 0),
+      goldReceived: goldRcptFine,
+      silverReceived: silverRcptFine,
+      cashReceived: Number(req.body.cashAmount || 0) + Number(req.body.onlineAmount || 0),
+      closingGold: Math.round((prevGold + netGoldFineChange - goldRcptFine) * 1000) / 1000,
+      closingSilver: Math.round((prevSilver + netSilverFineChange - silverRcptFine) * 1000) / 1000,
+      closingCash: Math.round((prevCash + (isPureMetal ? 0 : (Number(req.body.total || 0) - (Number(req.body.cashAmount || 0) + Number(req.body.onlineAmount || 0))))) * 100) / 100,
+    };
+
+    const newInvoice = new Invoice(req.body);
+    const saved = await newInvoice.save();
+    const invNo = saved.no || saved.billNo || String(saved._id);
 
     const netCashChange = (saved.total || 0) - (saved.cashAmount || 0) - (saved.onlineAmount || 0);
-    const partyName = (saved.party || saved.partyName || "").trim();
 
     // Post Sale Invoice into Customer Ledger
     if (partyName) {
@@ -192,6 +257,91 @@ export const updateInvoice = async (req: Request, res: Response): Promise<void> 
     if (!oldInvoice) {
       oldInvoice = await Invoice.findOne({ $or: [{ no: id }, { billNo: id }] });
     }
+
+    const partyName = (req.body.party || req.body.partyName || oldInvoice?.party || oldInvoice?.partyName || "").trim();
+    let custDoc = null;
+    if (partyName) {
+      custDoc = await Customer.findOne({ name: new RegExp(`^${partyName.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i") });
+    }
+
+    // Preserve / enrich customerSnapshot
+    const incomingSnap = req.body.customerSnapshot || oldInvoice?.customerSnapshot || {};
+    const customerSnapshot = {
+      name: partyName || custDoc?.name || incomingSnap.name || "",
+      code: custDoc?.code || custDoc?.acNo || incomingSnap.code || "",
+      mobile: custDoc?.mobile || custDoc?.phone || incomingSnap.mobile || req.body.phone || oldInvoice?.phone || "",
+      phone: custDoc?.phone || custDoc?.mobile || incomingSnap.phone || req.body.phone || oldInvoice?.phone || "",
+      address: custDoc?.address || incomingSnap.address || req.body.address || oldInvoice?.address || "",
+      city: custDoc?.city || incomingSnap.city || (req.body.address ? req.body.address.split(",")[0]?.trim() : "") || "",
+      state: custDoc?.state || incomingSnap.state || "Gujarat",
+      gstin: custDoc?.gstin || incomingSnap.gstin || "",
+      pan: custDoc?.pan || incomingSnap.pan || "",
+      email: custDoc?.email || incomingSnap.email || "",
+      group: custDoc?.group || incomingSnap.group || "CUSTOMER",
+      type: custDoc?.type || incomingSnap.type || "Wholesaler",
+      openingBalance: custDoc?.openingBalance || incomingSnap.openingBalance,
+    };
+    req.body.customerSnapshot = customerSnapshot;
+
+    // Calculate Net Gold Fine changes
+    let netGoldFineChange = 0;
+    let netSilverFineChange = 0;
+    if (req.body.items && Array.isArray(req.body.items)) {
+      for (const item of req.body.items) {
+        const tch = Number(item.touch ?? item.tunch ?? 91.6);
+        const wst = Number(item.wstg ?? item.wastage ?? 0);
+        const nw = Number(item.netWt ?? item.netWeight ?? 0);
+        const fine = Number(item.fineGold ?? item.fine ?? (nw * (tch + wst)) / 100);
+        const isSilver = (item.unit || "").toLowerCase().includes("silv") || (item.itemName || item.description || "").toLowerCase().includes("silver");
+        if (isSilver) {
+          netSilverFineChange += fine;
+        } else {
+          netGoldFineChange += fine;
+        }
+      }
+    }
+    netGoldFineChange = Math.round(netGoldFineChange * 1000) / 1000;
+    netSilverFineChange = Math.round(netSilverFineChange * 1000) / 1000;
+
+    let goldRcptFine = 0;
+    let silverRcptFine = 0;
+    if (Array.isArray(req.body.metalReceipts)) {
+      for (const mr of req.body.metalReceipts) {
+        const f = Number(mr.fineWeight || mr.fineGold || mr.fine || 0);
+        const isSilv = String(mr.metalType || mr.item || "").toLowerCase().includes("silv");
+        if (isSilv) silverRcptFine += f;
+        else goldRcptFine += f;
+      }
+    }
+    goldRcptFine = Math.round(goldRcptFine * 1000) / 1000;
+    silverRcptFine = Math.round(silverRcptFine * 1000) / 1000;
+
+    const prevGold = req.body.customerBalanceSnapshot?.previousGold !== undefined
+      ? Number(req.body.customerBalanceSnapshot.previousGold)
+      : (oldInvoice?.customerBalanceSnapshot?.previousGold !== undefined ? Number(oldInvoice.customerBalanceSnapshot.previousGold) : Number(custDoc?.goldBalance ?? 0));
+    const prevSilver = req.body.customerBalanceSnapshot?.previousSilver !== undefined
+      ? Number(req.body.customerBalanceSnapshot.previousSilver)
+      : (oldInvoice?.customerBalanceSnapshot?.previousSilver !== undefined ? Number(oldInvoice.customerBalanceSnapshot.previousSilver) : Number(custDoc?.silverBalance ?? 0));
+    const prevCash = req.body.customerBalanceSnapshot?.previousCash !== undefined
+      ? Number(req.body.customerBalanceSnapshot.previousCash)
+      : (oldInvoice?.customerBalanceSnapshot?.previousCash !== undefined ? Number(oldInvoice.customerBalanceSnapshot.previousCash) : Number(custDoc?.outstanding ?? 0));
+
+    const isPureMetal = Number(req.body.total || 0) === 0;
+
+    req.body.customerBalanceSnapshot = {
+      previousGold: prevGold,
+      previousSilver: prevSilver,
+      previousCash: prevCash,
+      currentInvoiceGold: netGoldFineChange,
+      currentInvoiceSilver: netSilverFineChange,
+      currentInvoiceCash: Number(req.body.total || 0),
+      goldReceived: goldRcptFine,
+      silverReceived: silverRcptFine,
+      cashReceived: Number(req.body.cashAmount || 0) + Number(req.body.onlineAmount || 0),
+      closingGold: Math.round((prevGold + netGoldFineChange - goldRcptFine) * 1000) / 1000,
+      closingSilver: Math.round((prevSilver + netSilverFineChange - silverRcptFine) * 1000) / 1000,
+      closingCash: Math.round((prevCash + (isPureMetal ? 0 : (Number(req.body.total || 0) - (Number(req.body.cashAmount || 0) + Number(req.body.onlineAmount || 0))))) * 100) / 100,
+    };
 
     let updated = null;
     if (isObjectId) {
