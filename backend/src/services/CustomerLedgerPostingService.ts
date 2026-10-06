@@ -1535,9 +1535,11 @@ export class CustomerLedgerPostingService {
       ],
     });
 
-    // Record Cash payment if cashAmount > 0
+    const hasConvertedCashMetalReceipt = Array.isArray(invoice.metalReceipts) && invoice.metalReceipts.some((mr: any) => mr.isConvertedFromCash || Boolean(invoice.todayMetalRate));
+
+    // Record Cash payment if cashAmount > 0 (for monetary bills, or pure-metal bills without rate conversion)
     const cashPaid = Math.round(Number(invoice.cashAmount || 0) * 100) / 100;
-    if (cashPaid > 0) {
+    if (cashPaid > 0 && (!isPureMetalInvoice || !hasConvertedCashMetalReceipt)) {
       const pVNo = await this.generateVoucherNumber("JAM");
       const cashEntry = new LedgerEntry({
         voucher: pVNo,
@@ -1565,9 +1567,9 @@ export class CustomerLedgerPostingService {
       await cashEntry.save();
     }
 
-    // Record Online (Bank/UPI) payment if onlineAmount > 0
+    // Record Online (Bank/UPI) payment if onlineAmount > 0 (for monetary bills, or pure-metal bills without rate conversion)
     const onlinePaid = Math.round(Number(invoice.onlineAmount || 0) * 100) / 100;
-    if (onlinePaid > 0) {
+    if (onlinePaid > 0 && (!isPureMetalInvoice || !hasConvertedCashMetalReceipt)) {
       const isBank = String(invoice.onlineType || "").toUpperCase().includes("BANK") || String(invoice.onlineType || "").toUpperCase().includes("NEFT");
       const payMode = isBank ? "Bank" : "UPI";
       const pVNo = await this.generateVoucherNumber(isBank ? "BNK-JAM" : "UPI-JAM");
@@ -1605,9 +1607,13 @@ export class CustomerLedgerPostingService {
         if (mFine <= 0) continue;
         const mRate = Number(mRec.rate || 0);
         const isSilver = String(mRec.metalType || mRec.item || mRec.unit || "").toLowerCase().includes("silv");
+        const isConverted = Boolean(mRec.isConvertedFromCash);
         const mVal = mRate > 0 ? Math.round(mFine * mRate) : Number(mRec.amount || 0);
         const vPrefix = isSilver ? "SLV-JAM" : "GLD-JAM";
         const ogVNo = await this.generateVoucherNumber(vPrefix);
+
+        // Monetary credit is applied only when the invoice is a monetary bill (totalAmt > 0) and not already credited
+        const ledgerCashCredit = (!isPureMetalInvoice && !isConverted && totalAmt > 0) ? mVal : 0;
 
         await LedgerEntry.create({
           voucher: ogVNo,
@@ -1618,7 +1624,7 @@ export class CustomerLedgerPostingService {
           account: customer ? customer.name : partyName,
           particulars: mRec.remarks || mRec.narration || `${isSilver ? "Silver" : "Gold"} Jama received against Sales Bill #${invNo} (${mFine}g${mRate > 0 ? ` @ ₹${mRate}/g` : ""})`,
           debit: 0,
-          credit: mVal,
+          credit: ledgerCashCredit,
           goldDebit: 0,
           goldCredit: isSilver ? 0 : mFine,
           silverDebit: 0,
