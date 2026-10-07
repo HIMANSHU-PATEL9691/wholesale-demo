@@ -30,6 +30,8 @@ export interface IKarigarVoucher extends Document {
   karigarName: string;
   groupName?: string;
   isFinalVoucher?: boolean;
+  isPendingStage?: boolean;
+  stageStatus?: "STAGE1_SAVED" | "STAGE2_SAVED" | "COMPLETED" | "NONE";
   narration?: string;
   items: IKarigarVoucherItem[];
 
@@ -83,6 +85,8 @@ const KarigarVoucherSchema: Schema = new Schema(
     karigarName: { type: String, required: true },
     groupName: { type: String, default: "KARIGAR" },
     isFinalVoucher: { type: Boolean, default: true },
+    isPendingStage: { type: Boolean, default: false },
+    stageStatus: { type: String, default: "NONE" },
     narration: { type: String, default: "" },
     items: { type: [KarigarVoucherItemSchema], default: [] },
 

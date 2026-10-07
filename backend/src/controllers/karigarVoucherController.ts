@@ -706,6 +706,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
       const k1LastBal = k1Doc.fineGoldBalance || 0;
       const k1NetBal = k1LastBal - totalK1FineGold;
 
+      const isStage1Only = Number(req.body.saveOnlyStage) === 1;
       const vchK1 = new KarigarVoucher({
         voucherType: "RECEIVE",
         series,
@@ -714,7 +715,9 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
         karigarId: k1Doc._id.toString(),
         karigarName: k1Doc.name,
         groupName: "KARIGAR",
-        isFinalVoucher: true,
+        isFinalVoucher: !isStage1Only,
+        isPendingStage: isStage1Only,
+        stageStatus: isStage1Only ? "STAGE1_SAVED" : "COMPLETED",
         narration: narration || `Multi-Stage Karigar Production: Stage 1 Goldsmith Return (${normalizedItems.length} items, total ${totalK1BaseWt}g base gold). Credited ${totalK1FineGold}g Fine Gold to ${k1Doc.name}.`,
         items: k1Items,
         totalGrossWeight: totalK1BaseWt,
@@ -1231,6 +1234,23 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
 
       const refreshedLot = (await InventoryLot.findById(newLot._id)) || newLot;
       createdLots.push(refreshedLot);
+    }
+
+    // Mark any pending Stage 1 / Stage 2 vouchers for Karigar 1 as COMPLETED so they are never picked up again
+    if (k1Doc) {
+      await KarigarVoucher.updateMany(
+        {
+          karigarId: k1Doc._id.toString(),
+          isPendingStage: true,
+        },
+        {
+          $set: {
+            isPendingStage: false,
+            stageStatus: "COMPLETED",
+            isFinalVoucher: true,
+          },
+        }
+      );
     }
 
     res.status(201).json({

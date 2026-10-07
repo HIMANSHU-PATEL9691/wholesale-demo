@@ -498,6 +498,32 @@ export const getKarigarProfile = async (req: Request, res: Response): Promise<vo
       cashBalance: karigar.cashBalance || 0,
     };
 
+    const pendingVouchers = (vouchers || []).filter(
+      (v: any) => v.isPendingStage === true && v.stageStatus === "STAGE1_SAVED"
+    );
+    const pendingStageItems: any[] = [];
+    pendingVouchers.forEach((v: any) => {
+      (v.items || []).forEach((item: any, idx: number) => {
+        pendingStageItems.push({
+          id: `${v._id}-${idx}`,
+          voucherId: v._id,
+          billNo: v.billNo,
+          itemName: item.itemName,
+          stamp: item.stamp || "22K",
+          wt: item.netWeight || item.grossWeight,
+          grWt: item.grossWeight,
+          baseGoldWeight: item.netWeight || item.grossWeight,
+          tunch: item.tunch,
+          wstg: item.wastage,
+          labWastage: item.wastage,
+          fine: item.fineGold,
+          pc: item.pieces || 1,
+          pieces: item.pieces || 1,
+          remarks: item.remarks,
+        });
+      });
+    });
+
     res.json({
       karigar: {
         ...karigar,
@@ -507,6 +533,7 @@ export const getKarigarProfile = async (req: Request, res: Response): Promise<vo
       jobworks,
       ledgerEntries,
       registerRows: liveBal.registerRows,
+      pendingStageItems,
       summary,
     });
   } catch (error) {
