@@ -319,10 +319,8 @@ export function KarigarReceiveWizardModal({
       try {
         const profile = await getKarigarProfileApi(selectedKarigar1Id);
         if (!active) return;
-        if (profile && Array.isArray(profile.registerRows)) {
-          // Filter Receive rows ("R")
-          const rRows = profile.registerRows.filter((r: any) => r.type === "R");
-          setSavedProfileItems(rRows);
+        if (profile && Array.isArray(profile.pendingStageItems)) {
+          setSavedProfileItems(profile.pendingStageItems);
         } else {
           setSavedProfileItems([]);
         }
