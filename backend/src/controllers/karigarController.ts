@@ -51,6 +51,28 @@ export const computeKarigarLiveBalance = (karigar: any, vouchers: any[], jobwork
         totalReceivedNet += vNet;
         totalReceivedFine += vFine;
       }
+      registerRows.push({
+        voucherId: vch._id || vch.id,
+        isVoucher: true,
+        date: vch.date,
+        type: isIssue ? "I" : "R",
+        refNo: vch.billNo,
+        party: vch.karigarName,
+        itemName: "Gold Metal",
+        stamp: "24K",
+        tagNo: "",
+        remarks: vch.narration || "",
+        pc: 0,
+        grWt: vGross * sign,
+        less: 0,
+        wt: vNet * sign,
+        diaWt: 0,
+        tunch: 100,
+        wstg: 0,
+        lbr: 0,
+        fine: vFine * sign,
+        total: vch.totalAmount || 0,
+      });
     } else {
       (vch.items || []).forEach((item: any) => {
         const itemFine = Number(item.fineGold) || (Number(item.netWeight || 0) * (Number(item.tunch || 91.6) / 100));
@@ -77,6 +99,8 @@ export const computeKarigarLiveBalance = (karigar: any, vouchers: any[], jobwork
         }
 
         registerRows.push({
+          voucherId: vch._id || vch.id,
+          isVoucher: true,
           date: vch.date,
           type: isIssue ? "I" : "R",
           refNo: vch.billNo,

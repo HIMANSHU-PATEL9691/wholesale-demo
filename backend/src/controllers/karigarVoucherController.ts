@@ -539,6 +539,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
       karigar2,
       karigar3,
       finalInventory,
+      items: incomingItems,
     } = req.body;
 
     const { date: safeDateObj, dateStr: voucherDate } = parseSafeDate(date);
@@ -585,237 +586,369 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
 
     const baseReceiveCount = await KarigarVoucher.countDocuments({ voucherType: "RECEIVE" });
     const mainBillNo = `RVL-MK\\${baseReceiveCount + 1}`;
+    const billNoK1 = `${mainBillNo}-K1`;
 
     const createdVouchers: any = {};
 
     // ----------------------------------------------------
-    // STAGE 1: KARIGAR 1 (Goldsmith / Ghadai / Dhalaai)
-    // Formula: 100g @ 84% Tunch + 3% Lab = 87g Fine Gold
+    // NORMALIZE ITEMS LIST (SUPPORT BOTH SINGLE & MULTI-ITEM / BULK)
     // ----------------------------------------------------
-    const k1BaseWt = Number(karigar1.baseGoldWeight) || 0;
-    const k1Tunch = Number(karigar1.tunch) || 84;
-    const k1Lab = Number(karigar1.labWastage ?? karigar1.lab) || 0;
-    const k1EffectiveTouch = k1Tunch + k1Lab;
-    const k1FineGold = Number(karigar1.fineGold) > 0
-      ? Number(karigar1.fineGold)
-      : parseFloat(((k1BaseWt * k1EffectiveTouch) / 100).toFixed(3));
+    let normalizedItems: Array<{
+      itemName: string;
+      stamp: string;
+      category: string;
+      baseGoldWeight: number;
+      tunch: number;
+      labWastage: number;
+      effectiveTouch: number;
+      fineGold: number;
+      pieces: number;
+      stoneWeight: number;
+      grossWeight: number;
+      netWeight: number;
+      remarks?: string;
+    }> = [];
 
-    const billNoK1 = `${mainBillNo}-K1`;
-    const k1Item: IKarigarVoucherItem = {
-      tagNo: billNoK1,
-      itemName: itemName.toUpperCase().trim(),
-      category: category || "Gold Jewellery",
-      stamp: stamp || "22K",
-      grossWeight: k1BaseWt,
-      netWeight: k1BaseWt,
-      lessWeight: 0,
-      tunch: k1Tunch,
-      wastage: k1Lab,
-      fineGold: k1FineGold,
-      rate: 0,
-      labour: 0,
-      calcOn: "%",
-      total: 0,
-      pieces: Number(pieces) || 0,
-      remarks: `Stage 1 Return: ${itemName.toUpperCase()} (${k1BaseWt}g @ ${k1Tunch}T + ${k1Lab}% Lab = ${k1FineGold}g Fine credited to ${k1Doc.name})`,
-    };
+    if (Array.isArray(incomingItems) && incomingItems.length > 0) {
+      normalizedItems = incomingItems.map((it: any, idx: number) => {
+        const iName = (it.itemName || itemName || `ITEM-${idx + 1}`).toUpperCase().trim();
+        const iStamp = it.stamp || stamp || "22K";
+        const iCategory = it.category || category || "Gold Jewellery";
+        const iBase = Number(it.baseGoldWeight || 0) > 0 ? Number(it.baseGoldWeight) : Number(it.netWeight || it.grossWeight || 0);
+        const iTunch = Number(it.tunch) || 0;
+        const iLab = Number(it.labWastage ?? it.lab ?? it.wastage) || 0;
+        const iEff = it.effectiveTouch ? Number(it.effectiveTouch) : (iTunch + iLab);
+        const iStone = Number(it.stoneWeight) || 0;
+        const iGross = Number(it.grossWeight) > 0 ? Number(it.grossWeight) : (iBase + iStone);
+        const iNet = Number(it.netWeight) > 0 ? Number(it.netWeight) : Math.max(0, iGross - iStone);
+        const iFine = Number(it.fineGold) > 0
+          ? Number(it.fineGold)
+          : parseFloat(((iNet * iEff) / 100).toFixed(3));
+        const iPieces = Number(it.pieces) || 1;
 
-    const k1LastBal = k1Doc.fineGoldBalance || 0;
-    const k1NetBal = k1LastBal - k1FineGold;
-
-    const vchK1 = new KarigarVoucher({
-      voucherType: "RECEIVE",
-      series,
-      billNo: billNoK1,
-      date: voucherDate,
-      karigarId: k1Doc._id.toString(),
-      karigarName: k1Doc.name,
-      groupName: "KARIGAR",
-      isFinalVoucher: true,
-      narration: narration || `Multi-Stage Karigar Production: Stage 1 Goldsmith Return (${itemName.toUpperCase()}, ${k1BaseWt}g @ ${k1Tunch}T + ${k1Lab}% Lab). Credited ${k1FineGold}g Fine Gold to ${k1Doc.name}.`,
-      items: [k1Item],
-      totalGrossWeight: k1BaseWt,
-      totalLessWeight: 0,
-      totalNetWeight: k1BaseWt,
-      totalFineGold: k1FineGold,
-      totalLabour: 0,
-      totalAmount: 0,
-      lastBalance: k1LastBal,
-      netBalance: k1NetBal,
-    });
-    const savedVchK1 = await vchK1.save();
-    createdVouchers.karigar1 = savedVchK1;
-
-    // Update Karigar 1 fine gold balance
-    k1Doc.fineGoldBalance = (k1Doc.fineGoldBalance || 0) - k1FineGold;
-    k1Doc.fineGoldKhata = (k1Doc.fineGoldKhata || 0) - k1FineGold;
-    k1Doc.goldReturned = (k1Doc.goldReturned || 0) + k1FineGold;
-    await k1Doc.save();
-
-    await LedgerEntry.create({
-      date: voucherDate,
-      voucher: billNoK1,
-      vno: billNoK1,
-      party: k1Doc.name,
-      partyId: k1Doc._id.toString(),
-      account: "FINE GOLD RECEIVE A/C",
-      particulars: `Receive Voucher ${billNoK1} — Stage 1 Goldsmith Return ${itemName} (${k1FineGold}g Fine Gold credited)`,
-      debit: 0,
-      credit: k1FineGold,
-      balance: k1NetBal,
-      voucherType: "Fine Gold Receive",
-      items: [k1Item],
-    });
-
-    try {
-      await LedgerService.recordTransaction({
-        tenantId: k1Doc.tenantId || "default-tenant",
-        module: "KARIGAR",
-        subModule: "STAGE1_GOLDSMITH_RECEIVE",
-        transactionType: "KARIGAR_RECEIVE",
-        transactionDate: safeDateObj,
-        dateStr: voucherDate,
-        referenceType: "KARIGAR_VOUCHER",
-        referenceId: String(savedVchK1._id),
-        referenceNumber: billNoK1,
-        partyType: "Karigar",
-        partyId: k1Doc._id.toString(),
-        partyName: k1Doc.name,
-        grossWeight: k1BaseWt,
-        netWeight: k1BaseWt,
-        fineWeight: k1FineGold,
-        inFineWeight: k1FineGold,
-        inWeight: k1BaseWt,
-        totalAmount: 0,
-        performedBy: "System Admin",
-        notes: `Stage 1 Return: ${itemName} from ${k1Doc.name} (${k1FineGold}g Fine Gold credited)`,
+        return {
+          itemName: iName,
+          stamp: iStamp,
+          category: iCategory,
+          baseGoldWeight: iBase,
+          tunch: iTunch,
+          labWastage: iLab,
+          effectiveTouch: iEff,
+          fineGold: iFine,
+          pieces: iPieces,
+          stoneWeight: iStone,
+          grossWeight: iGross,
+          netWeight: iNet,
+          remarks: it.remarks || `Item ${idx + 1}: ${iName}`,
+        };
       });
-    } catch (e1) {
-      console.warn("[Multi-Karigar Stage 1 Ledger Warn]", e1);
+    } else {
+      const k1Base = Number(karigar1.baseGoldWeight) || 0;
+      const k1Tunch = Number(karigar1.tunch) || 0;
+      const k1Lab = Number(karigar1.labWastage ?? karigar1.lab) || 0;
+      const k1Eff = k1Tunch + k1Lab;
+      const k1Fine = Number(karigar1.fineGold) > 0
+        ? Number(karigar1.fineGold)
+        : parseFloat(((k1Base * k1Eff) / 100).toFixed(3));
+      const k2Stone = Number(karigar2?.stoneWeight) || 0;
+      const kGross = Number(karigar2?.totalGrossWeight) || (k1Base + k2Stone);
+      const kPieces = pieces === "" || pieces === undefined ? 1 : (Number(pieces) || 1);
+
+      normalizedItems = [
+        {
+          itemName: (itemName || "GOLD ORNAMENT").toUpperCase().trim(),
+          stamp: stamp || "22K",
+          category: category || "Gold Jewellery",
+          baseGoldWeight: k1Base,
+          tunch: k1Tunch,
+          labWastage: k1Lab,
+          effectiveTouch: k1Eff,
+          fineGold: k1Fine,
+          pieces: kPieces,
+          stoneWeight: k2Stone,
+          grossWeight: kGross,
+          netWeight: k1Base,
+          remarks: `Single Item Production: ${itemName}`,
+        },
+      ];
     }
 
-    // ----------------------------------------------------
-    // STAGE 2: KARIGAR 2 (Stone Setter / Jadayi)
-    // Formula: 105g gross - 100g base = 5g stone credited to Karigar 2 khata
-    // ----------------------------------------------------
-    let k2ExtraWt = 0;
-    let k2FineCredit = 0;
-    if (k2Doc && karigar2) {
-      const k2IncomingWt = Number(karigar2.incomingWeight) || k1BaseWt;
-      const k2TotalGross = Number(karigar2.totalGrossWeight) || (k2IncomingWt + 5);
-      k2ExtraWt = Number(karigar2.stoneWeight) > 0
-        ? Number(karigar2.stoneWeight)
-        : Math.max(0, k2TotalGross - k2IncomingWt);
+    // Aggregate totals for Stage 1
+    const totalK1BaseWt = parseFloat(normalizedItems.reduce((sum, it) => sum + it.baseGoldWeight, 0).toFixed(3));
+    const totalK1FineGold = parseFloat(normalizedItems.reduce((sum, it) => sum + it.fineGold, 0).toFixed(3));
+    const totalPieces = normalizedItems.reduce((sum, it) => sum + it.pieces, 0);
 
-      // Karigar 2 credit: user specifies 5g extra is added to Karigar 2's khata
-      k2FineCredit = Number(karigar2.fineGoldCredit) > 0
-        ? Number(karigar2.fineGoldCredit)
-        : k2ExtraWt; // 5g credited
+    // ----------------------------------------------------
+    // STAGE 1: KARIGAR 1 (Goldsmith / Ghadai / Dhalaai)
+    // ----------------------------------------------------
+    const skipStage1Credit = Boolean(req.body.skipStage1Credit || req.body.alreadyReceivedFromK1 || (Number(req.body.startStage) >= 2));
 
-      const billNoK2 = `${mainBillNo}-K2`;
-      const k2Item: IKarigarVoucherItem = {
-        tagNo: billNoK2,
-        itemName: `${itemName.toUpperCase().trim()} (Stone & Jadau Setting)`,
-        category: "Stones / Setting",
-        stamp: stamp || "22K",
-        grossWeight: k2ExtraWt,
-        netWeight: k2ExtraWt,
+    if (!skipStage1Credit) {
+      const k1Items: IKarigarVoucherItem[] = normalizedItems.map((it, idx) => ({
+        tagNo: `${billNoK1}-${idx + 1}`,
+        itemName: it.itemName,
+        category: it.category,
+        stamp: it.stamp,
+        grossWeight: it.baseGoldWeight,
+        netWeight: it.baseGoldWeight,
         lessWeight: 0,
-        tunch: 100,
-        wastage: 0,
-        fineGold: k2FineCredit,
+        tunch: it.tunch,
+        wastage: it.labWastage,
+        fineGold: it.fineGold,
         rate: 0,
         labour: 0,
-        calcOn: "Wt",
+        calcOn: "%",
         total: 0,
-        pieces: 0,
-        remarks: `Stage 2 Stone/Setting: +${k2ExtraWt}g extra weight added to ${itemName} (${k2TotalGross}g gross - ${k2IncomingWt}g base = +${k2ExtraWt}g credited to ${k2Doc.name})`,
-      };
+        pieces: it.pieces,
+        remarks: `Stage 1 Return: ${it.itemName} (${it.baseGoldWeight}g @ ${it.tunch}T + ${it.labWastage}% Lab = ${it.fineGold}g Fine credited to ${k1Doc.name})`,
+      }));
 
-      const k2LastBal = k2Doc.fineGoldBalance || 0;
-      const k2NetBal = k2LastBal - k2FineCredit;
+      const k1LastBal = k1Doc.fineGoldBalance || 0;
+      const k1NetBal = k1LastBal - totalK1FineGold;
 
-      const vchK2 = new KarigarVoucher({
+      const vchK1 = new KarigarVoucher({
         voucherType: "RECEIVE",
         series,
-        billNo: billNoK2,
+        billNo: billNoK1,
         date: voucherDate,
-        karigarId: k2Doc._id.toString(),
-        karigarName: k2Doc.name,
+        karigarId: k1Doc._id.toString(),
+        karigarName: k1Doc.name,
         groupName: "KARIGAR",
         isFinalVoucher: true,
-        narration: `Multi-Stage Karigar Production: Stage 2 Stone/Setting. ${k2ExtraWt}g stone weight added to ${itemName}. Credited ${k2FineCredit}g to ${k2Doc.name}.`,
-        items: [k2Item],
-        totalGrossWeight: k2ExtraWt,
+        narration: narration || `Multi-Stage Karigar Production: Stage 1 Goldsmith Return (${normalizedItems.length} items, total ${totalK1BaseWt}g base gold). Credited ${totalK1FineGold}g Fine Gold to ${k1Doc.name}.`,
+        items: k1Items,
+        totalGrossWeight: totalK1BaseWt,
         totalLessWeight: 0,
-        totalNetWeight: k2ExtraWt,
-        totalFineGold: k2FineCredit,
+        totalNetWeight: totalK1BaseWt,
+        totalFineGold: totalK1FineGold,
         totalLabour: 0,
         totalAmount: 0,
-        lastBalance: k2LastBal,
-        netBalance: k2NetBal,
+        lastBalance: k1LastBal,
+        netBalance: k1NetBal,
       });
-      const savedVchK2 = await vchK2.save();
-      createdVouchers.karigar2 = savedVchK2;
+      const savedVchK1 = await vchK1.save();
+      createdVouchers.karigar1 = savedVchK1;
 
-      k2Doc.fineGoldBalance = (k2Doc.fineGoldBalance || 0) - k2FineCredit;
-      k2Doc.fineGoldKhata = (k2Doc.fineGoldKhata || 0) - k2FineCredit;
-      k2Doc.goldReturned = (k2Doc.goldReturned || 0) + k2FineCredit;
-      await k2Doc.save();
+      // Update Karigar 1 fine gold balance
+      k1Doc.fineGoldBalance = (k1Doc.fineGoldBalance || 0) - totalK1FineGold;
+      k1Doc.fineGoldKhata = (k1Doc.fineGoldKhata || 0) - totalK1FineGold;
+      k1Doc.goldReturned = (k1Doc.goldReturned || 0) + totalK1FineGold;
+      await k1Doc.save();
 
       await LedgerEntry.create({
         date: voucherDate,
-        voucher: billNoK2,
-        vno: billNoK2,
-        party: k2Doc.name,
-        partyId: k2Doc._id.toString(),
+        voucher: billNoK1,
+        vno: billNoK1,
+        party: k1Doc.name,
+        partyId: k1Doc._id.toString(),
         account: "FINE GOLD RECEIVE A/C",
-        particulars: `Receive Voucher ${billNoK2} — Added ${k2ExtraWt}g Stone/Setting to ${itemName} (${k2FineCredit}g credited to ${k2Doc.name})`,
+        particulars: `Receive Voucher ${billNoK1} — Stage 1 Goldsmith Return (${normalizedItems.map((i) => i.itemName).join(", ")}) — ${totalK1FineGold}g Fine Gold credited`,
         debit: 0,
-        credit: k2FineCredit,
-        balance: k2NetBal,
+        credit: totalK1FineGold,
+        balance: k1NetBal,
         voucherType: "Fine Gold Receive",
-        items: [k2Item],
+        items: k1Items,
       });
 
       try {
         await LedgerService.recordTransaction({
-          tenantId: k2Doc.tenantId || "default-tenant",
+          tenantId: k1Doc.tenantId || "default-tenant",
           module: "KARIGAR",
-          subModule: "STAGE2_STONE_SETTING_CREDIT",
+          subModule: "STAGE1_GOLDSMITH_RECEIVE",
           transactionType: "KARIGAR_RECEIVE",
           transactionDate: safeDateObj,
           dateStr: voucherDate,
           referenceType: "KARIGAR_VOUCHER",
-          referenceId: String(savedVchK2._id),
-          referenceNumber: billNoK2,
+          referenceId: String(savedVchK1._id),
+          referenceNumber: billNoK1,
           partyType: "Karigar",
-          partyId: k2Doc._id.toString(),
-          partyName: k2Doc.name,
-          grossWeight: k2ExtraWt,
-          netWeight: k2ExtraWt,
-          fineWeight: k2FineCredit,
-          inFineWeight: k2FineCredit,
-          inWeight: k2ExtraWt,
+          partyId: k1Doc._id.toString(),
+          partyName: k1Doc.name,
+          grossWeight: totalK1BaseWt,
+          netWeight: totalK1BaseWt,
+          fineWeight: totalK1FineGold,
+          inFineWeight: totalK1FineGold,
+          inWeight: totalK1BaseWt,
           totalAmount: 0,
           performedBy: "System Admin",
-          notes: `Stage 2 Stone/Setting: +${k2ExtraWt}g on ${itemName} credited to ${k2Doc.name}`,
+          notes: `Stage 1 Return: ${normalizedItems.map((i) => i.itemName).join(", ")} from ${k1Doc.name} (${totalK1FineGold}g Fine Gold credited)`,
         });
-      } catch (e2) {
-        console.warn("[Multi-Karigar Stage 2 Ledger Warn]", e2);
+      } catch (e1) {
+        console.warn("[Multi-Karigar Stage 1 Ledger Warn]", e1);
+      }
+    } else {
+      createdVouchers.karigar1 = {
+        skipped: true,
+        karigarName: k1Doc.name,
+        reason: "Already credited in Stage 1 profile save",
+      };
+    }
+
+    // If caller requested to save only in Karigar 1 profile (to continue Jadau/Polish later)
+    if (Number(req.body.saveOnlyStage) === 1) {
+      res.status(201).json({
+        success: true,
+        message: `Saved successfully in Karigar 1 (${k1Doc.name}) profile! ${totalK1FineGold.toFixed(3)}g Fine Gold credited.`,
+        data: {
+          mainBillNo,
+          stageCompleted: 1,
+          vouchers: createdVouchers,
+          k1Doc: {
+            id: k1Doc._id,
+            name: k1Doc.name,
+            fineGoldBalance: k1Doc.fineGoldBalance,
+          },
+          items: normalizedItems,
+        },
+      });
+      return;
+    }
+
+    // ----------------------------------------------------
+    // STAGE 2: KARIGAR 2 (Stone Setter / Jadayi)
+    // ----------------------------------------------------
+    let totalK2ExtraWt = 0;
+    let totalK2FineCredit = 0;
+    const skipStage2Credit = Boolean(req.body.skipStage2Credit || (Number(req.body.startStage) >= 3));
+
+    if (k2Doc && karigar2) {
+      const explicitExtra = Number(karigar2.stoneWeight) || 0;
+      const k2TotalGross = Number(karigar2.totalGrossWeight) || 0;
+      const computedExtra = k2TotalGross > 0 ? Math.max(0, k2TotalGross - totalK1BaseWt) : 0;
+      const itemSumExtra = normalizedItems.reduce((s, it) => s + (it.stoneWeight || 0), 0);
+
+      totalK2ExtraWt = explicitExtra > 0 ? explicitExtra : (itemSumExtra > 0 ? itemSumExtra : computedExtra);
+      totalK2FineCredit = Number(karigar2.fineGoldCredit) > 0 ? Number(karigar2.fineGoldCredit) : totalK2ExtraWt;
+
+      if (!skipStage2Credit) {
+        const billNoK2 = `${mainBillNo}-K2`;
+        const k2Items: IKarigarVoucherItem[] = normalizedItems.map((it, idx) => {
+          const itemStone = it.stoneWeight > 0 ? it.stoneWeight : (totalK2ExtraWt / (normalizedItems.length || 1));
+          return {
+            tagNo: `${billNoK2}-${idx + 1}`,
+            itemName: `${it.itemName} (Stone & Jadau Setting)`,
+            category: "Stones / Setting",
+            stamp: it.stamp,
+            grossWeight: itemStone,
+            netWeight: itemStone,
+            lessWeight: 0,
+            tunch: 100,
+            wastage: 0,
+            fineGold: itemStone,
+            rate: 0,
+            labour: 0,
+            calcOn: "Wt",
+            total: 0,
+            pieces: it.pieces,
+            remarks: `Stage 2 Stone/Setting: +${itemStone.toFixed(3)}g extra stone weight added to ${it.itemName}`,
+          };
+        });
+
+        const k2LastBal = k2Doc.fineGoldBalance || 0;
+        const k2NetBal = k2LastBal - totalK2FineCredit;
+
+        const vchK2 = new KarigarVoucher({
+          voucherType: "RECEIVE",
+          series,
+          billNo: billNoK2,
+          date: voucherDate,
+          karigarId: k2Doc._id.toString(),
+          karigarName: k2Doc.name,
+          groupName: "KARIGAR",
+          isFinalVoucher: true,
+          narration: `Multi-Stage Karigar Production: Stage 2 Stone/Setting. ${totalK2ExtraWt}g stone weight added to ${normalizedItems.map((i) => i.itemName).join(", ")}. Credited ${totalK2FineCredit}g to ${k2Doc.name}.`,
+          items: k2Items,
+          totalGrossWeight: totalK2ExtraWt,
+          totalLessWeight: 0,
+          totalNetWeight: totalK2ExtraWt,
+          totalFineGold: totalK2FineCredit,
+          totalLabour: 0,
+          totalAmount: 0,
+          lastBalance: k2LastBal,
+          netBalance: k2NetBal,
+        });
+        const savedVchK2 = await vchK2.save();
+        createdVouchers.karigar2 = savedVchK2;
+
+        k2Doc.fineGoldBalance = (k2Doc.fineGoldBalance || 0) - totalK2FineCredit;
+        k2Doc.fineGoldKhata = (k2Doc.fineGoldKhata || 0) - totalK2FineCredit;
+        k2Doc.goldReturned = (k2Doc.goldReturned || 0) + totalK2FineCredit;
+        await k2Doc.save();
+
+        await LedgerEntry.create({
+          date: voucherDate,
+          voucher: billNoK2,
+          vno: billNoK2,
+          party: k2Doc.name,
+          partyId: k2Doc._id.toString(),
+          account: "FINE GOLD RECEIVE A/C",
+          particulars: `Receive Voucher ${billNoK2} — Added ${totalK2ExtraWt}g Stone/Setting to ${normalizedItems.map((i) => i.itemName).join(", ")} (${totalK2FineCredit}g credited to ${k2Doc.name})`,
+          debit: 0,
+          credit: totalK2FineCredit,
+          balance: k2NetBal,
+          voucherType: "Fine Gold Receive",
+          items: k2Items,
+        });
+
+        try {
+          await LedgerService.recordTransaction({
+            tenantId: k2Doc.tenantId || "default-tenant",
+            module: "KARIGAR",
+            subModule: "STAGE2_STONE_SETTING_CREDIT",
+            transactionType: "KARIGAR_RECEIVE",
+            transactionDate: safeDateObj,
+            dateStr: voucherDate,
+            referenceType: "KARIGAR_VOUCHER",
+            referenceId: String(savedVchK2._id),
+            referenceNumber: billNoK2,
+            partyType: "Karigar",
+            partyId: k2Doc._id.toString(),
+            partyName: k2Doc.name,
+            grossWeight: totalK2ExtraWt,
+            netWeight: totalK2ExtraWt,
+            fineWeight: totalK2FineCredit,
+            inFineWeight: totalK2FineCredit,
+            inWeight: totalK2ExtraWt,
+            totalAmount: 0,
+            performedBy: "System Admin",
+            notes: `Stage 2 Stone/Setting: +${totalK2ExtraWt}g on ${normalizedItems.map((i) => i.itemName).join(", ")} credited to ${k2Doc.name}`,
+          });
+        } catch (e2) {
+          console.warn("[Multi-Karigar Stage 2 Ledger Warn]", e2);
+        }
+      } else {
+        createdVouchers.karigar2 = {
+          skipped: true,
+          karigarName: k2Doc.name,
+          reason: "Already credited in Stage 2 profile save",
+        };
+      }
+
+      // If caller requested to save after Stage 2 Jadau (to continue Polish later)
+      if (Number(req.body.saveOnlyStage) === 2) {
+        res.status(201).json({
+          success: true,
+          message: `Saved successfully after Stage 2 Jadau! Credited in Karigar profile.`,
+          data: {
+            mainBillNo,
+            stageCompleted: 2,
+            vouchers: createdVouchers,
+            items: normalizedItems,
+          },
+        });
+        return;
       }
     }
 
     // ----------------------------------------------------
     // STAGE 3: KARIGAR 3 (Polisher / Finisher)
-    // Formula: 105g item weight × 0.6% lab = 630 mg (0.630g) Fine credited to 3rd karigar
     // ----------------------------------------------------
     let k3WeightDiff = 0;
     let k3GrossLabFine = 0;
     let k3LabourFine = 0;
     let k3LabourCash = 0;
     if (k3Doc && karigar3) {
-      const k3IncomingWt = Number(karigar3.incomingWeight) || (k1BaseWt + k2ExtraWt);
+      const k3IncomingWt = Number(karigar3.incomingWeight) || (totalK1BaseWt + totalK2ExtraWt);
       const k3NewTotalWt = Number(karigar3.newTotalWeight) > 0 ? Number(karigar3.newTotalWeight) : (Number(karigar3.itemWeight) || k3IncomingWt);
       const k3ItemWt = k3NewTotalWt;
       k3WeightDiff = Number(karigar3.weightDifference) !== undefined && karigar3.weightDifference !== null
@@ -827,16 +960,14 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
         ? Number(karigar3.grossLabourFineGold)
         : (k3LabPercent > 0 ? parseFloat(((k3NewTotalWt * k3LabPercent) / 100).toFixed(3)) : 0);
 
-      // Left Amount (Net Labour Fine Credit after deducting the polishing difference):
       k3LabourFine = parseFloat((k3GrossLabFine - k3WeightDiff).toFixed(3));
       k3LabourCash = Number(karigar3.labourCashAmount) || 0;
 
-      // 1. RECORD POLISHING LOSS / WEIGHT DIFFERENCE DEDUCTED (ISSUE VOUCHER - DEBIT TO K3)
       if (k3WeightDiff > 0) {
         const billNoK3Issue = `${mainBillNo}-K3-DED`;
         const k3IssueItem: IKarigarVoucherItem = {
           tagNo: billNoK3Issue,
-          itemName: `${itemName.toUpperCase().trim()} (Polish Loss / Diff Deducted)`,
+          itemName: `Polish Loss / Diff Deducted (${normalizedItems.map((i) => i.itemName).join(", ")})`,
           category: "Polishing & Finishing",
           stamp: stamp || "22K",
           grossWeight: k3WeightDiff,
@@ -884,7 +1015,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
           party: k3Doc.name,
           partyId: k3Doc._id.toString(),
           account: "FINE GOLD ISSUE A/C",
-          particulars: `Issue Voucher ${billNoK3Issue} — Polish Loss / Difference Deducted for ${itemName} (${k3WeightDiff}g debited from ${k3Doc.name})`,
+          particulars: `Issue Voucher ${billNoK3Issue} — Polish Loss / Difference Deducted (${k3WeightDiff}g debited from ${k3Doc.name})`,
           debit: k3WeightDiff,
           credit: 0,
           balance: k3CurrentBal + k3WeightDiff,
@@ -920,12 +1051,11 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
         }
       }
 
-      // 2. RECORD POLISHING LABOUR WORK (RECEIVE VOUCHER - CREDIT TO K3)
       if (k3GrossLabFine > 0 || k3WeightDiff === 0) {
         const billNoK3Receive = `${mainBillNo}-K3-WRK`;
         const k3ReceiveItem: IKarigarVoucherItem = {
           tagNo: billNoK3Receive,
-          itemName: `${itemName.toUpperCase().trim()} (Polish Labour Work Credit)`,
+          itemName: `Polish Labour Work Credit (${normalizedItems.map((i) => i.itemName).join(", ")})`,
           category: "Polishing & Finishing",
           stamp: stamp || "22K",
           grossWeight: k3ItemWt,
@@ -974,7 +1104,7 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
           party: k3Doc.name,
           partyId: k3Doc._id.toString(),
           account: "FINE GOLD RECEIVE A/C",
-          particulars: `Receive Voucher ${billNoK3Receive} — Polish Labour Work for ${itemName} (${k3GrossLabFine}g credited to ${k3Doc.name})`,
+          particulars: `Receive Voucher ${billNoK3Receive} — Polish Labour Work (${k3GrossLabFine}g credited to ${k3Doc.name})`,
           debit: 0,
           credit: k3GrossLabFine,
           balance: postIssueBal - k3GrossLabFine,
@@ -1010,7 +1140,6 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
         }
       }
 
-      // Update K3 Document balances
       if (k3WeightDiff > 0) {
         k3Doc.goldIssued = (k3Doc.goldIssued || 0) + k3WeightDiff;
       }
@@ -1027,56 +1156,88 @@ export const createMultiKarigarProductionSettle = async (req: Request, res: Resp
     }
 
     // ----------------------------------------------------
-    // INWARD FINISHED ITEM TO INVENTORY (READY FOR SALE):
+    // INWARD FINISHED ITEMS TO INVENTORY (TUNCH-WISE LOTS):
     // ----------------------------------------------------
-    const finalGross = Number(finalInventory?.grossWeight) || (Number(karigar3?.newTotalWeight) > 0 ? Number(karigar3.newTotalWeight) : (k1BaseWt + k2ExtraWt));
-    const finalLess = Number(finalInventory?.stoneWeight) || k2ExtraWt;
-    const finalNet = Number(finalInventory?.netWeight) || Math.max(0, finalGross - finalLess);
-    const finalPieces = pieces === "" || pieces === undefined ? 1 : (Number(pieces) || 1);
-    
-    // Purity & Fine gold calculation for inventory item:
-    // If user entered 82% Tunch + 2% Lab, effective touch is 84%, so inventory item purity is 84%.
-    const invEffectiveTouch = k1EffectiveTouch > 0 ? k1EffectiveTouch : (Number(finalInventory?.tunch) || k1Tunch || 91.6);
-    const pureInventoryFine = parseFloat(((finalNet * invEffectiveTouch) / 100).toFixed(3));
+    const initialLotCount = await InventoryLot.countDocuments();
+    const createdLots = [];
 
-    const lotCount = await InventoryLot.countDocuments();
-    const lotNo = `LOT-REC-${202600 + lotCount + 1}`;
+    for (let i = 0; i < normalizedItems.length; i++) {
+      const item = normalizedItems[i];
+      const itemGross = item.grossWeight > 0 ? item.grossWeight : (item.baseGoldWeight + (item.stoneWeight || 0));
+      const itemLess = item.stoneWeight || 0;
+      const itemNet = item.netWeight > 0 ? item.netWeight : Math.max(0, itemGross - itemLess);
+      const itemEffTouch = item.effectiveTouch > 0 ? item.effectiveTouch : (item.tunch || 91.6);
+      const itemPureFine = parseFloat(((itemNet * itemEffTouch) / 100).toFixed(3));
+      const itemPcs = item.pieces || 1;
 
-    const newLot = await InventoryLot.create({
-      lot: lotNo,
-      sku: lotNo,
-      barcode: lotNo,
-      itemName: itemName.toUpperCase().trim(),
-      category: category || "Gold Jewellery",
-      metal: `Gold ${stamp || "22K"}`,
-      purity: `${invEffectiveTouch}% (${stamp || "22K"})`,
-      stamp: stamp || "22K",
-      tunch: invEffectiveTouch,
-      wstg: 0,
-      weight: finalNet,
-      grossWeight: finalGross,
-      lessWeight: finalLess,
-      currentNetWeight: finalNet,
-      currentGrossWeight: finalGross,
-      pieces: finalPieces,
-      availableQuantity: finalPieces,
-      openingQuantity: finalPieces,
-      goldFineWeight: pureInventoryFine,
-      ratePerGram: 0,
-      labourRate: Number(karigar3?.labourCashAmount) || 0, // In rupees: 0 unless explicit cash labour was entered
-      labourOn: "Wt",
-      currentStockValue: 0,
-      openingValue: 0,
-      warehouse: destinationVault || "HQ Vault",
-      supplier: `Multi-Karigar Pipeline (${k1Doc.name}${k2Doc ? ` -> ${k2Doc.name}` : ""}${k3Doc ? ` -> ${k3Doc.name}` : ""})`,
-      status: "In Stock",
-      remark: `Multi-Stage Karigar Production: K1: ${k1Doc.name} (${k1FineGold}g Fine) -> ${k2Doc ? `K2: ${k2Doc.name} (+${k2ExtraWt}g Stone) -> ` : ""}${k3Doc ? `K3: ${k3Doc.name} (Diff: ${k3WeightDiff}g, Work: ${k3GrossLabFine}g) -> ` : ""}Ready for Sale`,
-    });
+      const lotNo = `LOT-REC-${202600 + initialLotCount + i + 1}`;
+
+      const newLot = await InventoryLot.create({
+        lot: lotNo,
+        sku: lotNo,
+        barcode: lotNo,
+        itemName: item.itemName,
+        category: item.category || category || "Gold Jewellery",
+        metal: `Gold ${item.stamp || "22K"}`,
+        purity: `${itemEffTouch}% (${item.stamp || "22K"})`,
+        stamp: item.stamp || "22K",
+        tunch: itemEffTouch,
+        wstg: item.labWastage || 0,
+        weight: 0,
+        grossWeight: 0,
+        lessWeight: itemLess,
+        currentNetWeight: 0,
+        currentGrossWeight: 0,
+        pieces: 0,
+        availableQuantity: 0,
+        openingQuantity: itemPcs,
+        openingGrossWeight: itemGross,
+        openingNetWeight: itemNet,
+        goldFineWeight: 0,
+        ratePerGram: 0,
+        labourRate: Number(karigar3?.labourCashAmount) || 0,
+        labourOn: "Wt",
+        currentStockValue: 0,
+        openingValue: 0,
+        warehouse: destinationVault || "HQ Vault",
+        supplier: `Multi-Karigar Pipeline (${k1Doc.name}${k2Doc ? ` -> ${k2Doc.name}` : ""}${k3Doc ? ` -> ${k3Doc.name}` : ""})`,
+        status: "In Stock",
+        remark: `Multi-Stage Karigar Production: ${item.itemName} (${item.stamp || "22K"}, ${itemEffTouch}% Tunch, ${itemGross}g) from K1: ${k1Doc.name}${k2Doc ? ` -> ${k2Doc.name}` : ""}${k3Doc ? ` -> ${k3Doc.name}` : ""}`,
+      });
+
+      try {
+        await InventoryService.recordMovement({
+          tenantId: newLot.tenantId || "default-tenant",
+          productId: String(newLot._id),
+          movementType: "PRODUCTION_IN",
+          referenceType: "KARIGAR_VOUCHER",
+          referenceId: mainBillNo || billNoK1,
+          quantity: itemPcs,
+          grossWeight: itemGross,
+          netWeight: itemNet,
+          stoneWeight: itemLess,
+          tunch: itemEffTouch,
+          goldFineWeight: itemPureFine,
+          rate: 0,
+          totalValue: 0,
+          locationId: newLot.locationId || "MAIN_VAULT",
+          locationName: destinationVault || "HQ Vault",
+          remarks: `Production inward: ${item.itemName} (${item.stamp || "22K"}, ${itemEffTouch}% Tunch)`,
+          allowNegativeStock: true,
+        });
+      } catch (invMoveErr) {
+        console.warn("[Inventory Movement Warning for Multi-Karigar Inward]", invMoveErr);
+      }
+
+      const refreshedLot = (await InventoryLot.findById(newLot._id)) || newLot;
+      createdLots.push(refreshedLot);
+    }
 
     res.status(201).json({
       success: true,
-      message: `Successfully produced ${itemName.toUpperCase()} (${finalGross}g)! Credited K1 (${k1FineGold}g Fine)${k2Doc ? `, K2 (+${k2ExtraWt}g Stone)` : ""}${k3Doc ? `, K3 (${(k3LabourFine * 1000).toFixed(0)}mg Polish Lab)` : ""}. Added to Inventory ready for sale!`,
-      lot: newLot,
+      message: `Successfully produced ${normalizedItems.length} item(s) (${normalizedItems.map((i) => `${i.itemName} ${i.grossWeight}g @ ${i.tunch}T`).join(", ")})! Credited K1 (${totalK1FineGold}g Fine)${k2Doc ? `, K2 (+${totalK2ExtraWt}g Stone)` : ""}${k3Doc ? `, K3 (${(k3LabourFine * 1000).toFixed(0)}mg Polish Lab)` : ""}. Added tunch-wise to Inventory ready for sale!`,
+      lot: createdLots[0] || null,
+      lots: createdLots,
       vouchers: createdVouchers,
     });
   } catch (error) {
@@ -1458,8 +1619,23 @@ export const deleteVoucher = async (req: Request, res: Response): Promise<void> 
         }
 
         // 2. If this was an ISSUE voucher, restore the issued weights back to original inventory lots
-        if (deleted.voucherType === "ISSUE" && Array.isArray(deleted.items)) {
-          for (const it of deleted.items) {
+        if (deleted.voucherType === "ISSUE") {
+          const itemsToRestock = (Array.isArray(deleted.items) && deleted.items.length > 0)
+            ? deleted.items
+            : [
+              {
+                sourceLotId: "",
+                tagNo: "",
+                itemName: "Gold Metal",
+                stamp: "24K",
+                grossWeight: deleted.totalGrossWeight || deleted.totalNetWeight || deleted.totalFineGold || 0,
+                netWeight: deleted.totalNetWeight || deleted.totalFineGold || 0,
+                pieces: deleted.totalDiamondPcs || 0,
+                tunch: 100,
+              }
+            ];
+
+          for (const it of itemsToRestock) {
             const lotRef = it.sourceLotId || it.tagNo;
             let targetLot = null;
             if (lotRef) {
@@ -1472,16 +1648,64 @@ export const deleteVoucher = async (req: Request, res: Response): Promise<void> 
                 });
               }
             }
+            if (!targetLot && it.itemName) {
+              targetLot = await InventoryLot.findOne({
+                itemName: it.itemName,
+              });
+            }
+
+            const issueGross = Number(it.grossWeight) || 0;
+            const issueNet = Number(it.netWeight) || issueGross;
+            const issuePcs = Number(it.pieces) || 0;
+
             if (targetLot) {
-              const issueGross = Number(it.grossWeight) || 0;
-              const issueNet = Number(it.netWeight) || issueGross;
-              targetLot.currentNetWeight = (targetLot.currentNetWeight || 0) + issueNet;
-              targetLot.currentGrossWeight = (targetLot.currentGrossWeight || 0) + issueGross;
-              if (it.pieces) {
-                targetLot.availableQuantity = (targetLot.availableQuantity || 0) + (Number(it.pieces) || 0);
+              try {
+                await InventoryService.recordMovement({
+                  tenantId: targetLot.tenantId || "default-tenant",
+                  productId: String(targetLot._id),
+                  movementType: "KARIGAR_RESTOCK",
+                  referenceType: "KARIGAR_VOUCHER_DELETED",
+                  referenceId: billNo,
+                  quantity: issuePcs,
+                  grossWeight: issueGross,
+                  netWeight: issueNet,
+                  rate: targetLot.ratePerGram || 0,
+                  totalValue: (targetLot.ratePerGram || 0) * issueNet,
+                  locationId: targetLot.locationId || "MAIN_VAULT",
+                  locationName: targetLot.warehouse || "HQ Vault",
+                  remarks: `Restocked on deletion of Karigar Issue Voucher ${billNo}`,
+                  allowNegativeStock: true,
+                });
+              } catch (invErr) {
+                console.warn("[deleteVoucher Inventory Movement Warning]", invErr);
+                targetLot.currentNetWeight = (targetLot.currentNetWeight || 0) + issueNet;
+                targetLot.currentGrossWeight = (targetLot.currentGrossWeight || 0) + issueGross;
+                if (issuePcs > 0) {
+                  targetLot.availableQuantity = (targetLot.availableQuantity || 0) + issuePcs;
+                }
+                targetLot.status = "In Stock";
+                await targetLot.save();
               }
-              targetLot.status = "In Stock";
-              await targetLot.save();
+            } else if (issueNet > 0 || issueGross > 0) {
+              try {
+                const restockLot = new InventoryLot({
+                  lot: `LOT-RESTOCK-${Date.now().toString().slice(-6)}`,
+                  itemName: it.itemName || "Gold Item",
+                  itemGroup: "GOLD",
+                  category: "RAW_GOLD",
+                  stamp: it.stamp || "24K",
+                  purity: Number(it.tunch) || 99.9,
+                  currentGrossWeight: issueGross,
+                  currentNetWeight: issueNet,
+                  availableQuantity: issuePcs || 1,
+                  status: "In Stock",
+                  source: "KARIGAR_RESTOCK",
+                  remark: `Restocked from Deleted Karigar Issue Voucher ${billNo}`,
+                });
+                await restockLot.save();
+              } catch (lotErr) {
+                console.warn("[deleteVoucher Lot Creation Warning]", lotErr);
+              }
             }
           }
         }
