@@ -1760,6 +1760,11 @@ export function SuppliersPage() {
                               </TableCell>
                               <TableCell className="text-muted-foreground text-[11px] max-w-xs truncate">
                                 {row.narration || "—"}
+                                {row.ratePerGram && !String(row.narration || "").includes("@") ? (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 ml-1.5">
+                                    @ ₹{Number(row.ratePerGram).toLocaleString("en-IN")}/g
+                                  </span>
+                                ) : null}
                               </TableCell>
                               <TableCell className="text-center">
                                 {(() => {

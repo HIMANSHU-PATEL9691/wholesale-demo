@@ -2130,6 +2130,11 @@ export function CustomersPage() {
                           </TableCell>
                           <TableCell className="text-xs text-foreground max-w-xs truncate">
                             {entry.particulars}
+                            {entry.ratePerGram && !String(entry.particulars || "").includes("@") ? (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 ml-1.5">
+                                @ ₹{Number(entry.ratePerGram).toLocaleString("en-IN")}/g
+                              </span>
+                            ) : null}
                           </TableCell>
                           <TableCell className="num text-right font-extrabold text-xs text-rose-700">
                             {entry.debit > 0 && <div>{inr(entry.debit)}</div>}
@@ -2402,7 +2407,11 @@ export function CustomersPage() {
                           </TableCell>
                           <TableCell className="text-xs text-foreground max-w-xs truncate">
                             {entry.particulars}
-                            {entry.ratePerGram ? ` (@ ₹${entry.ratePerGram}/g)` : ""}
+                            {entry.ratePerGram && !String(entry.particulars || "").includes("@") ? (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 ml-1.5">
+                                @ ₹{Number(entry.ratePerGram).toLocaleString("en-IN")}/g
+                              </span>
+                            ) : null}
                           </TableCell>
                           <TableCell className="num text-right font-semibold text-xs">
                             {entry.grossWeight ? grams(entry.grossWeight) : "—"}

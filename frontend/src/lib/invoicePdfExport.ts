@@ -221,8 +221,50 @@ export function downloadInvoicePdf(bill: any) {
     const tch = Number(mr.touch || mr.tunch || 100);
     const fine = Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || Number((netW * (tch / 100)).toFixed(3));
     const mrAmt = Number(mr.amount || 0);
+    
+    // Format description with conversion rate & amount if available
+    const isConverted = mr.isConvertedFromCash || String(mr.item || mr.description || "").toUpperCase().includes("CASH CONVERTED");
+    const metal = mr.metalType ? mr.metalType.toUpperCase() : "GOLD";
+    let rate = Number(mr.rate || 0);
+    let amt = Number(mr.amount || 0);
+
+    if (!rate && mr.remarks) {
+      const match = String(mr.remarks).match(/@\s*₹?([0-9,.]+)\s*\/?g?/i);
+      if (match && match[1]) {
+        rate = Number(match[1].replace(/,/g, ""));
+      }
+    }
+    if (!amt && mr.remarks) {
+      const amtMatch = String(mr.remarks).match(/₹\s*([0-9,.]+)/);
+      if (amtMatch && amtMatch[1]) {
+        amt = Number(amtMatch[1].replace(/,/g, ""));
+      }
+    }
+
+    let baseDesc = "";
+    if (isConverted) {
+      if (amt > 0 && rate > 0) {
+        baseDesc = `CASH CONVERTED ${metal} JAMA (Rs. ${amt.toLocaleString("en-IN")} @ Rs. ${rate.toLocaleString("en-IN")}/g)`;
+      } else if (rate > 0) {
+        baseDesc = `CASH CONVERTED ${metal} JAMA @ Rs. ${rate.toLocaleString("en-IN")}/g`;
+      } else if (amt > 0) {
+        baseDesc = `CASH CONVERTED ${metal} JAMA (Rs. ${amt.toLocaleString("en-IN")})`;
+      } else {
+        baseDesc = `CASH CONVERTED ${metal} JAMA`;
+      }
+    } else {
+      baseDesc = mr.description || mr.item || "FINE";
+      if (rate > 0 && !baseDesc.includes("@")) {
+        if (amt > 0) {
+          baseDesc = `${baseDesc} (Rs. ${amt.toLocaleString("en-IN")} @ Rs. ${rate.toLocaleString("en-IN")}/g)`;
+        } else {
+          baseDesc = `${baseDesc} @ Rs. ${rate.toLocaleString("en-IN")}/g`;
+        }
+      }
+    }
+
     tableBody.push([
-      { content: `MR ${mr.description || mr.item || (mr.isConvertedFromCash ? `CASH CONVERTED ${mr.metalType || "GOLD"} JAMA @ Rs. ${mr.rate || ""}/g` : "FINE")}`, colSpan: 2, styles: { fontStyle: "bold", fillColor: [255, 251, 235] } },
+      { content: `MR ${baseDesc}`, colSpan: 2, styles: { fontStyle: "bold", fillColor: [255, 251, 235] } },
       { content: Number(mr.grossWeight || mr.grossWt || 0) > 0 ? Number(mr.grossWeight || mr.grossWt).toFixed(3) : "-", styles: { halign: "right", fillColor: [255, 251, 235] } },
       { content: "", styles: { fillColor: [255, 251, 235] } },
       { content: `-${netW.toFixed(3)}`, styles: { fontStyle: "bold", halign: "right", fillColor: [255, 251, 235] } },
@@ -252,10 +294,17 @@ export function downloadInvoicePdf(bill: any) {
   // Rate Cut / Bhav Kaat (S.GOLD BHAV)
   const goldBhavs = bill.goldBhavs && Array.isArray(bill.goldBhavs) ? bill.goldBhavs : [];
   goldBhavs.forEach((gb: any) => {
+    const bhavRate = Number(gb.rate || 0);
+    const gbAmt = Number(gb.amount || gb.value || 0);
+    const rateLabel = (gbAmt > 0 && bhavRate > 0)
+      ? `(Rs. ${gbAmt.toLocaleString("en-IN")} @ Rs. ${bhavRate.toLocaleString("en-IN")}/g)`
+      : bhavRate > 0
+      ? `@ Rs. ${bhavRate.toLocaleString("en-IN")}/g`
+      : (gb.rate ? `@ ${gb.rate}` : "");
     tableBody.push([
-      { content: `S.GOLD BHAV @${gb.rate || ""} ${gb.party || partyName}`, colSpan: 9, styles: { fontStyle: "bold", fillColor: [239, 246, 255], textColor: [29, 78, 216] } },
-      { content: `-${Number(gb.fineGold || 0).toFixed(3)}`, styles: { fontStyle: "bold", halign: "right", textColor: [180, 83, 9], fillColor: [239, 246, 255] } },
-      { content: `+${Number(gb.amount || 0).toFixed(2)}`, styles: { fontStyle: "bold", halign: "right", textColor: [29, 78, 216], fillColor: [239, 246, 255] } },
+      { content: `S.GOLD BHAV ${rateLabel} ${gb.party || partyName}`.trim(), colSpan: 9, styles: { fontStyle: "bold", fillColor: [239, 246, 255], textColor: [29, 78, 216] } },
+      { content: `-${Number(gb.fineGold || gb.fine || 0).toFixed(3)}`, styles: { fontStyle: "bold", halign: "right", textColor: [180, 83, 9], fillColor: [239, 246, 255] } },
+      { content: `+${Number(gb.amount || gb.value || 0).toFixed(2)}`, styles: { fontStyle: "bold", halign: "right", textColor: [29, 78, 216], fillColor: [239, 246, 255] } },
     ]);
   });
 

@@ -161,6 +161,50 @@ const sampleWholesaleBill: WholesaleBill = {
   closingBalAmount: 0,
 };
 
+// Helper to format Metal Receipt and Bhav Kaat descriptions with conversion rate and amount
+export function getMetalReceiptDescription(mr: any): string {
+  const isConverted = mr.isConvertedFromCash || String(mr.item || mr.description || "").toUpperCase().includes("CASH CONVERTED");
+  const metal = mr.metalType ? mr.metalType.toUpperCase() : "GOLD";
+  
+  let rate = Number(mr.rate || 0);
+  let amt = Number(mr.amount || 0);
+
+  if (!rate && mr.remarks) {
+    const match = String(mr.remarks).match(/@\s*₹?([0-9,.]+)\s*\/?g?/i);
+    if (match && match[1]) {
+      rate = Number(match[1].replace(/,/g, ""));
+    }
+  }
+
+  if (!amt && mr.remarks) {
+    const amtMatch = String(mr.remarks).match(/₹\s*([0-9,.]+)/);
+    if (amtMatch && amtMatch[1]) {
+      amt = Number(amtMatch[1].replace(/,/g, ""));
+    }
+  }
+
+  if (isConverted) {
+    if (amt > 0 && rate > 0) {
+      return `CASH CONVERTED ${metal} JAMA (₹${amt.toLocaleString("en-IN")} @ ₹${rate.toLocaleString("en-IN")}/g)`;
+    } else if (rate > 0) {
+      return `CASH CONVERTED ${metal} JAMA @ ₹${rate.toLocaleString("en-IN")}/g`;
+    } else if (amt > 0) {
+      return `CASH CONVERTED ${metal} JAMA (₹${amt.toLocaleString("en-IN")})`;
+    }
+    return `CASH CONVERTED ${metal} JAMA`;
+  }
+
+  let baseDesc = mr.description || mr.item || "FINE";
+  if (rate > 0 && !baseDesc.includes("@")) {
+    if (amt > 0) {
+      baseDesc = `${baseDesc} (₹${amt.toLocaleString("en-IN")} @ ₹${rate.toLocaleString("en-IN")}/g)`;
+    } else {
+      baseDesc = `${baseDesc} @ ₹${rate.toLocaleString("en-IN")}/g`;
+    }
+  }
+  return baseDesc;
+}
+
 function getNextBillNo(invoices: any[]): string {
   const existingNumbers = new Set<number>();
 
@@ -499,7 +543,7 @@ export function BillingPage() {
       }
       const newEntry = {
         metalType: todayMetalType,
-        item: `CASH CONVERTED ${todayMetalType.toUpperCase()} JAMA`,
+        item: `CASH CONVERTED ${todayMetalType.toUpperCase()} JAMA @ ₹${rate.toLocaleString("en-IN")}/g`,
         grossWeight: fineVal,
         netWeight: fineVal,
         touch: 100,
@@ -1089,20 +1133,20 @@ Thank you for your business!`;
         totalLabour += labour;
 
         return `
-        <tr style="font-weight: normal; font-family: Arial, sans-serif;">
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: left; font-weight: normal;">
-            <span style="font-weight: bold; margin-right: 6px;">${typePrefix}</span> ${desc}
+        <tr style="font-family: Arial, sans-serif; font-size: 12px; color: #000000;">
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: left; font-weight: 700; color: #000000;">
+            <span style="font-weight: 900; margin-right: 5px; color: #000000;">${typePrefix}</span> ${desc}
           </td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: center; font-weight: normal;">${stamp}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${gross > 0 ? gross.toFixed(3) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${less > 0 ? less.toFixed(3) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: bold;">${net > 0 ? net.toFixed(3) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${touch > 0 ? touch.toFixed(2) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${wastage > 0 ? wastage.toFixed(2) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: center; font-weight: normal;">${pcs > 0 ? pcs : '1'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${labour > 0 ? labour.toFixed(2) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: bold; color: #78350f;">${fineGold > 0 ? fineGold.toFixed(3) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: normal;">${amt > 0 ? amt.toFixed(2) : '0.00'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: center; font-weight: 800; color: #000000;">${stamp}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 800; font-family: monospace; font-size: 12.5px; color: #000000;">${gross > 0 ? gross.toFixed(3) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 800; font-family: monospace; font-size: 12.5px; color: #000000;">${less > 0 ? less.toFixed(3) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; font-family: monospace; font-size: 12.5px; color: #000000;">${net > 0 ? net.toFixed(3) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 800; font-family: monospace; font-size: 12px; color: #000000;">${touch > 0 ? touch.toFixed(2) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 800; font-family: monospace; font-size: 12px; color: #000000;">${wastage > 0 ? wastage.toFixed(2) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: center; font-weight: 800; font-family: monospace; font-size: 12px; color: #000000;">${pcs > 0 ? pcs : '1'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 800; font-family: monospace; font-size: 12px; color: #000000;">${labour > 0 ? labour.toFixed(2) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #000000; font-family: monospace; font-size: 12.5px;">${fineGold > 0 ? fineGold.toFixed(3) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; font-family: monospace; font-size: 12.5px; color: #000000;">${amt > 0 ? amt.toFixed(2) : '0.00'}</td>
         </tr>
       `;
       })
@@ -1145,78 +1189,87 @@ Thank you for your business!`;
         const tch = Number(mr.touch || mr.tunch || 100);
         const fine = Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || Number((netW * (tch / 100)).toFixed(3));
         const mrAmt = Number(mr.amount || 0);
+        const mrDesc = getMetalReceiptDescription(mr);
         return `
-        <tr style="font-family: Arial, sans-serif; background: #fffbeb;">
-          <td colspan="2" style="padding: 5px 6px; border: 1px solid #000000; font-weight: bold;">
-            <span style="font-weight: 900; color: #92400e; margin-right: 6px;">MR</span> ${mr.description || mr.item || "FINE"}
+        <tr style="font-family: Arial, sans-serif; background: #fffdf5; font-size: 12px; color: #000000;">
+          <td colspan="2" style="padding: 6px 7px; border: 1.5px solid #000000; font-weight: bold; color: #000000;">
+            <span style="font-weight: 900; color: #b45309; margin-right: 5px;">MR</span> ${mrDesc}
           </td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; color: #64748b;">${Number(mr.grossWeight || mr.grossWt || 0) > 0 ? Number(mr.grossWeight || mr.grossWt).toFixed(3) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: bold; color: #92400e;">-${netW.toFixed(3)}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: bold;">${tch.toFixed(2)}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
-          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
-          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: 900; color: #b45309;">-${fine.toFixed(3)}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: bold; color: #be123c;">${mrAmt > 0 ? `-${mrAmt.toFixed(2)}` : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; color: #000000; font-family: monospace; font-size: 12.5px; font-weight: bold;">${Number(mr.grossWeight || mr.grossWt || 0) > 0 ? Number(mr.grossWeight || mr.grossWt).toFixed(3) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000;"></td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #000000; font-family: monospace; font-size: 12.5px;">-${netW.toFixed(3)}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 800; font-family: monospace; font-size: 12px; color: #000000;">${tch.toFixed(2)}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000;"></td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000;"></td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000;"></td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #000000; font-family: monospace; font-size: 12.5px;">-${fine.toFixed(3)}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #000000; font-family: monospace; font-size: 12.5px;">${mrAmt > 0 ? `-${mrAmt.toFixed(2)}` : '—'}</td>
         </tr>`;
       }),
 
       // 2. Cash / Online Receipts (RECEIPT row)
       ...(totalPaidAmt > 0 ? [`
-        <tr style="font-family: Arial, sans-serif; background: #ecfdf5;">
-          <td colspan="9" style="padding: 5px 6px; border: 1px solid #000000; font-weight: bold;">
-            <span style="font-weight: 900; color: #047857; margin-right: 6px;">RECEIPT</span> ${cashAmt > 0 ? `Cash (${bill.partyName || "Party"})` : ''}${onlineAmt > 0 ? ` ${onlineType} (${bill.partyName || "Party"})` : ''}
+        <tr style="font-family: Arial, sans-serif; background: #f0fdf4; font-size: 12px; color: #000000;">
+          <td colspan="9" style="padding: 6px 7px; border: 1.5px solid #000000; font-weight: bold; color: #000000;">
+            <span style="font-weight: 900; color: #047857; margin-right: 5px;">RECEIPT</span> ${cashAmt > 0 ? `Cash (${bill.partyName || "Party"})` : ''}${onlineAmt > 0 ? ` ${onlineType} (${bill.partyName || "Party"})` : ''}
           </td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; color: #64748b;">—</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: 900; color: #047857;">-${totalPaidAmt.toFixed(2)}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; color: #000000; font-family: monospace; font-size: 12px;">—</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #047857; font-family: monospace; font-size: 12.5px;">-${totalPaidAmt.toFixed(2)}</td>
         </tr>`] : []),
 
       // 3. Bhav Kaat / Rate Cut (S.GOLD BHAV rows)
-      ...goldBhavs.map((gb: any) => `
-        <tr style="font-family: Arial, sans-serif; background: #eff6ff;">
-          <td colspan="9" style="padding: 5px 6px; border: 1px solid #000000; font-weight: bold;">
-            <span style="font-weight: 900; color: #1d4ed8; margin-right: 6px;">S.GOLD BHAV</span> @${gb.rate || ""} ${gb.party || bill.partyName || ""}
+      ...goldBhavs.map((gb: any) => {
+        const gbRate = Number(gb.rate || 0);
+        const gbAmt = Number(gb.amount || gb.value || 0);
+        const rateText = (gbAmt > 0 && gbRate > 0)
+          ? `(₹${gbAmt.toLocaleString("en-IN")} @ ₹${gbRate.toLocaleString("en-IN")}/g)`
+          : gbRate > 0
+          ? `@ ₹${gbRate.toLocaleString("en-IN")}/g`
+          : (gb.rate ? `@ ${gb.rate}` : "");
+        return `
+        <tr style="font-family: Arial, sans-serif; background: #eff6ff; font-size: 12px; color: #000000;">
+          <td colspan="9" style="padding: 6px 7px; border: 1.5px solid #000000; font-weight: bold; color: #000000;">
+            <span style="font-weight: 900; color: #1d4ed8; margin-right: 5px;">S.GOLD BHAV</span> ${rateText} ${gb.party || bill.partyName || ""}
           </td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: 900; color: #b45309;">-${Number(gb.fineGold || 0).toFixed(3)}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: 900; color: #1d4ed8;">+${Number(gb.amount || 0).toFixed(2)}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #000000; font-family: monospace; font-size: 12.5px;">-${Number(gb.fineGold || gb.fine || 0).toFixed(3)}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #1d4ed8; font-family: monospace; font-size: 12.5px;">+${Number(gb.amount || gb.value || 0).toFixed(2)}</td>
         </tr>
-      `),
+      `;}),
 
       // 4. Other settlements (if any)
       ...settlements.map((s: any) => `
-        <tr style="font-family: Arial, sans-serif;">
-          <td colspan="2" style="padding: 5px 6px; border: 1px solid #000000;">${s.description || s.name || 'Settlement'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${s.grossWt ? Number(s.grossWt).toFixed(3) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${s.netWt ? Number(s.netWt).toFixed(3) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${s.tunch ? Number(s.tunch).toFixed(2) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
-          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
-          <td style="padding: 5px 6px; border: 1px solid #000000;"></td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${s.goldFine ? Number(s.goldFine).toFixed(3) : '—'}</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${s.amount ? Number(s.amount).toFixed(2) : '—'}</td>
+        <tr style="font-family: Arial, sans-serif; font-size: 12px; color: #000000;">
+          <td colspan="2" style="padding: 6px 7px; border: 1.5px solid #000000; font-weight: bold; color: #000000;">${s.description || s.name || 'Settlement'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-family: monospace; font-size: 12px; font-weight: bold; color: #000000;">${s.grossWt ? Number(s.grossWt).toFixed(3) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000;"></td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-family: monospace; font-weight: 900; font-size: 12.5px; color: #000000;">${s.netWt ? Number(s.netWt).toFixed(3) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-family: monospace; font-weight: bold; font-size: 12px; color: #000000;">${s.tunch ? Number(s.tunch).toFixed(2) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000;"></td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000;"></td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000;"></td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-family: monospace; font-weight: 900; font-size: 12.5px; color: #000000;">${s.goldFine ? Number(s.goldFine).toFixed(3) : '—'}</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-family: monospace; font-weight: 900; font-size: 12.5px; color: #000000;">${s.amount ? Number(s.amount).toFixed(2) : '—'}</td>
         </tr>
       `),
 
       // 5. Previous Ledger Balance (LB Bal. row)
-      `<tr style="font-family: Arial, sans-serif; background: #f8fafc;">
-        <td colspan="9" style="padding: 5px 6px; border: 1px solid #000000; font-weight: bold;">
-          <span style="font-weight: 900; color: #475569; margin-right: 6px;">LB</span> Bal. [Previous Ledger Balance]
+      `<tr style="font-family: Arial, sans-serif; background: #f8fafc; font-size: 12px; color: #000000;">
+        <td colspan="9" style="padding: 6px 7px; border: 1.5px solid #000000; font-weight: bold; color: #000000;">
+          <span style="font-weight: 900; color: #000000; margin-right: 5px;">LB</span> Bal. [Previous Ledger Balance]
         </td>
-        <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: 900; color: #0f172a;">${prevG.toFixed(3)}</td>
-        <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; font-weight: bold; color: #0f172a;">${prevC !== 0 ? (prevC > 0 ? `+${prevC.toFixed(2)}` : `-${Math.abs(prevC).toFixed(2)}`) : '—'}</td>
+        <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #000000; font-family: monospace; font-size: 12.5px;">${prevG.toFixed(3)}</td>
+        <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #000000; font-family: monospace; font-size: 12.5px;">${prevC !== 0 ? (prevC > 0 ? `+${prevC.toFixed(2)}` : `-${Math.abs(prevC).toFixed(2)}`) : '—'}</td>
       </tr>`,
 
       // 6. Closing Balance (Cl. Balance row)
-      `<tr class="closing-row font-bold" style="background: #0f172a !important; color: #ffffff !important;">
-        <td colspan="9" style="padding: 6px 8px; border: 1px solid #000000; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px;">
-          Cl. Balance
+      `<tr class="closing-row font-bold" style="background: #000000 !important; color: #ffffff !important; font-size: 12.5px;">
+        <td colspan="9" style="padding: 7px 8px; border: 1.5px solid #000000; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; color: #ffffff;">
+          CL. BALANCE
         </td>
-        <td style="padding: 6px 8px; border: 1px solid #000000; text-align: right; font-weight: 900; color: #fbbf24; font-size: 11.5px;">
+        <td style="padding: 7px 8px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #fef08a; font-size: 13px; font-family: monospace;">
           ${closeG.toFixed(3)} ${closeG > 0 ? 'Dr.' : closeG < 0 ? 'Cr.' : ''}
         </td>
-        <td style="padding: 6px 8px; border: 1px solid #000000; text-align: right; font-weight: 900; color: #fbbf24; font-size: 11.5px;">
+        <td style="padding: 7px 8px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #fef08a; font-size: 13px; font-family: monospace;">
           ${closeC !== 0 ? `₹${Math.abs(closeC).toFixed(2)} ${closeC > 0 ? 'Dr.' : 'Cr.'}` : 'Nil'}
         </td>
       </tr>`
@@ -1224,21 +1277,21 @@ Thank you for your business!`;
 
     const deductionsHtml = `
       ${discountAmt > 0 ? `
-        <tr style="font-weight: bold; background: #fff1f2;">
-          <td colspan="10" style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">Less Discount (-)</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; color: #be123c;">-${discountAmt.toFixed(2)}</td>
+        <tr style="font-weight: bold; background: #fff1f2; font-size: 12px; color: #000000;">
+          <td colspan="10" style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: bold; color: #000000;">Less Discount (-)</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; color: #b91c1c; font-family: monospace; font-size: 12.5px; font-weight: 900;">-${discountAmt.toFixed(2)}</td>
         </tr>
       ` : ''}
       ${oldGoldAmt > 0 ? `
-        <tr style="font-weight: bold; background: #fff1f2;">
-          <td colspan="10" style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">Less Old Gold Return (-)</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right; color: #be123c;">-${oldGoldAmt.toFixed(2)}</td>
+        <tr style="font-weight: bold; background: #fff1f2; font-size: 12px; color: #000000;">
+          <td colspan="10" style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: bold; color: #000000;">Less Old Gold Return (-)</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; color: #b91c1c; font-family: monospace; font-size: 12.5px; font-weight: 900;">-${oldGoldAmt.toFixed(2)}</td>
         </tr>
       ` : ''}
       ${roundOffAmt !== 0 ? `
-        <tr style="font-weight: bold;">
-          <td colspan="10" style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">Round Off (±)</td>
-          <td style="padding: 5px 6px; border: 1px solid #000000; text-align: right;">${roundOffAmt > 0 ? `+${roundOffAmt.toFixed(2)}` : roundOffAmt.toFixed(2)}</td>
+        <tr style="font-weight: bold; font-size: 12px; color: #000000;">
+          <td colspan="10" style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: bold; color: #000000;">Round Off (±)</td>
+          <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-family: monospace; font-size: 12.5px; font-weight: 900; color: #000000;">${roundOffAmt > 0 ? `+${roundOffAmt.toFixed(2)}` : roundOffAmt.toFixed(2)}</td>
         </tr>
       ` : ''}
     `;
@@ -1251,47 +1304,46 @@ Thank you for your business!`;
           <style>
             @page { size: A4 portrait; margin: 8mm 8mm 8mm 8mm; }
             * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; box-sizing: border-box; }
-            body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; color: #000000; margin: 0; padding: 10px; background: #ffffff; }
-            .bill-container { border: 2px solid #000000; border-radius: 6px; width: 100%; padding: 12px; }
-            .header-table { width: 100%; border-collapse: collapse; border-bottom: 2px solid #000000; margin-bottom: 10px; padding-bottom: 8px; }
-            .header-table td { vertical-align: top; }
-            .brand-name { font-size: 18px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; color: #000000; }
-            .brand-sub { font-size: 10px; font-weight: bold; color: #78350f; text-transform: uppercase; margin-top: 2px; }
-            .brand-address { font-size: 10px; color: #1e293b; margin-top: 3px; font-weight: 600; }
-            .brand-contact { font-size: 10px; font-weight: bold; color: #000000; margin-top: 3px; }
-            .bill-meta-box { border: 2px solid #000000; border-radius: 4px; overflow: hidden; text-align: right; min-width: 170px; background: #ffffff; }
-            .meta-title { font-size: 11px; font-weight: 900; background: #000000 !important; color: #ffffff !important; padding: 4px 8px; text-align: center; text-transform: uppercase; letter-spacing: 1px; }
-            .meta-content { padding: 6px 10px; }
-            .meta-row { display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; margin-top: 2px; color: #000000; }
+            body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #000000; margin: 0; padding: 4px; background: #ffffff; -webkit-font-smoothing: antialiased; }
+            .bill-container { border: 2.5px solid #000000; border-radius: 4px; width: 100%; padding: 10px 12px; background: #ffffff; }
             
-            .party-banner { border: 2px solid #000000; border-radius: 4px; padding: 8px 12px; margin-bottom: 10px; font-weight: bold; background: #f8fafc; font-size: 12px; display: flex; justify-content: space-between; align-items: center; color: #000000; }
+            .header-table { width: 100%; border-collapse: collapse; border-bottom: 2px solid #000000; margin-bottom: 8px; padding-bottom: 6px; }
+            .header-table td { vertical-align: middle; }
+            .brand-name { font-size: 18px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; color: #000000; line-height: 1.1; }
+            .brand-sub { font-size: 10.5px; font-weight: 800; color: #000000; text-transform: uppercase; margin-top: 2px; line-height: 1.2; }
+            .brand-address { font-size: 10.5px; color: #000000; margin-top: 2px; font-weight: 700; line-height: 1.2; }
+            .brand-contact { font-size: 10.5px; font-weight: 800; color: #000000; margin-top: 2px; line-height: 1.2; }
+            .bill-meta-box { border: 2px solid #000000; border-radius: 4px; overflow: hidden; text-align: right; min-width: 185px; background: #ffffff; }
+            .meta-title { font-size: 11px; font-weight: 900; background: #000000 !important; color: #ffffff !important; padding: 4px 8px; text-align: center; text-transform: uppercase; letter-spacing: 0.5px; }
+            .meta-content { padding: 5px 8px; }
+            .meta-row { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 800; margin-top: 3px; color: #000000; }
             
-            .invoice-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 11px; margin-bottom: 10px; border: 2px solid #000000; }
-            .invoice-table th { border: 1px solid #000000; padding: 6px 5px; font-weight: 900; text-align: center; background: #f1f5f9 !important; color: #000000 !important; text-transform: uppercase; }
-            .invoice-table td { border: 1px solid #000000; padding: 5px 5px; color: #000000; font-size: 11px; }
+            .party-banner { border: 2px solid #000000; border-radius: 4px; padding: 6px 10px; margin-bottom: 8px; font-weight: bold; background: #f8fafc; font-size: 12px; display: flex; flex-direction: column; justify-content: center; color: #000000; }
+            
+            .invoice-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; margin-bottom: 8px; border: 2px solid #000000; }
+            .invoice-table th { border: 1.5px solid #000000; padding: 6px 5px; font-weight: 900; text-align: center; background: #e2e8f0 !important; color: #000000 !important; text-transform: uppercase; font-size: 11px; letter-spacing: 0.3px; }
+            .invoice-table td { border: 1.5px solid #000000; padding: 6px 7px; color: #000000; font-size: 12px; }
             .text-center { text-align: center; }
             .text-right { text-align: right; }
             .font-bold { font-weight: bold; }
             .font-mono { font-family: monospace; }
             
-            .total-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #f1f5f9 !important; color: #000000 !important; }
-            .grand-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 1px solid #000000; background: #f8fafc !important; color: #000000 !important; }
-            .paid-row td { font-weight: bold; border-bottom: 1px solid #000000; background: #ecfdf5 !important; color: #000000 !important; }
+            .total-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #f1f5f9 !important; color: #000000 !important; font-size: 12px; }
+            .grand-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #f8fafc !important; color: #000000 !important; font-size: 12px; }
+            .paid-row td { font-weight: bold; border-bottom: 1.5px solid #000000; background: #ecfdf5 !important; color: #000000 !important; }
             .due-row td { font-weight: 900; border-bottom: 2px solid #000000; }
-            .closing-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #0f172a !important; color: #ffffff !important; font-size: 12px; }
+            .closing-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #000000 !important; color: #ffffff !important; font-size: 12.5px; }
             
-            .summary-cards { display: flex; gap: 8px; margin-bottom: 10px; }
-            .summary-card { flex: 1; border: 1.5px solid #cbd5e1; border-radius: 4px; padding: 6px 10px; text-align: center; }
-            
-            .terms-box { border-top: 2px solid #000000; padding-top: 10px; margin-top: 10px; display: flex; justify-content: space-between; align-items: flex-end; }
-            .terms-list { font-size: 9.5px; color: #000000; max-width: 520px; line-height: 1.3; font-weight: 600; }
-            .terms-title { font-weight: 900; font-size: 10px; color: #000000; margin-bottom: 4px; text-transform: uppercase; }
+            .terms-box { border-top: 2px solid #000000; padding-top: 6px; margin-top: 6px; display: flex; justify-content: space-between; align-items: flex-end; }
+            .terms-list { font-size: 10px; color: #000000; max-width: 530px; line-height: 1.35; font-weight: 700; }
+            .terms-title { font-weight: 900; font-size: 10.5px; color: #000000; margin-bottom: 3px; text-transform: uppercase; }
             .sign-box { text-align: center; min-width: 170px; }
-            .sign-title { font-weight: 900; font-size: 10px; margin-bottom: 35px; text-transform: uppercase; color: #000000; }
-            .sign-line { border-top: 1.5px solid #000000; font-size: 9.5px; font-weight: bold; padding-top: 3px; color: #000000; }
+            .sign-title { font-weight: 900; font-size: 10.5px; margin-bottom: 24px; text-transform: uppercase; color: #000000; }
+            .sign-line { border-top: 1.5px solid #000000; font-size: 10.5px; font-weight: 900; padding-top: 3px; color: #000000; }
             
-            .footer-page { display: flex; justify-content: space-between; font-size: 10px; margin-top: 8px; font-weight: bold; color: #000000; border-top: 1px solid #000000; padding-top: 4px; }
-            @media print { body { padding: 0; } }
+            @media print { 
+              body { padding: 0; margin: 0; }
+            }
           </style>
         </head>
         <body>
@@ -1299,23 +1351,22 @@ Thank you for your business!`;
             <table class="header-table">
               <tr>
                 <td>
-                  <div style="display: flex; align-items: center; gap: 12px;">
-                    <img src="/logo.png" style="height: 52px; width: auto; object-fit: contain;" onerror="this.style.display='none'" />
+                  <div style="display: flex; align-items: center; gap: 10px;">
+                    <img src="/logo.png" style="height: 44px; width: auto; object-fit: contain;" onerror="this.style.display='none'" />
                     <div>
                       <div class="brand-name">ANKIT JEWELLERS</div>
-                      <div class="brand-sub">Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesaler</div>
-                      <div class="brand-address">301-E Block A, Panchratna
-30, Nagarchi Bakhal, Indore</div>
-                      <div class="brand-contact">Prop: <b>Ankit & Co.</b> · Phone: <b>+91 95161 66101</b></div>
+                      <div class="brand-sub">Govt. Approved BIS Hallmarked Jewellery Wholesaler</div>
+                      <div class="brand-address">301-E Block A, Panchratna 30, Nagarchi Bakhal, Indore</div>
+                      <div class="brand-contact">Prop: <b>Ankit & Co.</b> · Ph: <b>+91 95161 66101</b></div>
                     </div>
                   </div>
                 </td>
-                <td style="width: 190px;">
+                <td style="width: 200px;">
                   <div class="bill-meta-box">
                     <div class="meta-title">WHOLESALE INVOICE</div>
                     <div class="meta-content">
-                      <div class="meta-row"><span>Bill.No.:</span> <span style="font-family: monospace; font-size: 12px;">${bill.billNo || bill.no || "0001"}</span></div>
-                      <div class="meta-row"><span>Date :</span> <span style="font-family: monospace;">${bill.date || new Date().toLocaleDateString("en-CA")}</span></div>
+                      <div class="meta-row"><span>Bill No:</span> <span style="font-family: monospace; font-size: 13px; font-weight: 900;">${bill.billNo || bill.no || "0001"}</span></div>
+                      <div class="meta-row"><span>Date:</span> <span style="font-family: monospace; font-size: 12px; font-weight: 900;">${bill.date || new Date().toLocaleDateString("en-CA")}</span></div>
                     </div>
                   </div>
                 </td>
@@ -1324,13 +1375,13 @@ Thank you for your business!`;
 
             <div class="party-banner">
               <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
-                <span>Billed To Party: <b style="text-transform: uppercase;">${bill.partyName || bill.party || "Customer"}</b> ${bill.customerSnapshot?.code || (bill as any).customerCode ? `<span style="font-family: monospace; font-size: 11px;">[Code: ${bill.customerSnapshot?.code || (bill as any).customerCode}]</span>` : ''}</span>
-                ${(bill.customerSnapshot?.mobile || bill.customerSnapshot?.phone || bill.phone) && (bill.customerSnapshot?.mobile || bill.customerSnapshot?.phone || bill.phone) !== "—" ? `<span>Mobile: <b style="font-family: monospace;">${bill.customerSnapshot?.mobile || bill.customerSnapshot?.phone || bill.phone}</b></span>` : ''}
+                <span>Billed To: <b style="text-transform: uppercase; font-size: 13px; color: #000000;">${bill.partyName || bill.party || "Customer"}</b> ${bill.customerSnapshot?.code || (bill as any).customerCode ? `<span style="font-family: monospace; font-size: 11.5px; font-weight: 900; color: #000000;">[${bill.customerSnapshot?.code || (bill as any).customerCode}]</span>` : ''}</span>
+                ${(bill.customerSnapshot?.mobile || bill.customerSnapshot?.phone || bill.phone) && (bill.customerSnapshot?.mobile || bill.customerSnapshot?.phone || bill.phone) !== "—" ? `<span>Mob: <b style="font-family: monospace; font-size: 12.5px; font-weight: 900; color: #000000;">${bill.customerSnapshot?.mobile || bill.customerSnapshot?.phone || bill.phone}</b></span>` : ''}
               </div>
               ${((bill.customerSnapshot?.address || bill.address) || bill.customerSnapshot?.gstin || bill.customerSnapshot?.pan) ? `
-              <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; font-size: 10.5px; color: #475569; margin-top: 3px; font-weight: normal;">
-                <span>${bill.customerSnapshot?.address || bill.address ? `Address: ${[bill.customerSnapshot?.address || bill.address, bill.customerSnapshot?.city].filter(Boolean).join(', ')}` : ''}</span>
-                <span>${[bill.customerSnapshot?.gstin ? `GSTIN: ${bill.customerSnapshot?.gstin}` : '', bill.customerSnapshot?.pan ? `PAN: ${bill.customerSnapshot?.pan}` : ''].filter(Boolean).join(' | ')}</span>
+              <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; font-size: 10.5px; color: #000000; margin-top: 3px; font-weight: 700;">
+                <span>${bill.customerSnapshot?.address || bill.address ? `Add: ${[bill.customerSnapshot?.address || bill.address, bill.customerSnapshot?.city].filter(Boolean).join(', ')}` : ''}</span>
+                <span>${[bill.customerSnapshot?.gstin ? `GST: ${bill.customerSnapshot?.gstin}` : '', bill.customerSnapshot?.pan ? `PAN: ${bill.customerSnapshot?.pan}` : ''].filter(Boolean).join(' | ')}</span>
               </div>` : ''}
             </div>
 
@@ -1340,7 +1391,7 @@ Thank you for your business!`;
                   <th style="width: 25%;">Description</th>
                   <th style="width: 7%;">Stamp</th>
                   <th style="width: 8%;">G. Wt.</th>
-                  <th style="width: 8%;">Less Wt.</th>
+                  <th style="width: 8%;">Less</th>
                   <th style="width: 8%;">Net Wt.</th>
                   <th style="width: 7%;">Tunch</th>
                   <th style="width: 6%;">Wstg</th>
@@ -1355,105 +1406,111 @@ Thank you for your business!`;
                 
                 <!-- 1. Total of Items -->
                 <tr class="total-row font-bold">
-                  <td colspan="2">TOTAL</td>
-                  <td class="text-right font-mono">${totalGrossWt > 0 ? totalGrossWt.toFixed(3) : '—'}</td>
-                  <td class="text-right font-mono">${totalLessWt > 0 ? totalLessWt.toFixed(3) : '—'}</td>
-                  <td class="text-right font-mono">${totalNetWt > 0 ? totalNetWt.toFixed(3) : '—'}</td>
+                  <td colspan="2" style="font-weight: 900; color: #000000;">TOTAL</td>
+                  <td class="text-right font-mono" style="font-size: 12.5px; font-weight: 900; color: #000000;">${totalGrossWt > 0 ? totalGrossWt.toFixed(3) : '—'}</td>
+                  <td class="text-right font-mono" style="font-size: 12.5px; font-weight: 900; color: #000000;">${totalLessWt > 0 ? totalLessWt.toFixed(3) : '—'}</td>
+                  <td class="text-right font-mono" style="font-size: 12.5px; font-weight: 900; color: #000000;">${totalNetWt > 0 ? totalNetWt.toFixed(3) : '—'}</td>
                   <td></td>
                   <td></td>
-                  <td class="text-center font-mono">${totalPcs > 0 ? totalPcs : '1'}</td>
-                  <td class="text-right font-mono">${totalLabour > 0 ? totalLabour.toFixed(2) : '—'}</td>
-                  <td class="text-right font-mono">G ${totalFineGold.toFixed(3)}</td>
-                  <td class="text-right font-mono">${totalAmount > 0 ? totalAmount.toFixed(2) : (grandTotalAmt > 0 ? grandTotalAmt.toFixed(2) : '0.00')}</td>
+                  <td class="text-center font-mono" style="font-size: 12.5px; font-weight: 900; color: #000000;">${totalPcs > 0 ? totalPcs : '1'}</td>
+                  <td class="text-right font-mono" style="font-size: 12.5px; font-weight: 900; color: #000000;">${totalLabour > 0 ? totalLabour.toFixed(2) : '—'}</td>
+                  <td class="text-right font-mono" style="font-size: 12.5px; font-weight: 900; color: #000000;">G ${totalFineGold.toFixed(3)}</td>
+                  <td class="text-right font-mono" style="font-size: 12.5px; font-weight: 900; color: #000000;">${totalAmount > 0 ? totalAmount.toFixed(2) : (grandTotalAmt > 0 ? grandTotalAmt.toFixed(2) : '0.00')}</td>
                 </tr>
 
-                <!-- 2. Running Customer Khata Entries (MR, RECEIPT, S.GOLD BHAV, LB Bal., Cl. Balance) -->
+                <!-- 2. Running Customer Khata Entries -->
                 ${runningKhataRowsHtml}
 
-                <!-- 3. Deductions (Discount / Old Gold) if any -->
+                <!-- 3. Deductions -->
                 ${deductionsHtml}
               </tbody>
             </table>
 
-            <!-- 3-Box Financial Summary Cards (Current Invoice Focus) -->
-            <div class="summary-cards">
-              <div class="summary-card" style="background: #ffffff;">
-                <div style="font-size: 9.5px; font-weight: bold; color: #64748b; text-transform: uppercase;">${grandTotalAmt > 0 ? 'Total Bill Amount' : 'Invoice Metal Fine'}</div>
-                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: #0f172a; margin-top: 2px;">${grandTotalAmt > 0 ? `₹${grandTotalAmt.toFixed(2)}` : `${totalFineGold.toFixed(3)}g`}</div>
-                <div style="font-size: 9.5px; font-weight: bold; color: #78350f; font-family: monospace;">Fine: ${totalFineGold.toFixed(3)}g</div>
-              </div>
-              <div class="summary-card" style="background: #f0fdf4; border-color: #a7f3d0;">
-                <div style="font-size: 9.5px; font-weight: bold; color: #065f46; text-transform: uppercase;">Amount Paid</div>
-                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: #047857; margin-top: 2px;">
-                  ${totalPaidAmt > 0 && totalMetalPaidFine > 0 ? `₹${totalPaidAmt.toFixed(2)} + ${totalMetalPaidFine.toFixed(3)}g` : totalPaidAmt > 0 ? `₹${totalPaidAmt.toFixed(2)}` : totalMetalPaidFine > 0 ? `${totalMetalPaidFine.toFixed(3)}g Fine` : `₹0.00`}
-                </div>
-                <div style="font-size: 9.5px; color: #047857; font-weight: 600;">
-                  ${cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : totalMetalPaidFine > 0 ? `Metal Paid (Jama)` : `₹0 Paid`}
-                </div>
-              </div>
-              <div class="summary-card" style="background: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4') : (metalFineDue > 0.0005 ? '#fffbeb' : '#f0fdf4')}; border-color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fecdd3' : '#a7f3d0') : (metalFineDue > 0.0005 ? '#fde68a' : '#a7f3d0')};">
-                <div style="font-size: 9.5px; font-weight: bold; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#9f1239' : '#065f46') : (metalFineDue > 0.0005 ? '#78350f' : '#065f46')}; text-transform: uppercase;">${grandTotalAmt > 0 ? 'Invoice Balance Due' : (metalFineDue <= 0.0005 ? 'Invoice Settled' : 'Invoice Fine Due')}</div>
-                <div style="font-size: 14px; font-weight: 900; font-family: monospace; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#be123c' : '#047857') : (metalFineDue > 0.0005 ? '#78350f' : '#047857')}; margin-top: 2px;">${grandTotalAmt > 0 ? `₹${balanceDueAmt.toFixed(2)}` : (metalFineDue <= 0.0005 ? '0.000g' : `${metalFineDue.toFixed(3)}g Fine`)}</div>
-                <div style="font-size: 9.5px; font-weight: bold; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#be123c' : '#047857') : (metalFineDue > 0.0005 ? '#78350f' : '#047857')}; text-transform: uppercase;">
-                  ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '● Invoice Due' : '✓ Invoice Settled') : (metalFineDue <= 0.0005 ? '✓ Metal Settled' : `● Invoice Metal Due (${metalFineDue.toFixed(3)}g)`)}
-                </div>
-              </div>
-            </div>
+            <!-- 1. Current Invoice KPI Summary Table -->
+            <table class="invoice-table" style="margin-top: 6px; width: 100%; text-align: center;">
+              <thead>
+                <tr style="background: #e2e8f0;">
+                  <th style="width: 33.33%; font-size: 10.5px; font-weight: 900; color: #000000; text-transform: uppercase;">${grandTotalAmt > 0 ? 'Invoice Total Amount' : 'Invoice Pure Fine'}</th>
+                  <th style="width: 33.33%; font-size: 10.5px; font-weight: 900; color: #047857; text-transform: uppercase;">Amount / Metal Paid</th>
+                  <th style="width: 33.34%; font-size: 10.5px; font-weight: 900; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#b91c1c' : '#047857') : (metalFineDue > 0.0005 ? '#b45309' : '#047857')}; text-transform: uppercase;">${grandTotalAmt > 0 ? 'Invoice Balance Due' : (metalFineDue <= 0.0005 ? 'Invoice Settled' : 'Invoice Fine Due')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="padding: 7px 8px; border: 1.5px solid #000000; background: #ffffff;">
+                    <div style="font-size: 14.5px; font-weight: 900; font-family: monospace; color: #000000;">${grandTotalAmt > 0 ? `₹${grandTotalAmt.toFixed(2)}` : `${totalFineGold.toFixed(3)}g`}</div>
+                    <div style="font-size: 11px; font-weight: 900; color: #000000; font-family: monospace; margin-top: 2px;">Fine: ${totalFineGold.toFixed(3)}g</div>
+                  </td>
+                  <td style="padding: 7px 8px; border: 1.5px solid #000000; background: #f0fdf4;">
+                    <div style="font-size: 14.5px; font-weight: 900; font-family: monospace; color: #047857;">
+                      ${totalPaidAmt > 0 && totalMetalPaidFine > 0 ? `₹${totalPaidAmt.toFixed(2)} + ${totalMetalPaidFine.toFixed(3)}g` : totalPaidAmt > 0 ? `₹${totalPaidAmt.toFixed(2)}` : totalMetalPaidFine > 0 ? `${totalMetalPaidFine.toFixed(3)}g Fine` : `₹0.00`}
+                    </div>
+                    <div style="font-size: 11px; color: #047857; font-weight: 900; margin-top: 2px;">
+                      ${cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : totalMetalPaidFine > 0 ? `Metal Paid (Jama)` : `₹0 Paid`}
+                    </div>
+                  </td>
+                  <td style="padding: 7px 8px; border: 1.5px solid #000000; background: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#fff1f2' : '#f0fdf4') : (metalFineDue > 0.0005 ? '#fffbeb' : '#f0fdf4')};">
+                    <div style="font-size: 14.5px; font-weight: 900; font-family: monospace; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#b91c1c' : '#047857') : (metalFineDue > 0.0005 ? '#b45309' : '#047857')};">${grandTotalAmt > 0 ? `₹${balanceDueAmt.toFixed(2)}` : (metalFineDue <= 0.0005 ? '0.000g' : `${metalFineDue.toFixed(3)}g Fine`)}</div>
+                    <div style="font-size: 11px; font-weight: 900; color: ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '#b91c1c' : '#047857') : (metalFineDue > 0.0005 ? '#b45309' : '#047857')}; text-transform: uppercase; margin-top: 2px;">
+                      ${grandTotalAmt > 0 ? (balanceDueAmt > 0 ? '● Invoice Due' : '✓ Settled') : (metalFineDue <= 0.0005 ? '✓ Settled' : `● Due (${metalFineDue.toFixed(3)}g)`)}
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
 
-            <!-- Customer Account Khata Running Statement Projection Box -->
-            ${(() => {
-              const bSnap = bill.customerBalanceSnapshot || {};
-              const prevG = Number(bSnap.previousGold !== undefined ? bSnap.previousGold : (bill.previousBalGold || 0));
-              const prevC = Number(bSnap.previousCash !== undefined ? bSnap.previousCash : 0);
-              const closeG = Number(bSnap.closingGold !== undefined ? bSnap.closingGold : (prevG + totalFineGold - totalMetalPaidFine));
-              const closeC = Number(bSnap.closingCash !== undefined ? bSnap.closingCash : (prevC + (grandTotalAmt - totalPaidAmt)));
-              return `
-              <div style="background: #f8fafc; border: 1.5px solid #0f172a; border-radius: 6px; padding: 8px 10px; margin-top: 8px; font-size: 10.5px;">
-                <div style="font-weight: 900; font-size: 10.5px; text-transform: uppercase; color: #0f172a; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin-bottom: 6px;">
+            <!-- 2. Customer Account Statement Running Balance Table -->
+            <div style="margin-top: 6px; border: 2px solid #000000; border-radius: 4px; overflow: hidden; background: #ffffff;">
+              <div style="background: #e2e8f0; border-bottom: 1.5px solid #000000; padding: 5px 8px; display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-weight: 900; font-size: 11px; text-transform: uppercase; color: #000000; letter-spacing: 0.3px;">
                   Customer Account Statement & Running Balance
-                </div>
-                <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center;">
-                  <div style="background: #ffffff; padding: 5px; border-radius: 4px; border: 1px solid #e2e8f0;">
-                    <div style="color: #64748b; font-size: 9px; font-weight: bold; text-transform: uppercase;">1. Previous Balance</div>
-                    <div style="font-weight: 900; font-family: monospace; color: #0f172a; margin-top: 2px;">${prevG.toFixed(3)}g Gold</div>
-                    <div style="font-size: 9.5px; color: #475569; font-family: monospace;">₹${prevC.toFixed(2)} Cash</div>
-                  </div>
-                  <div style="background: #fffbeb; padding: 5px; border-radius: 4px; border: 1px solid #fde68a;">
-                    <div style="color: #92400e; font-size: 9px; font-weight: bold; text-transform: uppercase;">2. Current Invoice (+)</div>
-                    <div style="font-weight: 900; font-family: monospace; color: #b45309; margin-top: 2px;">+${totalFineGold.toFixed(3)}g Gold</div>
-                    <div style="font-size: 9.5px; color: #b45309; font-family: monospace;">+₹${grandTotalAmt.toFixed(2)} Cash</div>
-                  </div>
-                  <div style="background: #f0fdf4; padding: 5px; border-radius: 4px; border: 1px solid #a7f3d0;">
-                    <div style="color: #166534; font-size: 9px; font-weight: bold; text-transform: uppercase;">3. Received / Jama (-)</div>
-                    <div style="font-weight: 900; font-family: monospace; color: #15803d; margin-top: 2px;">-${totalMetalPaidFine.toFixed(3)}g Gold</div>
-                    <div style="font-size: 9.5px; color: #15803d; font-family: monospace;">-₹${totalPaidAmt.toFixed(2)} Cash</div>
-                  </div>
-                  <div style="background: #0f172a; color: #ffffff; padding: 5px; border-radius: 4px;">
-                    <div style="color: #fbbf24; font-size: 9px; font-weight: 900; text-transform: uppercase;">4. Closing Balance (=)</div>
-                    <div style="font-weight: 900; font-family: monospace; color: #fbbf24; margin-top: 2px;">${closeG.toFixed(3)}g Lena</div>
-                    <div style="font-size: 9.5px; color: #f8fafc; font-family: monospace;">₹${closeC.toFixed(2)} Due</div>
-                  </div>
-                </div>
+                </span>
+                <span style="font-size: 10px; font-weight: 900; background: #cbd5e1; color: #000000; padding: 2px 6px; border-radius: 3px; font-family: monospace;">
+                  Ledger Position
+                </span>
               </div>
-              `;
-            })()}
+              <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 12px;">
+                <thead>
+                  <tr style="background: #f1f5f9; border-bottom: 1.5px solid #000000; font-size: 10.5px; font-weight: 900;">
+                    <th style="padding: 5px; border-right: 1.5px solid #000000; width: 25%; color: #000000;">1. PREVIOUS BALANCE</th>
+                    <th style="padding: 5px; border-right: 1.5px solid #000000; width: 25%; color: #1e40af;">2. CURRENT INVOICE (+)</th>
+                    <th style="padding: 5px; border-right: 1.5px solid #000000; width: 25%; color: #166534;">3. RECEIPTS / BHAV (-)</th>
+                    <th style="padding: 5px; width: 25%; background: #000000; color: #fef08a; font-weight: 900;">4. CLOSING BALANCE (=)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="padding: 6px 5px; border-right: 1.5px solid #000000; font-family: monospace;">
+                      <div style="font-weight: 900; color: #000000; font-size: 12.5px;">${prevG.toFixed(3)}g Fine</div>
+                      <div style="font-size: 11px; font-weight: 900; color: #000000; margin-top: 2px;">₹${prevC.toFixed(2)}</div>
+                    </td>
+                    <td style="padding: 6px 5px; border-right: 1.5px solid #000000; background: #eff6ff; font-family: monospace;">
+                      <div style="font-weight: 900; color: #1d4ed8; font-size: 12.5px;">+${totalFineGold.toFixed(3)}g Fine</div>
+                      <div style="font-size: 11px; font-weight: 900; color: #1d4ed8; margin-top: 2px;">+₹${grandTotalAmt.toFixed(2)}</div>
+                    </td>
+                    <td style="padding: 6px 5px; border-right: 1.5px solid #000000; background: #f0fdf4; font-family: monospace;">
+                      <div style="font-weight: 900; color: #15803d; font-size: 12.5px;">-${totalMetalPaidFine.toFixed(3)}g Fine</div>
+                      <div style="font-size: 11px; font-weight: 900; color: #15803d; margin-top: 2px;">-₹${totalPaidAmt.toFixed(2)}</div>
+                    </td>
+                    <td style="padding: 6px 5px; background: #000000; color: #ffffff; font-family: monospace;">
+                      <div style="font-weight: 900; color: #fef08a; font-size: 13px;">${closeG.toFixed(3)}g Lena</div>
+                      <div style="font-size: 11px; font-weight: 900; color: #ffffff; margin-top: 2px;">₹${closeC.toFixed(2)} Due</div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
 
             <div class="terms-box">
               <div class="terms-list">
                 <div class="terms-title">TERMS & CONDITIONS:</div>
-                <div>1. Goods once sold will not be taken back without original tax invoice.</div>
-                <div>2. 100% BIS 916 Hallmarked Gold & Jewellery Authenticity Guarantee.</div>
-                <div>3. Making charges non-refundable on product exchanges.</div>
-                <div>4. Subject to Rajkot (Gujarat) jurisdiction only.</div>
+                <div>1. Goods once sold will not be taken back without original invoice. 2. 100% BIS 916 Hallmarked Gold Guarantee. 3. Subject to Rajkot (Gujarat) jurisdiction only.</div>
               </div>
               <div class="sign-box">
                 <div class="sign-title">For ANKIT JEWELLERS</div>
                 <div class="sign-line">Authorized Signatory</div>
               </div>
             </div>
-          </div>
-          <div class="footer-page">
-            <span>Thank you for your business! Ankit Jewellers — B2B Jewellery Manufacturers.</span>
           </div>
         </body>
       </html>
@@ -1959,7 +2016,7 @@ Thank you for your business!`;
       ? [
         {
           metalType: todayMetalType,
-          item: `CASH CONVERTED ${todayMetalType.toUpperCase()} JAMA`,
+          item: `CASH CONVERTED ${todayMetalType.toUpperCase()} JAMA @ ₹${Number(todayMetalRate).toLocaleString("en-IN")}/g`,
           grossWeight: cashConvertedMetalFine,
           netWeight: cashConvertedMetalFine,
           touch: 100,
@@ -3472,7 +3529,12 @@ Thank you for your business!`;
                           const fine = Number(mr.fineWeight || mr.fineGold || mr.fine || 0) || Number(((Number(mr.grossWeight || mr.netWeight || 0) * Number(mr.touch || 100)) / 100).toFixed(3));
                           return (
                             <div key={idx} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-amber-300 text-[10px] font-bold text-amber-900 dark:text-amber-100 shadow-2xs">
-                              <span>#{idx + 1}: +{fine.toFixed(3)}g {mr.metalType || "Gold"} {mr.isConvertedFromCash ? `(₹${mr.amount})` : ""}</span>
+                              <span>
+                                #{idx + 1}: +{fine.toFixed(3)}g {mr.metalType || "Gold"}
+                                {mr.isConvertedFromCash
+                                  ? ` (₹${Number(mr.amount || 0).toLocaleString("en-IN")}${mr.rate ? ` @ ₹${Number(mr.rate).toLocaleString("en-IN")}/g` : ""})`
+                                  : (mr.rate ? ` (@ ₹${Number(mr.rate).toLocaleString("en-IN")}/g)` : "")}
+                              </span>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -4310,11 +4372,12 @@ Thank you for your business!`;
                           const tch = Number(mr.touch || mr.tunch || 100);
                           const fine = Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || Number((netW * (tch / 100)).toFixed(3));
                           const mrAmt = Number(mr.amount || 0);
+                          const mrDesc = getMetalReceiptDescription(mr);
                           return (
                             <tr key={`mr-${mIdx}`} className="font-normal text-slate-900 bg-amber-50/50">
                               <td colSpan={2} className="border-r border-slate-900 p-1.5 font-bold">
                                 <span className="font-black text-amber-900 mr-2">MR</span>
-                                {mr.description || mr.item || "FINE"}
+                                {mrDesc}
                               </td>
                               <td className="border-r border-slate-900 p-1.5 text-right font-mono text-slate-400">{Number(mr.grossWeight || mr.grossWt || 0) > 0 ? Number(mr.grossWeight || mr.grossWt).toFixed(3) : "—"}</td>
                               <td className="border-r border-slate-900 p-1.5"></td>
@@ -4342,16 +4405,25 @@ Thank you for your business!`;
                         )}
 
                         {/* 2c. Bhav Kaat / Rate Cut (S.GOLD BHAV) */}
-                        {goldBhavs.map((gb: any, gIdx: number) => (
-                          <tr key={`gb-${gIdx}`} className="font-normal text-slate-900 bg-blue-50/50">
-                            <td colSpan={9} className="border-r border-slate-900 p-1.5 font-bold">
-                              <span className="font-black text-blue-900 mr-2">S.GOLD BHAV</span>
-                              @{gb.rate || ""} {gb.party || activeBill.partyName || activeBill.party || ""}
-                            </td>
-                            <td className="border-r border-slate-900 p-1.5 text-right font-mono text-amber-900 font-black">-{Number(gb.fineGold || 0).toFixed(3)}</td>
-                            <td className="p-1.5 text-right font-mono font-black text-blue-700">+{Number(gb.amount || 0).toFixed(2)}</td>
-                          </tr>
-                        ))}
+                        {goldBhavs.map((gb: any, gIdx: number) => {
+                          const gbRate = Number(gb.rate || 0);
+                          const gbAmt = Number(gb.amount || gb.value || 0);
+                          const rateText = (gbAmt > 0 && gbRate > 0)
+                            ? `(₹${gbAmt.toLocaleString("en-IN")} @ ₹${gbRate.toLocaleString("en-IN")}/g)`
+                            : gbRate > 0
+                            ? `@ ₹${gbRate.toLocaleString("en-IN")}/g`
+                            : (gb.rate ? `@ ${gb.rate}` : "");
+                          return (
+                            <tr key={`gb-${gIdx}`} className="font-normal text-slate-900 bg-blue-50/50">
+                              <td colSpan={9} className="border-r border-slate-900 p-1.5 font-bold">
+                                <span className="font-black text-blue-900 mr-2">S.GOLD BHAV</span>
+                                {rateText} {gb.party || activeBill.partyName || activeBill.party || ""}
+                              </td>
+                              <td className="border-r border-slate-900 p-1.5 text-right font-mono text-amber-900 font-black">-{Number(gb.fineGold || gb.fine || 0).toFixed(3)}</td>
+                              <td className="p-1.5 text-right font-mono font-black text-blue-700">+{Number(gb.amount || gb.value || 0).toFixed(2)}</td>
+                            </tr>
+                          );
+                        })}
 
                         {/* 2d. Other settlements */}
                         {settlements.map((s: any, sIdx: number) => (
@@ -4451,38 +4523,56 @@ Thank you for your business!`;
 
               return (
                 <div className="space-y-2.5">
-                  {/* Current Invoice KPI Cards */}
-                  <div className="grid grid-cols-3 gap-2.5 p-2 bg-slate-50 border border-slate-900 rounded-md text-xs">
-                    <div className="bg-white p-2.5 border border-slate-300 rounded text-center shadow-2xs">
-                      <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{grandTotalAmt > 0 ? "Invoice Amount" : "Invoice Pure Fine"}</div>
-                      <div className="text-base font-black text-slate-950 font-mono mt-0.5">{grandTotalAmt > 0 ? `₹${grandTotalAmt.toFixed(2)}` : `${totalFine.toFixed(3)}g`}</div>
-                      <div className="text-[10px] text-amber-800 font-bold font-mono">Fine: {totalFine.toFixed(3)}g</div>
-                    </div>
-                    <div className="bg-emerald-50/50 p-2.5 border border-emerald-300 rounded text-center shadow-2xs">
-                      <div className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">Amount / Metal Paid</div>
-                      <div className="text-base font-black text-emerald-700 font-mono mt-0.5">
-                        {paidAmt > 0 && totalMetalPaidFine > 0 ? `₹${paidAmt.toFixed(2)} + ${totalMetalPaidFine.toFixed(3)}g` : paidAmt > 0 ? `₹${paidAmt.toFixed(2)}` : totalMetalPaidFine > 0 ? `${totalMetalPaidFine.toFixed(3)}g Fine` : "₹0.00"}
-                      </div>
-                      <div className="text-[10px] text-emerald-700 font-medium">
-                        {cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : totalMetalPaidFine > 0 ? "Metal Paid (Jama)" : "₹0 Paid"}
-                      </div>
-                    </div>
-                    <div className={`p-2.5 border rounded text-center shadow-2xs ${balanceDueAmt > 0 ? "bg-rose-50/60 border-rose-300" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "bg-amber-50/60 border-amber-300" : "bg-emerald-50/60 border-emerald-300") : "bg-emerald-50/60 border-emerald-300"}`}>
-                      <div className={`text-[10px] font-bold uppercase tracking-wider ${balanceDueAmt > 0 ? "text-rose-800" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "text-amber-800" : "text-emerald-800") : "text-emerald-800"}`}>
-                        {grandTotalAmt === 0 && totalFine > 0 ? (metalFineDue <= 0.0005 ? "Invoice Metal Settled" : "Invoice Metal Due") : "Invoice Balance Due"}
-                      </div>
-                      <div className={`text-base font-black font-mono mt-0.5 ${balanceDueAmt > 0 ? "text-rose-700" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "text-amber-700" : "text-emerald-700") : "text-emerald-700"}`}>
-                        {grandTotalAmt === 0 && totalFine > 0 ? (metalFineDue <= 0.0005 ? "0.000 g" : `${metalFineDue.toFixed(3)} g`) : `₹${balanceDueAmt.toFixed(2)}`}
-                      </div>
-                      <div className={`text-[10px] font-extrabold uppercase tracking-wide ${balanceDueAmt > 0 ? "text-rose-600" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "text-amber-600" : "text-emerald-600") : "text-emerald-600"}`}>
-                        {balanceDueAmt > 0 ? "● Pending Payment" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue <= 0.0005 ? "✓ Paid in Full" : `● Metal Due (${metalFineDue.toFixed(3)}g)`) : "✓ Paid in Full"}
-                      </div>
-                    </div>
+                  {/* 1. Current Invoice KPI Summary Table */}
+                  <div className="border border-slate-900 rounded overflow-hidden shadow-2xs">
+                    <table className="w-full text-center border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-100 border-b border-slate-900 text-[10px] font-bold uppercase tracking-wider">
+                          <th className="p-2 border-r border-slate-900 text-slate-700 w-1/3">
+                            {grandTotalAmt > 0 ? "Invoice Amount" : "Invoice Pure Fine"}
+                          </th>
+                          <th className="p-2 border-r border-slate-900 text-emerald-800 w-1/3">
+                            Amount / Metal Paid
+                          </th>
+                          <th className={`p-2 w-1/3 ${balanceDueAmt > 0 ? "text-rose-800" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "text-amber-800" : "text-emerald-800") : "text-emerald-800"}`}>
+                            {grandTotalAmt === 0 && totalFine > 0 ? (metalFineDue <= 0.0005 ? "Invoice Metal Settled" : "Invoice Metal Due") : "Invoice Balance Due"}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td className="p-2.5 border-r border-slate-900 bg-white">
+                            <div className="text-base font-black text-slate-950 font-mono">
+                              {grandTotalAmt > 0 ? `₹${grandTotalAmt.toFixed(2)}` : `${totalFine.toFixed(3)}g`}
+                            </div>
+                            <div className="text-[10px] text-amber-800 font-bold font-mono mt-0.5">
+                              Fine: {totalFine.toFixed(3)}g
+                            </div>
+                          </td>
+                          <td className="p-2.5 border-r border-slate-900 bg-emerald-50/40">
+                            <div className="text-base font-black text-emerald-700 font-mono">
+                              {paidAmt > 0 && totalMetalPaidFine > 0 ? `₹${paidAmt.toFixed(2)} + ${totalMetalPaidFine.toFixed(3)}g` : paidAmt > 0 ? `₹${paidAmt.toFixed(2)}` : totalMetalPaidFine > 0 ? `${totalMetalPaidFine.toFixed(3)}g Fine` : "₹0.00"}
+                            </div>
+                            <div className="text-[10px] text-emerald-700 font-medium mt-0.5">
+                              {cashAmt > 0 && onlineAmt > 0 ? `Cash: ₹${cashAmt} · ${onlineType}: ₹${onlineAmt}` : cashAmt > 0 ? `Cash Paid` : onlineAmt > 0 ? `${onlineType} Paid` : totalMetalPaidFine > 0 ? "Metal Paid (Jama)" : "₹0 Paid"}
+                            </div>
+                          </td>
+                          <td className={`p-2.5 ${balanceDueAmt > 0 ? "bg-rose-50/60" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "bg-amber-50/60" : "bg-emerald-50/60") : "bg-emerald-50/60"}`}>
+                            <div className={`text-base font-black font-mono ${balanceDueAmt > 0 ? "text-rose-700" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "text-amber-700" : "text-emerald-700") : "text-emerald-700"}`}>
+                              {grandTotalAmt === 0 && totalFine > 0 ? (metalFineDue <= 0.0005 ? "0.000 g" : `${metalFineDue.toFixed(3)} g`) : `₹${balanceDueAmt.toFixed(2)}`}
+                            </div>
+                            <div className={`text-[10px] font-extrabold uppercase tracking-wide mt-0.5 ${balanceDueAmt > 0 ? "text-rose-600" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue > 0.0005 ? "text-amber-600" : "text-emerald-600") : "text-emerald-600"}`}>
+                              {balanceDueAmt > 0 ? "● Pending Payment" : (grandTotalAmt === 0 && totalFine > 0) ? (metalFineDue <= 0.0005 ? "✓ Paid in Full" : `● Metal Due (${metalFineDue.toFixed(3)}g)`) : "✓ Paid in Full"}
+                            </div>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
 
-                  {/* Dedicated Customer Running Balance 4-Pillar Box */}
-                  <div className="p-3 bg-amber-50/40 border-2 border-amber-400/80 rounded-lg text-xs space-y-2">
-                    <div className="flex justify-between items-center border-b border-amber-300 pb-1.5">
+                  {/* 2. Customer Account Statement (Running Balance) Table */}
+                  <div className="border-2 border-amber-400/80 rounded-lg overflow-hidden bg-white shadow-2xs">
+                    <div className="flex justify-between items-center bg-amber-50 px-3 py-1.5 border-b border-amber-300">
                       <span className="font-extrabold text-amber-950 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
                         <span className="size-2 rounded-full bg-amber-600 inline-block"></span>
                         CUSTOMER ACCOUNT STATEMENT (RUNNING BALANCE)
@@ -4492,47 +4582,52 @@ Thank you for your business!`;
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                      <div className="bg-white p-2 rounded border border-amber-200 shadow-2xs">
-                        <div className="text-[9.5px] font-bold text-slate-500 uppercase">1. Previous Balance</div>
-                        <div className="font-mono font-black text-xs text-slate-900 mt-1">
-                          {prevGold.toFixed(3)} g Fine
-                        </div>
-                        <div className="text-[10px] font-bold text-slate-600 font-mono">
-                          ₹{prevCash.toFixed(2)}
-                        </div>
-                      </div>
-
-                      <div className="bg-white p-2 rounded border border-amber-200 shadow-2xs">
-                        <div className="text-[9.5px] font-bold text-blue-600 uppercase">2. Current Invoice (+)</div>
-                        <div className="font-mono font-black text-xs text-blue-700 mt-1">
-                          +{totalFine.toFixed(3)} g Fine
-                        </div>
-                        <div className="text-[10px] font-bold text-blue-600 font-mono">
-                          +₹{grandTotalAmt.toFixed(2)}
-                        </div>
-                      </div>
-
-                      <div className="bg-white p-2 rounded border border-amber-200 shadow-2xs">
-                        <div className="text-[9.5px] font-bold text-emerald-600 uppercase">3. Receipts / Bhav (-)</div>
-                        <div className="font-mono font-black text-xs text-emerald-700 mt-1">
-                          -{totalMetalPaidFine.toFixed(3)} g Fine
-                        </div>
-                        <div className="text-[10px] font-bold text-emerald-600 font-mono">
-                          -₹{paidAmt.toFixed(2)}
-                        </div>
-                      </div>
-
-                      <div className="bg-gradient-to-br from-amber-600 to-amber-700 text-white p-2 rounded border border-amber-800 shadow-sm">
-                        <div className="text-[9.5px] font-black uppercase text-amber-100 tracking-wider">4. Closing Balance (=)</div>
-                        <div className="font-mono font-black text-sm text-white mt-1">
-                          {closeGold.toFixed(3)} g
-                        </div>
-                        <div className="text-[10px] font-bold text-amber-200">
-                          {closeGold > 0 ? "Gold Lena (Dr)" : closeGold < 0 ? "Gold Jama (Cr)" : "Gold Nil"} · {closeCash !== 0 ? `₹${Math.abs(closeCash).toFixed(2)} ${closeCash > 0 ? "Dr" : "Cr"}` : "₹0"}
-                        </div>
-                      </div>
-                    </div>
+                    <table className="w-full text-center border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-amber-200 text-[10px] font-bold uppercase">
+                          <th className="p-2 border-r border-amber-200 text-slate-600 w-1/4">1. Previous Balance</th>
+                          <th className="p-2 border-r border-amber-200 text-blue-700 w-1/4">2. Current Invoice (+)</th>
+                          <th className="p-2 border-r border-amber-200 text-emerald-700 w-1/4">3. Receipts / Bhav (-)</th>
+                          <th className="p-2 text-amber-950 bg-amber-100/70 font-black w-1/4">4. Closing Balance (=)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td className="p-2.5 border-r border-amber-200 bg-white">
+                            <div className="font-mono font-black text-xs text-slate-900">
+                              {prevGold.toFixed(3)} g Fine
+                            </div>
+                            <div className="text-[10px] font-bold text-slate-600 font-mono mt-0.5">
+                              ₹{prevCash.toFixed(2)}
+                            </div>
+                          </td>
+                          <td className="p-2.5 border-r border-amber-200 bg-blue-50/30">
+                            <div className="font-mono font-black text-xs text-blue-700">
+                              +{totalFine.toFixed(3)} g Fine
+                            </div>
+                            <div className="text-[10px] font-bold text-blue-600 font-mono mt-0.5">
+                              +₹{grandTotalAmt.toFixed(2)}
+                            </div>
+                          </td>
+                          <td className="p-2.5 border-r border-amber-200 bg-emerald-50/30">
+                            <div className="font-mono font-black text-xs text-emerald-700">
+                              -{totalMetalPaidFine.toFixed(3)} g Fine
+                            </div>
+                            <div className="text-[10px] font-bold text-emerald-600 font-mono mt-0.5">
+                              -₹{paidAmt.toFixed(2)}
+                            </div>
+                          </td>
+                          <td className="p-2.5 bg-gradient-to-br from-amber-600 to-amber-700 text-white">
+                            <div className="font-mono font-black text-sm text-white">
+                              {closeGold.toFixed(3)} g
+                            </div>
+                            <div className="text-[10px] font-bold text-amber-100 mt-0.5">
+                              {closeGold > 0 ? "Gold Lena (Dr)" : closeGold < 0 ? "Gold Jama (Cr)" : "Gold Nil"} · {closeCash !== 0 ? `₹${Math.abs(closeCash).toFixed(2)} ${closeCash > 0 ? "Dr" : "Cr"}` : "₹0"}
+                            </div>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               );

@@ -89,6 +89,8 @@ import {
   getKarigarVouchersApi,
   createKarigarIssueVoucherApi,
   createKarigarReceiveVoucherApi,
+  deleteKarigarVoucherApi,
+  deleteJobworkApi,
   getKarigarRegisterReportApi,
   getKarigarKhataStatementApi,
   settleKarigarKhataApi,
@@ -251,6 +253,18 @@ export function KarigarsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [specFilter, setSpecFilter] = useState("ALL");
 
+  // Step 2 & 3 Production Continuity from Profile state
+  const [wizardInitialStep, setWizardInitialStep] = useState<1 | 2 | 3>(1);
+  const [wizardInitialKarigarId, setWizardInitialKarigarId] = useState<string>("");
+  const [wizardInitialItems, setWizardInitialItems] = useState<any[]>([]);
+
+  const handleOpenReceiveWizardForItems = (karigarId: string, items: any[], startStep: 1 | 2 | 3 = 2) => {
+    setWizardInitialKarigarId(karigarId);
+    setWizardInitialItems(items);
+    setWizardInitialStep(startStep);
+    setIsReceiveWizardOpen(true);
+  };
+
   const loadData = async () => {
     setLoading(true);
     const [kData, lData, poData, custData, wipData, vData] = await Promise.all([
@@ -304,6 +318,52 @@ export function KarigarsPage() {
       });
     }
     setLoadingProfile(false);
+  };
+
+  // HANDLER: Delete Voucher from Isolated Profile & Automatically Restock Inventory
+  const handleDeleteVoucherRow = async (row: any) => {
+    if (!row) return;
+    const refNo = row.refNo || row.billNo || "Voucher";
+    const itemName = row.itemName || "Metal Item";
+    const wtStr = row.wt ? `${Math.abs(row.wt).toFixed(3)}g` : row.grWt ? `${Math.abs(row.grWt).toFixed(3)}g` : "";
+    const isIssue = row.type === "I";
+
+    const confirmMsg = `Are you sure you want to delete ${refNo} (${itemName} ${wtStr})?\n\n` +
+      (isIssue
+        ? "Action: This will DELETE the voucher, RESTOCK the issued gold back to Inventory Lots, and update Karigar ledger balance."
+        : "Action: This will DELETE the receipt voucher and update Karigar ledger balance.");
+
+    if (!window.confirm(confirmMsg)) {
+      return;
+    }
+
+    try {
+      setLoadingProfile(true);
+      const targetId = row.voucherId || row.refNo || row._id;
+
+      if (row.isJobwork || (row.refNo && (String(row.refNo).startsWith("JOB") || String(row.refNo).startsWith("JW")))) {
+        await deleteJobworkApi(row.jobworkId || row.refNo);
+      } else {
+        await deleteKarigarVoucherApi(targetId);
+      }
+
+      toast.success(`Voucher #${refNo} deleted successfully! Metal restocked to Inventory.`);
+
+      // Refresh current Karigar profile and global karigar data
+      if (selectedProfileKarigar) {
+        const id = selectedProfileKarigar._id || selectedProfileKarigar.code || selectedProfileKarigar.name;
+        const updatedProfile = await getKarigarProfileApi(id);
+        if (updatedProfile) {
+          setProfileData(updatedProfile);
+        }
+      }
+      await loadData();
+    } catch (err: any) {
+      console.error("Failed to delete voucher:", err);
+      toast.error(err?.message || "Failed to delete voucher");
+    } finally {
+      setLoadingProfile(false);
+    }
   };
 
   // HANDLER: Dedicated Professional A4 Print for Karigar Passbook & Statement
@@ -1703,12 +1763,42 @@ export function KarigarsPage() {
                 <TabsContent value="stock-register" className="mt-3">
                   {(() => {
                     const regRows = profileData.registerRows || [];
+                    const receiveRows = regRows.filter((r: any) => r.type === "R");
                     const totalPages = Math.ceil(regRows.length / 15) || 1;
                     const currentPage = Math.min(profileRegPage, totalPages);
                     const pagedRows = regRows.slice((currentPage - 1) * 15, currentPage * 15);
 
                     return (
                       <>
+                        {receiveRows.length > 0 && (
+                          <div className="mb-3 p-3 bg-gradient-to-r from-amber-500/15 via-amber-500/5 to-amber-500/10 border border-amber-300 dark:border-amber-700/60 rounded-xl flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+                            <div className="flex items-center gap-2">
+                              <Sparkles className="size-4 text-amber-600 shrink-0 animate-pulse" />
+                              <div>
+                                <span className="font-extrabold text-xs text-amber-950 dark:text-amber-100 flex items-center gap-2">
+                                  <span>{receiveRows.length} Received / Manufactured Item(s) in {selectedProfileKarigar.name}'s Profile</span>
+                                  <Badge className="bg-amber-600 text-white font-bold text-[10px]">
+                                    Ready for Step 2 Jadau & Step 3 Polish
+                                  </Badge>
+                                </span>
+                                <div className="text-[11px] text-muted-foreground font-medium">
+                                  Fine gold is credited in khata. Continue process to add Jadau (Stone Setting), Polish Lab & Inward to Inventory!
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                onClick={() => handleOpenReceiveWizardForItems(selectedProfileKarigar._id || selectedProfileKarigar.code, receiveRows, 2)}
+                                className="h-7 text-xs px-3 font-black bg-amber-600 hover:bg-amber-700 text-white gap-1 shadow-sm"
+                              >
+                                <Sparkles className="size-3" /> ⚡ Send All ({receiveRows.length}) Items to Step 2 (Jadau) ➔
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+
                         <div className="rounded-xl border border-border/80 overflow-x-auto">
                           <Table className="text-xs">
                             <TableHeader className="bg-amber-500/10 text-[11px] uppercase font-bold">
@@ -1724,18 +1814,19 @@ export function KarigarsPage() {
                                 <TableHead className="text-right">Tunch</TableHead>
                                 <TableHead className="text-right">Wstg</TableHead>
                                 <TableHead className="text-right font-extrabold text-amber-900 dark:text-amber-300">Fine Gold</TableHead>
+                                <TableHead className="text-center print:hidden w-36">Action</TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
                               {loadingProfile ? (
                                 <TableRow>
-                                  <TableCell colSpan={11} className="py-8 text-center text-muted-foreground">
+                                  <TableCell colSpan={12} className="py-8 text-center text-muted-foreground">
                                     <Loader2 className="size-4 animate-spin inline mr-2" /> Loading {selectedProfileKarigar.name}'s isolated register...
                                   </TableCell>
                                 </TableRow>
                               ) : regRows.length === 0 ? (
                                 <TableRow>
-                                  <TableCell colSpan={11} className="py-8 text-center text-muted-foreground">
+                                  <TableCell colSpan={12} className="py-8 text-center text-muted-foreground">
                                     No voucher history for {selectedProfileKarigar.name}.
                                   </TableCell>
                                 </TableRow>
@@ -1757,6 +1848,30 @@ export function KarigarsPage() {
                                     <TableCell className="num text-right text-muted-foreground">{r.tunch ? r.tunch.toFixed(2) : "—"}</TableCell>
                                     <TableCell className="num text-right text-muted-foreground">{r.wstg ? r.wstg.toFixed(2) : "—"}</TableCell>
                                     <TableCell className="num text-right font-black text-amber-800 dark:text-amber-300">{r.fine ? r.fine.toFixed(3) : "0.000"}</TableCell>
+                                    <TableCell className="text-center print:hidden">
+                                      <div className="flex items-center justify-center gap-1">
+                                        {r.type === "R" && (
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-6 text-[11px] px-2 gap-1 border-amber-300 text-amber-900 bg-amber-50 dark:bg-slate-900 font-bold hover:bg-amber-100 hover:text-amber-950 shrink-0"
+                                            title="Send this item to Step 2: Jadau & Polish"
+                                            onClick={() => handleOpenReceiveWizardForItems(selectedProfileKarigar._id || selectedProfileKarigar.code, [r], 2)}
+                                          >
+                                            <Sparkles className="size-3 text-amber-600" /> Step 2 (Jadau)
+                                          </Button>
+                                        )}
+                                        <Button
+                                          size="icon"
+                                          variant="ghost"
+                                          className="h-6 w-6 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 shrink-0"
+                                          title="Delete Metal & Restock to Inventory"
+                                          onClick={() => handleDeleteVoucherRow(r)}
+                                        >
+                                          <Trash2 className="size-3" />
+                                        </Button>
+                                      </div>
+                                    </TableCell>
                                   </TableRow>
                                 ))
                               )}
@@ -1817,12 +1932,13 @@ export function KarigarsPage() {
                                 <TableHead>Particulars</TableHead>
                                 <TableHead className="text-right">Debit</TableHead>
                                 <TableHead className="text-right">Credit</TableHead>
+                                <TableHead className="text-center print:hidden w-16">Action</TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
                               {ledgerRows.length === 0 ? (
                                 <TableRow>
-                                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                                  <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
                                     No ledger transactions recorded for {selectedProfileKarigar.name}.
                                   </TableCell>
                                 </TableRow>
@@ -1834,6 +1950,17 @@ export function KarigarsPage() {
                                     <TableCell className="font-medium">{e.particulars}</TableCell>
                                     <TableCell className="num text-right font-bold text-rose-600">{e.debit ? (e.debit > 100 ? inr(e.debit) : grams(e.debit)) : "—"}</TableCell>
                                     <TableCell className="num text-right font-bold text-emerald-600">{e.credit ? (e.credit > 100 ? inr(e.credit) : grams(e.credit)) : "—"}</TableCell>
+                                    <TableCell className="text-center print:hidden">
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-7 w-7 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+                                        title="Delete Metal & Restock to Inventory"
+                                        onClick={() => handleDeleteVoucherRow({ refNo: e.vno || e.voucher, itemName: e.particulars || "Transaction", wt: e.debit || e.credit })}
+                                      >
+                                        <Trash2 className="size-3.5" />
+                                      </Button>
+                                    </TableCell>
                                   </TableRow>
                                 ))
                               )}
@@ -2436,8 +2563,25 @@ export function KarigarsPage() {
       {/* 3-STEP KARIGAR RECEIPT & INVENTORY INWARD WIZARD */}
       <KarigarReceiveWizardModal
         open={isReceiveWizardOpen}
-        onOpenChange={setIsReceiveWizardOpen}
-        onSuccess={loadData}
+        onOpenChange={(op) => {
+          setIsReceiveWizardOpen(op);
+          if (!op) {
+            setWizardInitialItems([]);
+            setWizardInitialStep(1);
+            setWizardInitialKarigarId("");
+          }
+        }}
+        onSuccess={async () => {
+          await loadData();
+          if (selectedProfileKarigar) {
+            const id = selectedProfileKarigar._id || selectedProfileKarigar.code || selectedProfileKarigar.name;
+            const updatedProfile = await getKarigarProfileApi(id);
+            if (updatedProfile) setProfileData(updatedProfile);
+          }
+        }}
+        defaultKarigarId={wizardInitialKarigarId}
+        initialStep={wizardInitialStep}
+        initialItems={wizardInitialItems}
       />
     </div>
   );

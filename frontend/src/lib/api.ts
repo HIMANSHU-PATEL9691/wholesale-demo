@@ -536,6 +536,12 @@ export async function createKarigarReceiveVoucherApi(voucher: any) {
   });
 }
 
+export async function deleteKarigarVoucherApi(id: string) {
+  return fetchApi<any>(`/karigar-vouchers/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
 export async function createMultiKarigarProductionSettleApi(payload: any) {
   return fetchApi<any>("/karigar-vouchers/multi-karigar-settle", {
     method: "POST",
