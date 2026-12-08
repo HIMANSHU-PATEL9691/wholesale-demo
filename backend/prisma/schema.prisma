@@ -1,0 +1,1306 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// A. TENANCY, AUTHENTICATION AND CONFIGURATION
+// ============================================================================
+
+enum UserRole {
+  ADMIN
+  STAFF
+  KARIGAR
+}
+
+model Tenant {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(64)
+  name      String   @db.VarChar(255)
+  fy        String   @default("FY 2026-27") @db.VarChar(32)
+  gstin     String   @default("") @db.VarChar(32)
+  pan       String   @default("") @db.VarChar(32)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  users                  User[]
+  stockLocations         StockLocation[]
+  metalRates             MetalRate[]
+  documentSequences      DocumentSequence[]
+  notifications          Notification[]
+  auditLogs              AuditLog[]
+  customers              Customer[]
+  suppliers              Supplier[]
+  karigars               Karigar[]
+  expenseHeads           ExpenseHead[]
+  inventoryLots          InventoryLot[]
+  stockMovements         StockMovement[]
+  stockAdjustments       StockAdjustment[]
+  stockTransfers         StockTransfer[]
+  invoices               Invoice[]
+  purchaseOrders         PurchaseOrder[]
+  jobworks               Jobwork[]
+  karigarVouchers        KarigarVoucher[]
+  karigarMetalLedgers    KarigarMetalLedger[]
+  ledgerEntries          LedgerEntry[]
+  universalLedgerEntries UniversalLedgerEntry[]
+
+  @@map("tenants")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  username     String    @db.VarChar(128)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  name         String    @db.VarChar(255)
+  role         UserRole  @default(STAFF)
+  karigarId    String?   @unique @map("karigar_id") @db.Uuid
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  karigar       Karigar?       @relation(fields: [karigarId], references: [id], onDelete: SetNull)
+  notifications Notification[]
+
+  @@unique([tenantId, username])
+  @@index([tenantId, role])
+  @@map("users")
+}
+
+model StockLocation {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  locationId    String   @map("location_id") @db.VarChar(64)
+  name          String   @db.VarChar(255)
+  type          String   @default("Main Store") @db.VarChar(64)
+  address       String   @default("") @db.Text
+  city          String   @default("Jaipur") @db.VarChar(128)
+  contactPerson String   @default("Rakesh Mehta") @map("contact_person") @db.VarChar(255)
+  phone         String   @default("") @db.VarChar(64)
+  isDefault     Boolean  @default(false) @map("is_default")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  inventoryLots     InventoryLot[]
+  stockMovements    StockMovement[]
+  stockAdjustments  StockAdjustment[]
+  transfersFrom     StockTransfer[]   @relation("TransferFromLocation")
+  transfersTo       StockTransfer[]   @relation("TransferToLocation")
+
+  @@unique([tenantId, locationId])
+  @@index([tenantId, isActive])
+  @@map("stock_locations")
+}
+
+model MetalRate {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  metal     String   @db.VarChar(64)
+  purity    Decimal  @default(99.9) @db.Decimal(8, 3)
+  rate      Decimal  @db.Decimal(18, 2)
+  unit      String   @default("per g") @db.VarChar(32)
+  change    Decimal  @default(0) @db.Decimal(10, 3)
+  updated   String   @default("Just now") @db.VarChar(64)
+  locked    Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, metal])
+  @@map("metal_rates")
+}
+
+model DocumentSequence {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  prefix    String   @db.VarChar(64)
+  periodKey String   @default("") @map("period_key") @db.VarChar(16)
+  lastSeq   Int      @default(0) @map("last_seq")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, prefix, periodKey])
+  @@map("document_sequences")
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  title     String   @db.VarChar(255)
+  body      String   @db.Text
+  tone      String   @default("info") @db.VarChar(64)
+  category  String   @default("System") @db.VarChar(64)
+  priority  String   @default("Normal") @db.VarChar(32)
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  branchId    String   @default("MAIN") @map("branch_id") @db.VarChar(64)
+  user        String   @db.VarChar(255)
+  userId      String   @default("") @map("user_id") @db.VarChar(128)
+  role        String   @default("Admin") @db.VarChar(64)
+  action      String   @db.VarChar(64)
+  module      String   @db.VarChar(64)
+  recordId    String   @default("") @map("record_id") @db.VarChar(128)
+  recordTitle String   @default("") @map("record_title") @db.VarChar(255)
+  oldValue    Json?    @map("old_value") @db.JsonB
+  newValue    Json?    @map("new_value") @db.JsonB
+  ipAddress   String   @default("127.0.0.1") @map("ip_address") @db.VarChar(64)
+  device      String   @default("Web Browser") @db.VarChar(255)
+  notes       String   @default("") @db.Text
+  timestamp   DateTime @default(now()) @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, timestamp(sort: Desc)])
+  @@index([tenantId, module, action])
+  @@index([tenantId, recordId])
+  @@map("audit_logs")
+}
+
+// ============================================================================
+// B. PARTY MASTER
+// ============================================================================
+
+model Customer {
+  id                    String    @id @default(uuid()) @db.Uuid
+  tenantId              String    @map("tenant_id") @db.Uuid
+  code                  String    @db.VarChar(64)
+  acNo                  String    @default("") @map("ac_no") @db.VarChar(64)
+  name                  String    @db.VarChar(255)
+  shopName              String    @default("") @map("shop_name") @db.VarChar(255)
+  type                  String    @default("Customer") @db.VarChar(64)
+  group                 String    @default("CUSTOMER") @db.VarChar(64)
+  city                  String    @default("") @db.VarChar(128)
+  state                 String    @default("") @db.VarChar(128)
+  pincode               String    @default("") @db.VarChar(32)
+  address               String    @default("") @db.Text
+  phone                 String    @default("") @db.VarChar(64)
+  mobile                String    @default("") @db.VarChar(64)
+  whatsapp              String    @default("") @db.VarChar(64)
+  email                 String    @default("") @db.VarChar(255)
+  contactPerson         String    @default("") @map("contact_person") @db.VarChar(255)
+  gstin                 String    @default("") @db.VarChar(32)
+  pan                   String    @default("") @db.VarChar(32)
+  status                String    @default("Active") @db.VarChar(32)
+  credit                Decimal   @default(0) @db.Decimal(18, 2)
+  creditLimit           Decimal   @default(500000) @map("credit_limit") @db.Decimal(18, 2)
+  paymentTerms          Int       @default(30) @map("payment_terms")
+  outstanding           Decimal   @default(0) @db.Decimal(18, 2)
+  openingBalanceType    String    @default("Receivable") @map("opening_balance_type") @db.VarChar(32)
+  goldBalance           Decimal   @default(0) @map("gold_balance") @db.Decimal(14, 3)
+  silverBalance         Decimal   @default(0) @map("silver_balance") @db.Decimal(14, 3)
+  openingGoldFine       Decimal   @default(0) @map("opening_gold_fine") @db.Decimal(14, 3)
+  openingGoldFineType   String    @default("Dr") @map("opening_gold_fine_type") @db.VarChar(16)
+  openingSilverFine     Decimal   @default(0) @map("opening_silver_fine") @db.Decimal(14, 3)
+  openingSilverFineType String    @default("Dr") @map("opening_silver_fine_type") @db.VarChar(16)
+  openingAmount         Decimal   @default(0) @map("opening_amount") @db.Decimal(18, 2)
+  openingAmountType     String    @default("Dr") @map("opening_amount_type") @db.VarChar(16)
+  openingBalDate        DateTime? @map("opening_bal_date") @db.Date
+  openingProfitPercent  Decimal   @default(0) @map("opening_profit_percent") @db.Decimal(8, 3)
+  totalSales            Decimal   @default(0) @map("total_sales") @db.Decimal(18, 2)
+  totalPurchases        Decimal   @default(0) @map("total_purchases") @db.Decimal(18, 2)
+  totalJama             Decimal   @default(0) @map("total_jama") @db.Decimal(18, 2)
+  totalDiya             Decimal   @default(0) @map("total_diya") @db.Decimal(18, 2)
+  totalGoldReceived     Decimal   @default(0) @map("total_gold_received") @db.Decimal(14, 3)
+  totalGoldIssued       Decimal   @default(0) @map("total_gold_issued") @db.Decimal(14, 3)
+  totalSilverReceived   Decimal   @default(0) @map("total_silver_received") @db.Decimal(14, 3)
+  totalSilverIssued     Decimal   @default(0) @map("total_silver_issued") @db.Decimal(14, 3)
+  advanceBalance        Decimal   @default(0) @map("advance_balance") @db.Decimal(18, 2)
+  avatarUrl             String    @default("") @map("avatar_url") @db.Text
+  notes                 String    @default("") @db.Text
+  isActive              Boolean   @default(true) @map("is_active")
+  createdBy             String    @default("System Admin") @map("created_by") @db.VarChar(255)
+  updatedBy             String    @default("System Admin") @map("updated_by") @db.VarChar(255)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  invoices      Invoice[]
+  ledgerEntries LedgerEntry[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, name])
+  @@index([tenantId, phone])
+  @@index([tenantId, group])
+  @@index([tenantId, isActive, createdAt(sort: Desc)])
+  @@map("customers")
+}
+
+model ExpenseHead {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  code            String   @db.VarChar(64)
+  name            String   @db.VarChar(255)
+  group           String   @default("EXPENSES (DIRECT)") @db.VarChar(64)
+  openingCash     Decimal  @default(0) @map("opening_cash") @db.Decimal(18, 2)
+  openingCashType String   @default("Dr") @map("opening_cash_type") @db.VarChar(16)
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  ledgerEntries LedgerEntry[]
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, name])
+  @@map("expense_heads")
+}
+
+model Supplier {
+  id                    String    @id @default(uuid()) @db.Uuid
+  tenantId              String    @map("tenant_id") @db.Uuid
+  code                  String    @db.VarChar(64)
+  acNo                  String    @default("") @map("ac_no") @db.VarChar(64)
+  name                  String    @db.VarChar(255)
+  firmName              String    @default("") @map("firm_name") @db.VarChar(255)
+  type                  String    @default("Bullion Dealer") @db.VarChar(64)
+  group                 String    @default("SUPPLIER") @db.VarChar(64)
+  city                  String    @default("") @db.VarChar(128)
+  state                 String    @default("") @db.VarChar(128)
+  pincode               String    @default("") @db.VarChar(32)
+  address               String    @default("") @db.Text
+  phone                 String    @default("") @db.VarChar(64)
+  mobile                String    @default("") @db.VarChar(64)
+  whatsapp              String    @default("") @db.VarChar(64)
+  email                 String    @default("") @db.VarChar(255)
+  contactPerson         String    @default("") @map("contact_person") @db.VarChar(255)
+  gstin                 String    @default("") @db.VarChar(32)
+  pan                   String    @default("") @db.VarChar(32)
+  status                String    @default("Active") @db.VarChar(32)
+  outstanding           Decimal   @default(0) @db.Decimal(18, 2)
+  openingCash           Decimal   @default(0) @map("opening_cash") @db.Decimal(18, 2)
+  openingCashType       String    @default("Dr") @map("opening_cash_type") @db.VarChar(16)
+  fineGoldBalance       Decimal   @default(0) @map("fine_gold_balance") @db.Decimal(14, 3)
+  openingGold           Decimal   @default(0) @map("opening_gold") @db.Decimal(14, 3)
+  openingGoldType       String    @default("Dr") @map("opening_gold_type") @db.VarChar(16)
+  silverFineBalance     Decimal   @default(0) @map("silver_fine_balance") @db.Decimal(14, 3)
+  silverFineOpening     Decimal   @default(0) @map("silver_fine_opening") @db.Decimal(14, 3)
+  silverFineType        String    @default("Dr") @map("silver_fine_type") @db.VarChar(16)
+  balDate               DateTime? @map("bal_date") @db.Date
+  profitPercent         Decimal   @default(0) @map("profit_percent") @db.Decimal(8, 3)
+  bankDetails           String    @default("") @map("bank_details") @db.Text
+  remarks               String    @default("") @db.Text
+  isActive              Boolean   @default(true) @map("is_active")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  purchaseOrders PurchaseOrder[]
+  inventoryLots  InventoryLot[]
+  subKarigars    Karigar[]
+  ledgerEntries  LedgerEntry[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, name])
+  @@index([tenantId, isActive, createdAt(sort: Desc)])
+  @@map("suppliers")
+}
+
+model Karigar {
+  id                 String    @id @default(uuid()) @db.Uuid
+  tenantId           String    @map("tenant_id") @db.Uuid
+  code               String    @db.VarChar(64)
+  name               String    @db.VarChar(255)
+  username           String    @default("") @db.VarChar(128)
+  phone              String    @default("") @db.VarChar(64)
+  specialization     String    @default("General Ornaments") @db.VarChar(255)
+  status             String    @default("Active") @db.VarChar(32)
+  goldIssued         Decimal   @default(0) @map("gold_issued") @db.Decimal(14, 3)
+  goldReturned       Decimal   @default(0) @map("gold_returned") @db.Decimal(14, 3)
+  jobCount           Int       @default(0) @map("job_count")
+  jobMaterialBalance Decimal   @default(0) @map("job_material_balance") @db.Decimal(14, 3)
+  fineGoldKhata      Decimal   @default(0) @map("fine_gold_khata") @db.Decimal(14, 3)
+  silverFineKhata    Decimal   @default(0) @map("silver_fine_khata") @db.Decimal(14, 3)
+  diamondKhataCarats Decimal   @default(0) @map("diamond_khata_carats") @db.Decimal(14, 3)
+  diamondKhataPcs    Int       @default(0) @map("diamond_khata_pcs")
+  cashKhataBalance   Decimal   @default(0) @map("cash_khata_balance") @db.Decimal(18, 2)
+  openingFineGold    Decimal   @default(0) @map("opening_fine_gold") @db.Decimal(14, 3)
+  openingCash        Decimal   @default(0) @map("opening_cash") @db.Decimal(18, 2)
+  balDate            DateTime? @map("bal_date") @db.Date
+  castingRatePerGm   Decimal   @default(2.0) @map("casting_rate_per_gm") @db.Decimal(12, 2)
+  settingRatePerPc   Decimal   @default(15.0) @map("setting_rate_per_pc") @db.Decimal(12, 2)
+  polishingRatePerGm Decimal   @default(1.0) @map("polishing_rate_per_gm") @db.Decimal(12, 2)
+  isSubSupplier      Boolean   @default(false) @map("is_sub_supplier")
+  parentSupplierId   String?   @map("parent_supplier_id") @db.Uuid
+  parentSupplierName String    @default("") @map("parent_supplier_name") @db.VarChar(255)
+  isActive           Boolean   @default(true) @map("is_active")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  parentSupplier      Supplier?            @relation(fields: [parentSupplierId], references: [id], onDelete: SetNull)
+  userAccount         User?
+  primaryJobworks     Jobwork[]            @relation("PrimaryKarigar")
+  currentJobworks     Jobwork[]            @relation("CurrentKarigar")
+  jobworkStages       JobworkStage[]
+  karigarVouchers     KarigarVoucher[]
+  karigarMetalLedgers KarigarMetalLedger[]
+  ledgerEntries       LedgerEntry[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isSubSupplier])
+  @@index([tenantId, isActive, createdAt(sort: Desc)])
+  @@map("karigars")
+}
+
+// ============================================================================
+// C. INVENTORY
+// ============================================================================
+
+model InventoryLot {
+  id                 String    @id @default(uuid()) @db.Uuid
+  tenantId           String    @map("tenant_id") @db.Uuid
+  lot                String    @db.VarChar(128)
+  sku                String    @default("") @db.VarChar(128)
+  barcode            String    @default("") @db.VarChar(128)
+  itemName           String    @default("") @map("item_name") @db.VarChar(255)
+  productCode        String    @default("") @map("product_code") @db.VarChar(128)
+  category           String    @default("Gold Jewellery") @db.VarChar(128)
+  subCategory        String    @default("Necklace") @map("sub_category") @db.VarChar(128)
+  brand              String    @default("Ankit Jewellers") @db.VarChar(128)
+  collectionName     String    @default("Bridal 2026") @map("collection_name") @db.VarChar(128)
+  designNumber       String    @default("") @map("design_number") @db.VarChar(128)
+  hsnSac             String    @default("7113") @map("hsn_sac") @db.VarChar(32)
+  gstRate            Decimal   @default(3.0) @map("gst_rate") @db.Decimal(8, 3)
+  unit               String    @default("Pcs") @db.VarChar(32)
+  productType        String    @default("Finished Product") @map("product_type") @db.VarChar(64)
+  metal              String    @default("Gold") @db.VarChar(64)
+  purity             String    @default("916 (22K)") @db.VarChar(64)
+  stamp              String    @default("22K") @db.VarChar(64)
+  tunch              Decimal   @default(91.6) @db.Decimal(8, 3)
+  wstg               Decimal   @default(0) @db.Decimal(8, 3)
+  goldFineWeight     Decimal   @default(0) @map("gold_fine_weight") @db.Decimal(14, 3)
+  silverFineWeight   Decimal   @default(0) @map("silver_fine_weight") @db.Decimal(14, 3)
+  grossWeight        Decimal   @default(0) @map("gross_weight") @db.Decimal(14, 3)
+  weight             Decimal   @default(0) @db.Decimal(14, 3)
+  lessWeight         Decimal   @default(0) @map("less_weight") @db.Decimal(14, 3)
+  stoneWeight        Decimal   @default(0) @map("stone_weight") @db.Decimal(14, 3)
+  stoneType          String    @default("") @map("stone_type") @db.VarChar(128)
+  stoneQuantity      Int       @default(0) @map("stone_quantity")
+  makingCharge       Decimal   @default(0) @map("making_charge") @db.Decimal(18, 2)
+  makingChargeType   String    @default("Per Gram") @map("making_charge_type") @db.VarChar(32)
+  ratePerGram        Decimal   @default(0) @map("rate_per_gram") @db.Decimal(18, 2)
+  labourRate         Decimal   @default(0) @map("labour_rate") @db.Decimal(18, 2)
+  labourOn           String    @default("Wt") @map("labour_on") @db.VarChar(16)
+  otherCharges       Decimal   @default(0) @map("other_charges") @db.Decimal(18, 2)
+  size               String    @default("") @db.VarChar(64)
+  color              String    @default("Yellow Gold") @db.VarChar(64)
+  finish             String    @default("Glossy") @db.VarChar(64)
+  gender             String    @default("Unisex") @db.VarChar(32)
+  occasion           String    @default("Bridal/Wedding") @db.VarChar(128)
+  itemType           String    @default("General") @map("item_type") @db.VarChar(64)
+  stockMethod        String    @default("Default") @map("stock_method") @db.VarChar(64)
+  usedInStuding      Boolean   @default(false) @map("used_in_studing")
+  allowedLossPercent Decimal   @default(0) @map("allowed_loss_percent") @db.Decimal(8, 3)
+  maintainPcStock    Boolean   @default(true) @map("maintain_pc_stock")
+  lessDetails        Boolean   @default(true) @map("less_details")
+  addWstgPolish      Boolean   @default(true) @map("add_wstg_polish")
+  polishPercent      Decimal   @default(0) @map("polish_percent") @db.Decimal(8, 3)
+  displayInSale      Boolean   @default(true) @map("display_in_sale")
+  displayInPurchase  Boolean   @default(true) @map("display_in_purchase")
+  displayInKarigar   Boolean   @default(true) @map("display_in_karigar")
+  displayInReports   Boolean   @default(true) @map("display_in_reports")
+  material           String    @default("") @db.VarChar(128)
+  plating            String    @default("") @db.VarChar(128)
+  polish             String    @default("") @db.VarChar(128)
+  baseMetal          String    @default("") @map("base_metal") @db.VarChar(128)
+  artificialStone    String    @default("") @map("artificial_stone") @db.VarChar(128)
+  beads              String    @default("") @db.VarChar(128)
+  crystal            String    @default("") @db.VarChar(128)
+  pearl              String    @default("") @db.VarChar(128)
+  openingQuantity    Int       @default(0) @map("opening_quantity")
+  openingGrossWeight Decimal   @default(0) @map("opening_gross_weight") @db.Decimal(14, 3)
+  openingNetWeight   Decimal   @default(0) @map("opening_net_weight") @db.Decimal(14, 3)
+  openingValue       Decimal   @default(0) @map("opening_value") @db.Decimal(18, 2)
+  pieces             Int       @default(0)
+  currentGrossWeight Decimal   @default(0) @map("current_gross_weight") @db.Decimal(14, 3)
+  currentNetWeight   Decimal   @default(0) @map("current_net_weight") @db.Decimal(14, 3)
+  currentStockValue  Decimal   @default(0) @map("current_stock_value") @db.Decimal(18, 2)
+  reservedQuantity   Int       @default(0) @map("reserved_quantity")
+  availableQuantity  Int       @default(0) @map("available_quantity")
+  minimumStock       Decimal   @default(1) @map("minimum_stock") @db.Decimal(14, 3)
+  maximumStock       Decimal   @default(100) @map("maximum_stock") @db.Decimal(14, 3)
+  reorderLevel       Int       @default(5) @map("reorder_level")
+  reorderQuantity    Int       @default(10) @map("reorder_quantity")
+  warehouse          String    @default("") @db.VarChar(255)
+  locationId         String    @default("") @map("location_id") @db.VarChar(64)
+  stockLocationId    String?   @map("stock_location_id") @db.Uuid
+  supplier           String    @default("") @db.VarChar(255)
+  supplierId         String?   @map("supplier_id") @db.Uuid
+  batchNumber        String    @default("") @map("batch_number") @db.VarChar(128)
+  status             String    @default("In Stock") @db.VarChar(64)
+  remark             String    @default("") @db.Text
+  isActive           Boolean   @default(true) @map("is_active")
+  lastSaleDate       DateTime? @map("last_sale_date") @db.Timestamptz(6)
+  lastPurchaseDate   DateTime? @map("last_purchase_date") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  stockLocation       StockLocation?       @relation(fields: [stockLocationId], references: [id], onDelete: SetNull)
+  supplierRef         Supplier?            @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  stockMovements      StockMovement[]
+  stockAdjustments    StockAdjustment[]
+  stockTransferItems  StockTransferItem[]
+  invoiceItems        InvoiceItem[]
+  purchaseOrderItems  PurchaseOrderItem[]
+  sourceJobworks      Jobwork[]            @relation("JobworkSourceLot")
+  savedJobworks       Jobwork[]            @relation("JobworkSavedLot")
+  karigarVoucherItems KarigarVoucherItem[]
+
+  @@unique([tenantId, lot])
+  @@index([tenantId, barcode])
+  @@index([tenantId, sku])
+  @@index([tenantId, category])
+  @@index([tenantId, isActive, status])
+  @@map("inventory_lots")
+}
+
+model StockMovement {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  movementId      String   @map("movement_id") @db.VarChar(128)
+  lotId           String   @map("lot_id") @db.Uuid
+  productName     String   @default("") @map("product_name") @db.VarChar(255)
+  sku             String   @default("") @db.VarChar(128)
+  barcode         String   @default("") @db.VarChar(128)
+  movementType    String   @map("movement_type") @db.VarChar(64)
+  referenceType   String   @default("MANUAL") @map("reference_type") @db.VarChar(64)
+  referenceId     String   @default("") @map("reference_id") @db.VarChar(128)
+  date            DateTime @default(now()) @db.Timestamptz(6)
+  quantityIn      Int      @default(0) @map("quantity_in")
+  quantityOut     Int      @default(0) @map("quantity_out")
+  grossWeightIn   Decimal  @default(0) @map("gross_weight_in") @db.Decimal(14, 3)
+  grossWeightOut  Decimal  @default(0) @map("gross_weight_out") @db.Decimal(14, 3)
+  netWeightIn     Decimal  @default(0) @map("net_weight_in") @db.Decimal(14, 3)
+  netWeightOut    Decimal  @default(0) @map("net_weight_out") @db.Decimal(14, 3)
+  stoneWeightIn   Decimal  @default(0) @map("stone_weight_in") @db.Decimal(14, 3)
+  stoneWeightOut  Decimal  @default(0) @map("stone_weight_out") @db.Decimal(14, 3)
+  tunch           Decimal? @db.Decimal(8, 3)
+  goldFineWeight  Decimal? @map("gold_fine_weight") @db.Decimal(14, 3)
+  rate            Decimal  @default(0) @db.Decimal(18, 2)
+  unitCost        Decimal  @default(0) @map("unit_cost") @db.Decimal(18, 2)
+  totalValue      Decimal  @default(0) @map("total_value") @db.Decimal(18, 2)
+  stockLocationId String?  @map("stock_location_id") @db.Uuid
+  locationId      String   @default("") @map("location_id") @db.VarChar(64)
+  locationName    String   @default("") @map("location_name") @db.VarChar(255)
+  batchId         String   @default("") @map("batch_id") @db.VarChar(128)
+  userId          String   @default("SYSTEM") @map("user_id") @db.VarChar(128)
+  userName        String   @default("Admin") @map("user_name") @db.VarChar(255)
+  remarks         String   @default("") @db.Text
+  isCancelled     Boolean  @default(false) @map("is_cancelled")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  lot           InventoryLot   @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  stockLocation StockLocation? @relation(fields: [stockLocationId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, movementId])
+  @@index([tenantId, lotId, date])
+  @@index([tenantId, movementType, date(sort: Desc)])
+  @@index([tenantId, referenceType, referenceId])
+  @@map("stock_movements")
+}
+
+model StockAdjustment {
+  id                  String   @id @default(uuid()) @db.Uuid
+  tenantId            String   @map("tenant_id") @db.Uuid
+  adjustmentNumber    String   @map("adjustment_number") @db.VarChar(128)
+  date                DateTime @default(now()) @db.Timestamptz(6)
+  lotId               String   @map("lot_id") @db.Uuid
+  productName         String   @default("") @map("product_name") @db.VarChar(255)
+  sku                 String   @default("") @db.VarChar(128)
+  barcode             String   @default("") @db.VarChar(128)
+  stockLocationId     String?  @map("stock_location_id") @db.Uuid
+  locationId          String   @default("") @map("location_id") @db.VarChar(64)
+  locationName        String   @default("") @map("location_name") @db.VarChar(255)
+  adjustmentType      String   @map("adjustment_type") @db.VarChar(32)
+  systemQuantity      Int      @default(0) @map("system_quantity")
+  physicalQuantity    Int      @default(0) @map("physical_quantity")
+  quantityDiff        Int      @default(0) @map("quantity_diff")
+  systemGrossWeight   Decimal  @default(0) @map("system_gross_weight") @db.Decimal(14, 3)
+  physicalGrossWeight Decimal  @default(0) @map("physical_gross_weight") @db.Decimal(14, 3)
+  grossWeightDiff     Decimal  @default(0) @map("gross_weight_diff") @db.Decimal(14, 3)
+  systemNetWeight     Decimal  @default(0) @map("system_net_weight") @db.Decimal(14, 3)
+  physicalNetWeight   Decimal  @default(0) @map("physical_net_weight") @db.Decimal(14, 3)
+  netWeightDiff       Decimal  @default(0) @map("net_weight_diff") @db.Decimal(14, 3)
+  unitCost            Decimal  @default(0) @map("unit_cost") @db.Decimal(18, 2)
+  totalValueDiff      Decimal  @default(0) @map("total_value_diff") @db.Decimal(18, 2)
+  reason              String   @default("Physical Count Correction") @db.VarChar(128)
+  remarks             String   @default("") @db.Text
+  createdBy           String   @default("Admin") @map("created_by") @db.VarChar(255)
+  status              String   @default("CONFIRMED") @db.VarChar(32)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  lot           InventoryLot   @relation(fields: [lotId], references: [id], onDelete: Restrict)
+  stockLocation StockLocation? @relation(fields: [stockLocationId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, adjustmentNumber])
+  @@index([tenantId, lotId])
+  @@map("stock_adjustments")
+}
+
+model StockTransfer {
+  id                  String   @id @default(uuid()) @db.Uuid
+  tenantId            String   @map("tenant_id") @db.Uuid
+  transferNumber      String   @map("transfer_number") @db.VarChar(128)
+  date                DateTime @default(now()) @db.Timestamptz(6)
+  fromStockLocationId String?  @map("from_stock_location_id") @db.Uuid
+  fromLocationId      String   @map("from_location_id") @db.VarChar(64)
+  fromLocationName    String   @map("from_location_name") @db.VarChar(255)
+  toStockLocationId   String?  @map("to_stock_location_id") @db.Uuid
+  toLocationId        String   @map("to_location_id") @db.VarChar(64)
+  toLocationName      String   @map("to_location_name") @db.VarChar(255)
+  totalQuantity       Int      @default(0) @map("total_quantity")
+  totalGrossWeight    Decimal  @default(0) @map("total_gross_weight") @db.Decimal(14, 3)
+  totalNetWeight      Decimal  @default(0) @map("total_net_weight") @db.Decimal(14, 3)
+  totalValue          Decimal  @default(0) @map("total_value") @db.Decimal(18, 2)
+  status              String   @default("DRAFT") @db.VarChar(32)
+  createdBy           String   @default("Admin") @map("created_by") @db.VarChar(255)
+  approvedBy          String   @default("") @map("approved_by") @db.VarChar(255)
+  remarks             String   @default("") @db.Text
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  fromStockLocation StockLocation?      @relation("TransferFromLocation", fields: [fromStockLocationId], references: [id], onDelete: SetNull)
+  toStockLocation   StockLocation?      @relation("TransferToLocation", fields: [toStockLocationId], references: [id], onDelete: SetNull)
+  items             StockTransferItem[]
+
+  @@unique([tenantId, transferNumber])
+  @@index([tenantId, status])
+  @@map("stock_transfers")
+}
+
+model StockTransferItem {
+  id          String  @id @default(uuid()) @db.Uuid
+  transferId  String  @map("transfer_id") @db.Uuid
+  lotId       String  @map("lot_id") @db.Uuid
+  productName String  @default("") @map("product_name") @db.VarChar(255)
+  sku         String  @default("") @db.VarChar(128)
+  barcode     String  @default("") @db.VarChar(128)
+  quantity    Int     @default(1)
+  grossWeight Decimal @default(0) @map("gross_weight") @db.Decimal(14, 3)
+  netWeight   Decimal @default(0) @map("net_weight") @db.Decimal(14, 3)
+  unitCost    Decimal @default(0) @map("unit_cost") @db.Decimal(18, 2)
+  totalValue  Decimal @default(0) @map("total_value") @db.Decimal(18, 2)
+
+  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  lot      InventoryLot  @relation(fields: [lotId], references: [id], onDelete: Restrict)
+
+  @@index([transferId])
+  @@map("stock_transfer_items")
+}
+
+// ============================================================================
+// D. SALES AND BILLING
+// ============================================================================
+
+model Invoice {
+  id                      String    @id @default(uuid()) @db.Uuid
+  tenantId                String    @map("tenant_id") @db.Uuid
+  no                      String    @db.VarChar(64)
+  billNo                  String    @default("") @map("bill_no") @db.VarChar(64)
+  series                  String    @default("ESTIMATE") @db.VarChar(64)
+  type                    String    @default("Invoice") @db.VarChar(64)
+  date                    DateTime  @db.Date
+  customerId              String?   @map("customer_id") @db.Uuid
+  party                   String    @default("") @db.VarChar(255)
+  partyName               String    @default("") @map("party_name") @db.VarChar(255)
+  contactPerson           String    @default("") @map("contact_person") @db.VarChar(255)
+  phone                   String    @default("") @db.VarChar(64)
+  address                 String    @default("") @db.Text
+  firmName                String    @default("") @map("firm_name") @db.VarChar(255)
+  taxable                 Decimal   @default(0) @db.Decimal(18, 2)
+  subtotal                Decimal   @default(0) @db.Decimal(18, 2)
+  discount                Decimal   @default(0) @db.Decimal(18, 2)
+  oldGold                 Decimal   @default(0) @map("old_gold") @db.Decimal(18, 2)
+  roundOff                Decimal   @default(0) @map("round_off") @db.Decimal(18, 2)
+  gst                     Decimal   @default(0) @db.Decimal(18, 2)
+  total                   Decimal   @default(0) @db.Decimal(18, 2)
+  cashAmount              Decimal   @default(0) @map("cash_amount") @db.Decimal(18, 2)
+  onlineAmount            Decimal   @default(0) @map("online_amount") @db.Decimal(18, 2)
+  onlineType              String    @default("") @map("online_type") @db.VarChar(64)
+  todayMetalRate          Decimal   @default(0) @map("today_metal_rate") @db.Decimal(18, 2)
+  todayMetalType          String    @default("Gold") @map("today_metal_type") @db.VarChar(32)
+  balanceDue              Decimal   @default(0) @map("balance_due") @db.Decimal(18, 2)
+  ewb                     String    @default("—") @db.VarChar(64)
+  status                  String    @default("Unpaid") @db.VarChar(64)
+  addSundryAmount         Decimal   @default(0) @map("add_sundry_amount") @db.Decimal(18, 2)
+  lessSundryAmount        Decimal   @default(0) @map("less_sundry_amount") @db.Decimal(18, 2)
+  rateDiffSundryAmount    Decimal   @default(0) @map("rate_diff_sundry_amount") @db.Decimal(18, 2)
+  roundOffSundryAmount    Decimal   @default(0) @map("round_off_sundry_amount") @db.Decimal(18, 2)
+  customerSnapshot        Json?     @map("customer_snapshot") @db.JsonB
+  customerBalanceSnapshot Json?     @map("customer_balance_snapshot") @db.JsonB
+  extraMetadata           Json?     @map("extra_metadata") @db.JsonB
+  narration               String    @default("") @db.Text
+  isCancelled             Boolean   @default(false) @map("is_cancelled")
+  cancelledAt             DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledReason         String    @default("") @map("cancelled_reason") @db.Text
+  createdBy               String    @default("System Admin") @map("created_by") @db.VarChar(255)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant            Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customer          Customer?                 @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  items             InvoiceItem[]
+  settlements       InvoiceSettlement[]
+  ledgerEntries     LedgerEntry[]             @relation("LinkedInvoice")
+  ledgerAllocations LedgerInvoiceAllocation[]
+
+  @@unique([tenantId, no])
+  @@index([tenantId, customerId, date])
+  @@index([tenantId, isCancelled, createdAt(sort: Desc)])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id           String  @id @default(uuid()) @db.Uuid
+  invoiceId    String  @map("invoice_id") @db.Uuid
+  lotId        String? @map("lot_id") @db.Uuid
+  lineOrder    Int     @default(0) @map("line_order")
+  lineType     String  @default("S") @map("line_type") @db.VarChar(16)
+  lotCode      String  @default("") @map("lot_code") @db.VarChar(128)
+  itemName     String  @default("") @map("item_name") @db.VarChar(255)
+  description  String  @default("") @db.Text
+  stamp        String  @default("22K") @db.VarChar(64)
+  unit         String  @default("Gm") @db.VarChar(32)
+  pieces       Int     @default(1)
+  grossWeight  Decimal @default(0) @map("gross_weight") @db.Decimal(14, 3)
+  lessWeight   Decimal @default(0) @map("less_weight") @db.Decimal(14, 3)
+  netWeight    Decimal @default(0) @map("net_weight") @db.Decimal(14, 3)
+  tunch        Decimal @default(91.6) @db.Decimal(8, 3)
+  wstg         Decimal @default(0) @db.Decimal(8, 3)
+  fineGold     Decimal @default(0) @map("fine_gold") @db.Decimal(14, 3)
+  rate         Decimal @default(0) @db.Decimal(18, 2)
+  labourRate   Decimal @default(0) @map("labour_rate") @db.Decimal(18, 2)
+  labourOn     String  @default("Wt") @map("labour_on") @db.VarChar(16)
+  otherCharges Decimal @default(0) @map("other_charges") @db.Decimal(18, 2)
+  amount       Decimal @default(0) @db.Decimal(18, 2)
+  remark       String  @default("") @db.Text
+  rawData      Json?   @map("raw_data") @db.JsonB
+
+  invoice Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  lot     InventoryLot? @relation(fields: [lotId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
+  @@map("invoice_items")
+}
+
+model InvoiceSettlement {
+  id                  String   @id @default(uuid()) @db.Uuid
+  invoiceId           String   @map("invoice_id") @db.Uuid
+  settlementCategory  String   @map("settlement_category") @db.VarChar(32)
+  metalType           String   @default("Gold") @map("metal_type") @db.VarChar(32)
+  item                String   @default("") @db.VarChar(255)
+  grossWeight         Decimal  @default(0) @map("gross_weight") @db.Decimal(14, 3)
+  netWeight           Decimal  @default(0) @map("net_weight") @db.Decimal(14, 3)
+  touch               Decimal  @default(100) @db.Decimal(8, 3)
+  wstg                Decimal  @default(0) @db.Decimal(8, 3)
+  fineWeight          Decimal  @default(0) @map("fine_weight") @db.Decimal(14, 3)
+  fineGold            Decimal  @default(0) @map("fine_gold") @db.Decimal(14, 3)
+  fineSilver          Decimal  @default(0) @map("fine_silver") @db.Decimal(14, 3)
+  rate                Decimal  @default(0) @db.Decimal(18, 2)
+  amount              Decimal  @default(0) @db.Decimal(18, 2)
+  vno                 String   @default("") @db.VarChar(64)
+  settlementDate      String   @default("") @map("settlement_date") @db.VarChar(32)
+  isConvertedFromCash Boolean  @default(false) @map("is_converted_from_cash")
+  remarks             String   @default("") @db.Text
+  rawData             Json?    @map("raw_data") @db.JsonB
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, settlementCategory])
+  @@map("invoice_settlements")
+}
+
+// ============================================================================
+// E. PURCHASES
+// ============================================================================
+
+model PurchaseOrder {
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  no              String    @db.VarChar(64)
+  series          String    @default("PURCHASE M") @db.VarChar(64)
+  date            DateTime  @db.Date
+  billNo          String    @default("") @map("bill_no") @db.VarChar(64)
+  supplierId      String?   @map("supplier_id") @db.Uuid
+  supplier        String    @db.VarChar(255)
+  partyDetails    Json?     @map("party_details") @db.JsonB
+  narration       String    @default("") @db.Text
+  isFinalVoucher  Boolean   @default(true) @map("is_final_voucher")
+  itemName        String    @default("Inward Bullion Stock") @map("item_name") @db.VarChar(512)
+  metal           String    @default("Gold") @db.VarChar(64)
+  purity          String    @default("916 (22K)") @db.VarChar(64)
+  weight          Decimal   @default(0) @db.Decimal(14, 3)
+  fineGoldWeight  Decimal   @default(0) @map("fine_gold_weight") @db.Decimal(14, 3)
+  issuedWeight    Decimal   @default(0) @map("issued_weight") @db.Decimal(14, 3)
+  remainingWeight Decimal   @default(0) @map("remaining_weight") @db.Decimal(14, 3)
+  pieces          Int       @default(1)
+  rate            Decimal   @default(0) @db.Decimal(18, 2)
+  amount          Decimal   @default(0) @db.Decimal(18, 2)
+  sundryCharges   Json?     @map("sundry_charges") @db.JsonB
+  taxDetails      Json?     @map("tax_details") @db.JsonB
+  previousBalance Decimal   @default(0) @map("previous_balance") @db.Decimal(18, 2)
+  closingBalance  Decimal   @default(0) @map("closing_balance") @db.Decimal(18, 2)
+  paidAmount      Decimal   @default(0) @map("paid_amount") @db.Decimal(18, 2)
+  pendingAmount   Decimal   @default(0) @map("pending_amount") @db.Decimal(18, 2)
+  paymentStatus   String    @default("UNPAID") @map("payment_status") @db.VarChar(32)
+  paymentMode     String    @default("CASH") @map("payment_mode") @db.VarChar(64)
+  paymentAccount  String    @default("CASH") @map("payment_account") @db.VarChar(128)
+  paymentRemarks  String    @default("") @map("payment_remarks") @db.Text
+  stage           String    @default("Bullion Inward") @db.VarChar(64)
+  status          String    @default("Approved") @db.VarChar(64)
+  jobworkRefs     Json?     @map("jobwork_refs") @db.JsonB
+  isCancelled     Boolean   @default(false) @map("is_cancelled")
+  cancelledAt     DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledReason String    @default("") @map("cancelled_reason") @db.Text
+  createdBy       String    @default("System Admin") @map("created_by") @db.VarChar(255)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant           Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  supplierRef      Supplier?                 @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  items            PurchaseOrderItem[]
+  metalSettlements PurchaseMetalSettlement[]
+  jobworks         Jobwork[]
+  ledgerEntries    LedgerEntry[]             @relation("LinkedPurchaseOrder")
+
+  @@unique([tenantId, no])
+  @@index([tenantId, supplierId, date])
+  @@index([tenantId, status, series])
+  @@index([tenantId, isCancelled, createdAt(sort: Desc)])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id               String  @id @default(uuid()) @db.Uuid
+  purchaseOrderId  String  @map("purchase_order_id") @db.Uuid
+  lotId            String? @map("lot_id") @db.Uuid
+  lineOrder        Int     @default(0) @map("line_order")
+  itemName         String  @map("item_name") @db.VarChar(255)
+  stamp            String  @default("22K") @db.VarChar(64)
+  remarks          String  @default("") @db.Text
+  qty              Int     @default(1)
+  unit             String  @default("Gm") @db.VarChar(32)
+  grossWeight      Decimal @default(0) @map("gross_weight") @db.Decimal(14, 3)
+  lessWeight       Decimal @default(0) @map("less_weight") @db.Decimal(14, 3)
+  netWeight        Decimal @default(0) @map("net_weight") @db.Decimal(14, 3)
+  tunch            Decimal @default(91.6) @db.Decimal(8, 3)
+  wstg             Decimal @default(0) @db.Decimal(8, 3)
+  goldFineWeight   Decimal @default(0) @map("gold_fine_weight") @db.Decimal(14, 3)
+  silverFineWeight Decimal @default(0) @map("silver_fine_weight") @db.Decimal(14, 3)
+  rate             Decimal @default(0) @db.Decimal(18, 2)
+  labourRate       Decimal @default(0) @map("labour_rate") @db.Decimal(18, 2)
+  on               String  @default("Wt") @db.VarChar(16)
+  otherCharges     Decimal @default(0) @map("other_charges") @db.Decimal(18, 2)
+  discountPercent  Decimal @default(0) @map("discount_percent") @db.Decimal(8, 3)
+  discountAmount   Decimal @default(0) @map("discount_amount") @db.Decimal(18, 2)
+  total            Decimal @default(0) @db.Decimal(18, 2)
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  lot           InventoryLot? @relation(fields: [lotId], references: [id], onDelete: SetNull)
+
+  @@index([purchaseOrderId])
+  @@map("purchase_order_items")
+}
+
+model PurchaseMetalSettlement {
+  id                 String  @id @default(uuid()) @db.Uuid
+  purchaseOrderId    String  @map("purchase_order_id") @db.Uuid
+  settlementCategory String  @map("settlement_category") @db.VarChar(32)
+  bhavType           String  @default("Purchase") @map("bhav_type") @db.VarChar(32)
+  metalType          String  @default("GOLD") @map("metal_type") @db.VarChar(32)
+  grossWeight        Decimal @default(0) @map("gross_weight") @db.Decimal(14, 3)
+  tunch              Decimal @default(100) @db.Decimal(8, 3)
+  fineWeight         Decimal @default(0) @map("fine_weight") @db.Decimal(14, 3)
+  rate               Decimal @default(0) @db.Decimal(18, 2)
+  amount             Decimal @default(0) @db.Decimal(18, 2)
+  pieces             Int     @default(0)
+  narration          String  @default("") @db.Text
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseOrderId])
+  @@map("purchase_metal_settlements")
+}
+
+// ============================================================================
+// F. KARIGAR AND JOBWORK
+// ============================================================================
+
+model Jobwork {
+  id                          String    @id @default(uuid()) @db.Uuid
+  tenantId                    String    @map("tenant_id") @db.Uuid
+  jobNo                       String    @map("job_no") @db.VarChar(64)
+  karigarId                   String    @map("karigar_id") @db.Uuid
+  karigarName                 String    @map("karigar_name") @db.VarChar(255)
+  karigar1Role                String    @default("Casting & Moulding") @map("karigar1_role") @db.VarChar(128)
+  karigar1Instruction         String    @default("") @map("karigar1_instruction") @db.Text
+  karigar2Id                  String    @default("") @map("karigar2_id") @db.VarChar(128)
+  karigar2Name                String    @default("") @map("karigar2_name") @db.VarChar(255)
+  karigar2Role                String    @default("Setting & Stone Work") @map("karigar2_role") @db.VarChar(128)
+  karigar2Instruction         String    @default("") @map("karigar2_instruction") @db.Text
+  karigar3Id                  String    @default("") @map("karigar3_id") @db.VarChar(128)
+  karigar3Name                String    @default("") @map("karigar3_name") @db.VarChar(255)
+  karigar3Role                String    @default("Polishing & Hallmarking") @map("karigar3_role") @db.VarChar(128)
+  karigar3Instruction         String    @default("") @map("karigar3_instruction") @db.Text
+  purchaseOrderId             String?   @map("purchase_order_id") @db.Uuid
+  purchaseRefNo               String    @default("") @map("purchase_ref_no") @db.VarChar(64)
+  targetPurity                String    @default("22K (91.6%)") @map("target_purity") @db.VarChar(64)
+  itemName                    String    @map("item_name") @db.VarChar(255)
+  fineGoldIssued              Decimal   @default(0) @map("fine_gold_issued") @db.Decimal(14, 3)
+  issueDate                   DateTime  @map("issue_date") @db.Date
+  expectedDate                String    @default("") @map("expected_date") @db.VarChar(32)
+  status                      String    @default("Issued / In Production") @db.VarChar(64)
+  currentStage                Int       @default(1) @map("current_stage")
+  sourceLotId                 String?   @map("source_lot_id") @db.Uuid
+  currentKarigarId            String?   @map("current_karigar_id") @db.Uuid
+  currentKarigarName          String    @default("") @map("current_karigar_name") @db.VarChar(255)
+  currentJobMaterialGross     Decimal   @default(0) @map("current_job_material_gross") @db.Decimal(14, 3)
+  currentJobMaterialFine      Decimal   @default(0) @map("current_job_material_fine") @db.Decimal(14, 3)
+  pieces                      Int       @default(0)
+  grossWeight                 Decimal   @default(0) @map("gross_weight") @db.Decimal(14, 3)
+  lessWeight                  Decimal   @default(0) @map("less_weight") @db.Decimal(14, 3)
+  netWeight                   Decimal   @default(0) @map("net_weight") @db.Decimal(14, 3)
+  touchPurity                 Decimal   @default(91.6) @map("touch_purity") @db.Decimal(8, 3)
+  labourPercentage            Decimal   @default(0) @map("labour_percentage") @db.Decimal(8, 3)
+  fineGoldReturned            Decimal   @default(0) @map("fine_gold_returned") @db.Decimal(14, 3)
+  wastage                     Decimal   @default(0) @db.Decimal(14, 3)
+  returnDate                  String    @default("") @map("return_date") @db.VarChar(32)
+  savedLotId                  String?   @map("saved_lot_id") @db.Uuid
+  pureGoldIssued              Decimal   @default(0) @map("pure_gold_issued") @db.Decimal(14, 3)
+  stage1MetalAdded            Decimal   @default(0) @map("stage1_metal_added") @db.Decimal(14, 3)
+  stage1Touch                 Decimal   @default(99.5) @map("stage1_touch") @db.Decimal(8, 3)
+  stage1Labour                Decimal   @default(0) @map("stage1_labour") @db.Decimal(8, 3)
+  stage2MetalAdded            Decimal   @default(0) @map("stage2_metal_added") @db.Decimal(14, 3)
+  stage2Touch                 Decimal   @default(91.6) @map("stage2_touch") @db.Decimal(8, 3)
+  stage2Labour                Decimal   @default(0) @map("stage2_labour") @db.Decimal(8, 3)
+  stage3GramsSubtracted       Decimal   @default(0) @map("stage3_grams_subtracted") @db.Decimal(14, 3)
+  stage3MetalAdded            Decimal   @default(0) @map("stage3_metal_added") @db.Decimal(14, 3)
+  stage3Touch                 Decimal   @default(91.6) @map("stage3_touch") @db.Decimal(8, 3)
+  stage3Labour                Decimal   @default(0) @map("stage3_labour") @db.Decimal(8, 3)
+  returnedScrapWeight         Decimal   @default(0) @map("returned_scrap_weight") @db.Decimal(14, 3)
+  returnedScrapPurity         Decimal   @default(91.6) @map("returned_scrap_purity") @db.Decimal(8, 3)
+  originalGoldLeftWithKarigar Decimal   @default(0) @map("original_gold_left_with_karigar") @db.Decimal(14, 3)
+  huidDetails                 Json?     @map("huid_details") @db.JsonB
+  labourBilling               Json?     @map("labour_billing") @db.JsonB
+  reconciliation              Json?     @db.JsonB
+  isCancelled                 Boolean   @default(false) @map("is_cancelled")
+  createdAt                   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  karigar             Karigar              @relation("PrimaryKarigar", fields: [karigarId], references: [id], onDelete: Restrict)
+  currentKarigar      Karigar?             @relation("CurrentKarigar", fields: [currentKarigarId], references: [id], onDelete: SetNull)
+  purchaseOrder       PurchaseOrder?       @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
+  sourceLot           InventoryLot?        @relation("JobworkSourceLot", fields: [sourceLotId], references: [id], onDelete: SetNull)
+  savedLot            InventoryLot?        @relation("JobworkSavedLot", fields: [savedLotId], references: [id], onDelete: SetNull)
+  stages              JobworkStage[]
+  stageChallans       JobworkStageChallan[]
+  stoneDetails        JobworkStone[]
+  karigarMetalLedgers KarigarMetalLedger[]
+
+  @@unique([tenantId, jobNo])
+  @@index([tenantId, karigarId, status])
+  @@index([tenantId, isCancelled, createdAt(sort: Desc)])
+  @@map("jobworks")
+}
+
+model JobworkStage {
+  id                String  @id @default(uuid()) @db.Uuid
+  jobworkId         String  @map("jobwork_id") @db.Uuid
+  stageNo           Int     @map("stage_no")
+  stageName         String  @default("Casting") @map("stage_name") @db.VarChar(128)
+  karigarId         String  @map("karigar_id") @db.Uuid
+  karigarName       String  @map("karigar_name") @db.VarChar(255)
+  receivedWeight    Decimal @default(0) @map("received_weight") @db.Decimal(14, 3)
+  addedWeight       Decimal @default(0) @map("added_weight") @db.Decimal(14, 3)
+  subtractedWeight  Decimal @default(0) @map("subtracted_weight") @db.Decimal(14, 3)
+  lossWeight        Decimal @default(0) @map("loss_weight") @db.Decimal(14, 3)
+  forwardedWeight   Decimal @default(0) @map("forwarded_weight") @db.Decimal(14, 3)
+  tunch             Decimal @default(91.6) @db.Decimal(8, 3)
+  fineGoldForwarded Decimal @default(0) @map("fine_gold_forwarded") @db.Decimal(14, 3)
+  khataImpact       Decimal @default(0) @map("khata_impact") @db.Decimal(14, 3)
+  receivedAt        String  @default("") @map("received_at") @db.VarChar(64)
+  forwardedAt       String  @default("") @map("forwarded_at") @db.VarChar(64)
+  status            String  @default("ACTIVE") @db.VarChar(32)
+  remarks           String  @default("") @db.Text
+
+  jobwork Jobwork @relation(fields: [jobworkId], references: [id], onDelete: Cascade)
+  karigar Karigar @relation(fields: [karigarId], references: [id], onDelete: Restrict)
+
+  @@index([jobworkId, stageNo])
+  @@map("jobwork_stages")
+}
+
+model JobworkStageChallan {
+  id                 String  @id @default(uuid()) @db.Uuid
+  jobworkId          String  @map("jobwork_id") @db.Uuid
+  challanNo          String  @map("challan_no") @db.VarChar(64)
+  stageNo            Int     @default(1) @map("stage_no")
+  fromKarigarId      String  @default("") @map("from_karigar_id") @db.VarChar(128)
+  fromKarigarName    String  @default("") @map("from_karigar_name") @db.VarChar(255)
+  toKarigarId        String  @default("") @map("to_karigar_id") @db.VarChar(128)
+  toKarigarName      String  @default("") @map("to_karigar_name") @db.VarChar(255)
+  stageRole          String  @default("Casting") @map("stage_role") @db.VarChar(128)
+  grossWeightSent    Decimal @default(0) @map("gross_weight_sent") @db.Decimal(14, 3)
+  netWeightSent      Decimal @default(0) @map("net_weight_sent") @db.Decimal(14, 3)
+  touchPurity        Decimal @default(91.6) @map("touch_purity") @db.Decimal(8, 3)
+  fineGoldEquivalent Decimal @default(0) @map("fine_gold_equivalent") @db.Decimal(14, 3)
+  issuedDate         String  @default("") @map("issued_date") @db.VarChar(32)
+  status             String  @default("Handed Over") @db.VarChar(64)
+  remarks            String  @default("") @db.Text
+
+  jobwork Jobwork @relation(fields: [jobworkId], references: [id], onDelete: Cascade)
+
+  @@index([jobworkId])
+  @@map("jobwork_stage_challans")
+}
+
+model JobworkStone {
+  id               String  @id @default(uuid()) @db.Uuid
+  jobworkId        String  @map("jobwork_id") @db.Uuid
+  stoneType        String  @default("CZ") @map("stone_type") @db.VarChar(64)
+  totalPcsIssued   Int     @default(0) @map("total_pcs_issued")
+  totalPcsSet      Int     @default(0) @map("total_pcs_set")
+  pcsBroken        Int     @default(0) @map("pcs_broken")
+  weightGms        Decimal @default(0) @map("weight_gms") @db.Decimal(14, 3)
+  stoneRatePerPc   Decimal @default(0) @map("stone_rate_per_pc") @db.Decimal(18, 2)
+  totalStoneAmount Decimal @default(0) @map("total_stone_amount") @db.Decimal(18, 2)
+
+  jobwork Jobwork @relation(fields: [jobworkId], references: [id], onDelete: Cascade)
+
+  @@index([jobworkId])
+  @@map("jobwork_stones")
+}
+
+model KarigarVoucher {
+  id                 String   @id @default(uuid()) @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  voucherType        String   @map("voucher_type") @db.VarChar(16)
+  series             String   @default("STK ISSUE M") @db.VarChar(64)
+  billNo             String   @map("bill_no") @db.VarChar(64)
+  date               DateTime @db.Date
+  karigarId          String   @map("karigar_id") @db.Uuid
+  karigarName        String   @map("karigar_name") @db.VarChar(255)
+  groupName          String   @default("KARIGAR") @map("group_name") @db.VarChar(64)
+  isFinalVoucher     Boolean  @default(true) @map("is_final_voucher")
+  isPendingStage     Boolean  @default(false) @map("is_pending_stage")
+  stageStatus        String   @default("NONE") @map("stage_status") @db.VarChar(32)
+  narration          String   @default("") @db.Text
+  totalGrossWeight   Decimal  @default(0) @map("total_gross_weight") @db.Decimal(14, 3)
+  totalLessWeight    Decimal  @default(0) @map("total_less_weight") @db.Decimal(14, 3)
+  totalNetWeight     Decimal  @default(0) @map("total_net_weight") @db.Decimal(14, 3)
+  totalDiamondWeight Decimal  @default(0) @map("total_diamond_weight") @db.Decimal(14, 3)
+  totalDiamondPcs    Int      @default(0) @map("total_diamond_pcs")
+  totalFineGold      Decimal  @default(0) @map("total_fine_gold") @db.Decimal(14, 3)
+  totalLabour        Decimal  @default(0) @map("total_labour") @db.Decimal(18, 2)
+  totalAmount        Decimal  @default(0) @map("total_amount") @db.Decimal(18, 2)
+  lastBalance        Decimal  @default(0) @map("last_balance") @db.Decimal(14, 3)
+  netBalance         Decimal  @default(0) @map("net_balance") @db.Decimal(14, 3)
+  openingDiaWeight   Decimal  @default(0) @map("opening_dia_weight") @db.Decimal(14, 3)
+  closingDiaWeight   Decimal  @default(0) @map("closing_dia_weight") @db.Decimal(14, 3)
+  openingDiaPcs      Int      @default(0) @map("opening_dia_pcs")
+  closingDiaPcs      Int      @default(0) @map("closing_dia_pcs")
+  isCancelled        Boolean  @default(false) @map("is_cancelled")
+  createdBy          String   @default("System Admin") @map("created_by") @db.VarChar(255)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  karigar             Karigar              @relation(fields: [karigarId], references: [id], onDelete: Restrict)
+  items               KarigarVoucherItem[]
+  karigarMetalLedgers KarigarMetalLedger[]
+
+  @@unique([tenantId, billNo])
+  @@index([tenantId, karigarId, voucherType])
+  @@index([tenantId, isCancelled, createdAt(sort: Desc)])
+  @@map("karigar_vouchers")
+}
+
+model KarigarVoucherItem {
+  id            String  @id @default(uuid()) @db.Uuid
+  voucherId     String  @map("voucher_id") @db.Uuid
+  sourceLotId   String? @map("source_lot_id") @db.Uuid
+  sourceLotCode String  @default("") @map("source_lot_code") @db.VarChar(128)
+  tagNo         String  @default("") @map("tag_no") @db.VarChar(128)
+  itemName      String  @map("item_name") @db.VarChar(255)
+  category      String  @default("Gold Jewellery") @db.VarChar(128)
+  pieces        Int     @default(0)
+  remarks       String  @default("") @db.Text
+  stamp         String  @default("") @db.VarChar(64)
+  grossWeight   Decimal @default(0) @map("gross_weight") @db.Decimal(14, 3)
+  lessWeight    Decimal @default(0) @map("less_weight") @db.Decimal(14, 3)
+  netWeight     Decimal @default(0) @map("net_weight") @db.Decimal(14, 3)
+  tunch         Decimal @default(0) @db.Decimal(8, 3)
+  wastage       Decimal @default(0) @db.Decimal(8, 3)
+  rate          Decimal @default(0) @db.Decimal(18, 2)
+  diamondWeight Decimal @default(0) @map("diamond_weight") @db.Decimal(14, 3)
+  labour        Decimal @default(0) @db.Decimal(18, 2)
+  calcOn        String  @default("Wt") @map("calc_on") @db.VarChar(16)
+  fineGold      Decimal @default(0) @map("fine_gold") @db.Decimal(14, 3)
+  total         Decimal @default(0) @db.Decimal(18, 2)
+
+  voucher   KarigarVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  sourceLot InventoryLot?  @relation(fields: [sourceLotId], references: [id], onDelete: SetNull)
+
+  @@index([voucherId])
+  @@map("karigar_voucher_items")
+}
+
+model KarigarMetalLedger {
+  id                         String   @id @default(uuid()) @db.Uuid
+  tenantId                   String   @map("tenant_id") @db.Uuid
+  karigarId                  String   @map("karigar_id") @db.Uuid
+  karigarName                String   @map("karigar_name") @db.VarChar(255)
+  jobId                      String?  @map("job_id") @db.Uuid
+  jobNumber                  String   @default("") @map("job_number") @db.VarChar(64)
+  voucherId                  String?  @map("voucher_id") @db.Uuid
+  voucherNo                  String   @map("voucher_no") @db.VarChar(64)
+  transactionType            String   @map("transaction_type") @db.VarChar(64)
+  direction                  String   @default("NONE") @db.VarChar(16)
+  metalType                  String   @default("Gold") @map("metal_type") @db.VarChar(32)
+  grossWeight                Decimal  @default(0) @map("gross_weight") @db.Decimal(14, 3)
+  fineWeight                 Decimal  @default(0) @map("fine_weight") @db.Decimal(14, 3)
+  tunch                      Decimal  @default(99.9) @db.Decimal(8, 3)
+  quantity                   Decimal  @default(0) @db.Decimal(14, 3)
+  previousKhataBalance       Decimal  @default(0) @map("previous_khata_balance") @db.Decimal(14, 3)
+  khataBalanceAfter          Decimal  @default(0) @map("khata_balance_after") @db.Decimal(14, 3)
+  previousJobMaterialBalance Decimal  @default(0) @map("previous_job_material_balance") @db.Decimal(14, 3)
+  jobMaterialBalanceAfter    Decimal  @default(0) @map("job_material_balance_after") @db.Decimal(14, 3)
+  referenceTransactionId     String   @default("") @map("reference_transaction_id") @db.VarChar(128)
+  description                String   @default("") @db.Text
+  createdBy                  String   @default("System Admin") @map("created_by") @db.VarChar(255)
+  isCancelled                Boolean  @default(false) @map("is_cancelled")
+  createdAt                  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  karigar Karigar         @relation(fields: [karigarId], references: [id], onDelete: Restrict)
+  jobwork Jobwork?        @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  voucher KarigarVoucher? @relation(fields: [voucherId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, karigarId, createdAt(sort: Desc)])
+  @@index([tenantId, jobNumber])
+  @@index([tenantId, voucherNo])
+  @@map("karigar_metal_ledger")
+}
+
+// ============================================================================
+// G. ACCOUNTING AND LEDGERS
+// ============================================================================
+
+model LedgerEntry {
+  id                      String    @id @default(uuid()) @db.Uuid
+  tenantId                String    @map("tenant_id") @db.Uuid
+  date                    DateTime  @db.Date
+  voucher                 String    @default("") @db.VarChar(128)
+  vno                     String    @default("") @db.VarChar(128)
+  partyType               String    @default("CUSTOMER") @map("party_type") @db.VarChar(32)
+  customerId              String?   @map("customer_id") @db.Uuid
+  supplierId              String?   @map("supplier_id") @db.Uuid
+  karigarId               String?   @map("karigar_id") @db.Uuid
+  expenseHeadId           String?   @map("expense_head_id") @db.Uuid
+  partyId                 String    @default("") @map("party_id") @db.VarChar(128)
+  party                   String    @default("") @db.VarChar(255)
+  account                 String    @default("") @db.VarChar(255)
+  particulars             String    @default("") @db.Text
+  debit                   Decimal   @default(0) @db.Decimal(18, 2)
+  credit                  Decimal   @default(0) @db.Decimal(18, 2)
+  balance                 Decimal   @default(0) @db.Decimal(18, 2)
+  balanceType             String    @default("Settled") @map("balance_type") @db.VarChar(32)
+  voucherType             String    @default("Journal Voucher") @map("voucher_type") @db.VarChar(64)
+  paymentMode             String    @default("Cash") @map("payment_mode") @db.VarChar(64)
+  referenceNo             String    @default("") @map("reference_no") @db.VarChar(128)
+  linkedInvoiceId         String?   @map("linked_invoice_id") @db.Uuid
+  linkedInvoiceNo         String    @default("") @map("linked_invoice_no") @db.VarChar(64)
+  linkedPurchaseOrderId   String?   @map("linked_purchase_order_id") @db.Uuid
+  metalType               String    @default("Cash") @map("metal_type") @db.VarChar(32)
+  grossWeight             Decimal   @default(0) @map("gross_weight") @db.Decimal(14, 3)
+  purity                  Decimal   @default(100) @db.Decimal(8, 3)
+  fineWeight              Decimal   @default(0) @map("fine_weight") @db.Decimal(14, 3)
+  ratePerGram             Decimal   @default(0) @map("rate_per_gram") @db.Decimal(18, 2)
+  goldDebit               Decimal   @default(0) @map("gold_debit") @db.Decimal(14, 3)
+  goldCredit              Decimal   @default(0) @map("gold_credit") @db.Decimal(14, 3)
+  goldBalance             Decimal   @default(0) @map("gold_balance") @db.Decimal(14, 3)
+  goldBalanceType         String    @default("Gold Settled") @map("gold_balance_type") @db.VarChar(32)
+  silverDebit             Decimal   @default(0) @map("silver_debit") @db.Decimal(14, 3)
+  silverCredit            Decimal   @default(0) @map("silver_credit") @db.Decimal(14, 3)
+  silverBalance           Decimal   @default(0) @map("silver_balance") @db.Decimal(14, 3)
+  silverBalanceType       String    @default("Silver Settled") @map("silver_balance_type") @db.VarChar(32)
+  silverGrossWeight       Decimal   @default(0) @map("silver_gross_weight") @db.Decimal(14, 3)
+  silverNetWeight         Decimal   @default(0) @map("silver_net_weight") @db.Decimal(14, 3)
+  silverFineWeight        Decimal   @default(0) @map("silver_fine_weight") @db.Decimal(14, 3)
+  silverTouch             Decimal   @default(100) @map("silver_touch") @db.Decimal(8, 3)
+  silverRate              Decimal   @default(0) @map("silver_rate") @db.Decimal(18, 2)
+  sourceType              String    @default("") @map("source_type") @db.VarChar(64)
+  sourceId                String    @default("") @map("source_id") @db.VarChar(128)
+  settlementId            String    @default("") @map("settlement_id") @db.VarChar(128)
+  settlementDetails       Json?     @map("settlement_details") @db.JsonB
+  reversalOfTransactionId String?   @map("reversal_of_transaction_id") @db.Uuid
+  reversalReason          String    @default("") @map("reversal_reason") @db.Text
+  isReversed              Boolean   @default(false) @map("is_reversed")
+  reversedAt              DateTime? @map("reversed_at") @db.Timestamptz(6)
+  reversedBy              String    @default("") @map("reversed_by") @db.VarChar(255)
+  isOpeningBalance        Boolean   @default(false) @map("is_opening_balance")
+  itemDetails             Json?     @map("item_details") @db.JsonB
+  extraMetadata           Json?     @map("extra_metadata") @db.JsonB
+  notes                   String    @default("") @db.Text
+  isCancelled             Boolean   @default(false) @map("is_cancelled")
+  cancelledAt             DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledReason         String    @default("") @map("cancelled_reason") @db.Text
+  createdBy               String    @default("System Admin") @map("created_by") @db.VarChar(255)
+  updatedBy               String    @default("System Admin") @map("updated_by") @db.VarChar(255)
+  auditTrail              Json?     @map("audit_trail") @db.JsonB
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant              Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customer            Customer?                 @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  supplier            Supplier?                 @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  karigar             Karigar?                  @relation(fields: [karigarId], references: [id], onDelete: Restrict)
+  expenseHead         ExpenseHead?              @relation(fields: [expenseHeadId], references: [id], onDelete: Restrict)
+  linkedInvoice       Invoice?                  @relation("LinkedInvoice", fields: [linkedInvoiceId], references: [id], onDelete: SetNull)
+  linkedPurchaseOrder PurchaseOrder?            @relation("LinkedPurchaseOrder", fields: [linkedPurchaseOrderId], references: [id], onDelete: SetNull)
+  reversalOf          LedgerEntry?              @relation("LedgerReversal", fields: [reversalOfTransactionId], references: [id], onDelete: Restrict)
+  reversedByEntries   LedgerEntry[]             @relation("LedgerReversal")
+  invoiceAllocations  LedgerInvoiceAllocation[]
+
+  @@index([tenantId, date, createdAt])
+  @@index([tenantId, partyId])
+  @@index([tenantId, customerId])
+  @@index([tenantId, supplierId])
+  @@index([tenantId, karigarId])
+  @@index([tenantId, party])
+  @@index([tenantId, voucher])
+  @@index([tenantId, sourceType, sourceId])
+  @@index([tenantId, settlementId])
+  @@map("ledger_entries")
+}
+
+model LedgerInvoiceAllocation {
+  id                String  @id @default(uuid()) @db.Uuid
+  ledgerEntryId     String  @map("ledger_entry_id") @db.Uuid
+  invoiceId         String  @map("invoice_id") @db.Uuid
+  allocatedAmount   Decimal @default(0) @map("allocated_amount") @db.Decimal(18, 2)
+  allocatedGoldFine Decimal @default(0) @map("allocated_gold_fine") @db.Decimal(14, 3)
+
+  ledgerEntry LedgerEntry @relation(fields: [ledgerEntryId], references: [id], onDelete: Cascade)
+  invoice     Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([ledgerEntryId, invoiceId])
+  @@index([invoiceId])
+  @@map("ledger_invoice_allocations")
+}
+
+model UniversalLedgerEntry {
+  id                        String    @id @default(uuid()) @db.Uuid
+  transactionId             String    @map("transaction_id") @db.VarChar(128)
+  tenantId                  String    @map("tenant_id") @db.Uuid
+  branchId                  String    @default("MAIN") @map("branch_id") @db.VarChar(64)
+  shopId                    String    @default("SHOP-1") @map("shop_id") @db.VarChar(64)
+  module                    String    @db.VarChar(64)
+  subModule                 String    @default("") @map("sub_module") @db.VarChar(64)
+  transactionType           String    @map("transaction_type") @db.VarChar(64)
+  transactionDate           DateTime  @default(now()) @map("transaction_date") @db.Timestamptz(6)
+  dateStr                   String    @default("") @map("date_str") @db.VarChar(32)
+  referenceType             String    @default("") @map("reference_type") @db.VarChar(64)
+  referenceId               String    @default("") @map("reference_id") @db.VarChar(128)
+  referenceNumber           String    @default("") @map("reference_number") @db.VarChar(128)
+  partyType                 String    @default("System") @map("party_type") @db.VarChar(64)
+  partyId                   String    @default("") @map("party_id") @db.VarChar(128)
+  partyName                 String    @default("") @map("party_name") @db.VarChar(255)
+  fromPartyId               String    @default("") @map("from_party_id") @db.VarChar(128)
+  fromPartyName             String    @default("") @map("from_party_name") @db.VarChar(255)
+  toPartyId                 String    @default("") @map("to_party_id") @db.VarChar(128)
+  toPartyName               String    @default("") @map("to_party_name") @db.VarChar(255)
+  productId                 String    @default("") @map("product_id") @db.VarChar(128)
+  productName               String    @default("") @map("product_name") @db.VarChar(255)
+  category                  String    @default("") @db.VarChar(128)
+  sku                       String    @default("") @db.VarChar(128)
+  barcode                   String    @default("") @db.VarChar(128)
+  locationId                String    @default("MAIN_VAULT") @map("location_id") @db.VarChar(64)
+  locationName              String    @default("Main Vault") @map("location_name") @db.VarChar(255)
+  quantity                  Int       @default(0)
+  unit                      String    @default("Pcs") @db.VarChar(32)
+  grossWeight               Decimal   @default(0) @map("gross_weight") @db.Decimal(14, 3)
+  stoneWeight               Decimal   @default(0) @map("stone_weight") @db.Decimal(14, 3)
+  netWeight                 Decimal   @default(0) @map("net_weight") @db.Decimal(14, 3)
+  purity                    Decimal   @default(0) @db.Decimal(8, 3)
+  fineWeight                Decimal   @default(0) @map("fine_weight") @db.Decimal(14, 3)
+  rate                      Decimal   @default(0) @db.Decimal(18, 2)
+  amount                    Decimal   @default(0) @db.Decimal(18, 2)
+  makingCharge              Decimal   @default(0) @map("making_charge") @db.Decimal(18, 2)
+  wastage                   Decimal   @default(0) @db.Decimal(14, 3)
+  tax                       Decimal   @default(0) @db.Decimal(18, 2)
+  discount                  Decimal   @default(0) @db.Decimal(18, 2)
+  totalAmount               Decimal   @default(0) @map("total_amount") @db.Decimal(18, 2)
+  previousBalanceQty        Int       @default(0) @map("previous_balance_qty")
+  inQuantity                Int       @default(0) @map("in_quantity")
+  outQuantity               Int       @default(0) @map("out_quantity")
+  balanceQuantity           Int       @default(0) @map("balance_quantity")
+  previousBalanceWeight     Decimal   @default(0) @map("previous_balance_weight") @db.Decimal(14, 3)
+  inWeight                  Decimal   @default(0) @map("in_weight") @db.Decimal(14, 3)
+  outWeight                 Decimal   @default(0) @map("out_weight") @db.Decimal(14, 3)
+  balanceWeight             Decimal   @default(0) @map("balance_weight") @db.Decimal(14, 3)
+  previousBalanceFineWeight Decimal   @default(0) @map("previous_balance_fine_weight") @db.Decimal(14, 3)
+  inFineWeight              Decimal   @default(0) @map("in_fine_weight") @db.Decimal(14, 3)
+  outFineWeight             Decimal   @default(0) @map("out_fine_weight") @db.Decimal(14, 3)
+  balanceFineWeight         Decimal   @default(0) @map("balance_fine_weight") @db.Decimal(14, 3)
+  previousBalanceAmount     Decimal   @default(0) @map("previous_balance_amount") @db.Decimal(18, 2)
+  debitAmount               Decimal   @default(0) @map("debit_amount") @db.Decimal(18, 2)
+  creditAmount              Decimal   @default(0) @map("credit_amount") @db.Decimal(18, 2)
+  balanceAmount             Decimal   @default(0) @map("balance_amount") @db.Decimal(18, 2)
+  balanceType               String    @default("Settled") @map("balance_type") @db.VarChar(32)
+  performedBy               String    @default("System Admin") @map("performed_by") @db.VarChar(255)
+  performedByUserId         String    @default("") @map("performed_by_user_id") @db.VarChar(128)
+  notes                     String    @default("") @db.Text
+  remarks                   String    @default("") @db.Text
+  status                    String    @default("COMPLETED") @db.VarChar(32)
+  isCancelled               Boolean   @default(false) @map("is_cancelled")
+  cancelledAt               DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledReason           String    @default("") @map("cancelled_reason") @db.Text
+  reversalTransactionId     String    @default("") @map("reversal_transaction_id") @db.VarChar(128)
+  createdAt                 DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, transactionId])
+  @@index([tenantId, module, transactionDate(sort: Desc)])
+  @@index([tenantId, partyId, transactionDate(sort: Desc)])
+  @@index([tenantId, productId, transactionDate(sort: Desc)])
+  @@index([tenantId, referenceType, referenceId])
+  @@map("universal_ledger_entries")
+}
