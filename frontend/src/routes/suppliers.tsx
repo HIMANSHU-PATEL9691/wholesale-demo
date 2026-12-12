@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { formatDateDDMMYYYY } from "@/lib/dateFormat";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -714,7 +715,100 @@ export function SuppliersPage() {
   // Print Statement Helper
   const handlePrintSupplierStatement = (supplier: any) => {
     if (!supplier) return;
-    window.print();
+    const rowsHtml = (statementData.enrichedList || [])
+      .map(
+        (e: any) => `
+        <tr>
+          <td>${formatDateDDMMYYYY(e.date)}</td>
+          <td style="font-family:monospace; font-weight:700;">${e.voucher || e.vno || "—"}</td>
+          <td>${e.particulars || e.remarks || e.type || "Transaction"}</td>
+          <td style="text-align:right; font-family:monospace;">${Number(e.cashDr || 0) > 0 ? Number(e.cashDr).toFixed(2) : "—"}</td>
+          <td style="text-align:right; font-family:monospace;">${Number(e.cashCr || 0) > 0 ? Number(e.cashCr).toFixed(2) : "—"}</td>
+          <td style="text-align:right; font-family:monospace;">${Number(e.goldDr || 0) > 0 ? Number(e.goldDr).toFixed(3) : "—"}</td>
+          <td style="text-align:right; font-family:monospace;">${Number(e.goldCr || 0) > 0 ? Number(e.goldCr).toFixed(3) : "—"}</td>
+        </tr>`
+      )
+      .join("");
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Supplier Statement - ${supplier.name || "Supplier"}</title>
+          <style>
+            @page { size: A4 portrait; margin: 10mm; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; color: #0f172a; margin: 0; padding: 0; }
+            .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; }
+            .title { font-size: 16px; font-weight: 900; text-transform: uppercase; }
+            .meta { font-size: 11px; text-align: right; }
+            table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+            th, td { border: 1px solid #cbd5e1; padding: 5px 6px; }
+            th { background: #0f172a; color: #fff; font-weight: 800; text-transform: uppercase; font-size: 9.5px; }
+            tfoot td { background: #f1f5f9; font-weight: 900; border-top: 2px solid #0f172a; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <div>
+              <div class="title">ANKIT JEWELLERS — SUPPLIER STATEMENT</div>
+              <div><strong>Supplier:</strong> ${supplier.name || "—"} ${supplier.code ? `[${supplier.code}]` : ""} · <strong>Phone:</strong> ${supplier.phone || "—"}</div>
+            </div>
+            <div class="meta">
+              <div><strong>Date:</strong> ${formatDateDDMMYYYY(new Date())}</div>
+              <div><strong>Closing Cash:</strong> ₹${Math.abs(statementData.closingCash).toFixed(2)} ${statementData.closingCash >= 0 ? "Dr" : "Cr"}</div>
+              <div><strong>Closing Gold:</strong> ${Math.abs(statementData.closingGold).toFixed(3)} g ${statementData.closingGold >= 0 ? "Dr" : "Cr"}</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th style="text-align:left;">Date</th>
+                <th style="text-align:left;">Voucher</th>
+                <th style="text-align:left;">Particulars</th>
+                <th style="text-align:right;">Cash Dr (₹)</th>
+                <th style="text-align:right;">Cash Cr (₹)</th>
+                <th style="text-align:right;">Gold Dr (g)</th>
+                <th style="text-align:right;">Gold Cr (g)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml || `<tr><td colspan="7" style="text-align:center; padding:16px;">No transactions found.</td></tr>`}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="3">TOTAL</td>
+                <td style="text-align:right; font-family:monospace;">₹${statementData.totalCashDr.toFixed(2)}</td>
+                <td style="text-align:right; font-family:monospace;">₹${statementData.totalCashCr.toFixed(2)}</td>
+                <td style="text-align:right; font-family:monospace;">${statementData.totalGoldDr.toFixed(3)} g</td>
+                <td style="text-align:right; font-family:monospace;">${statementData.totalGoldCr.toFixed(3)} g</td>
+              </tr>
+            </tfoot>
+          </table>
+        </body>
+      </html>
+    `;
+
+    let iframe = document.getElementById("print-supplier-statement-frame") as HTMLIFrameElement | null;
+    if (!iframe) {
+      iframe = document.createElement("iframe");
+      iframe.id = "print-supplier-statement-frame";
+      iframe.style.position = "fixed";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "none";
+      document.body.appendChild(iframe);
+    }
+    const doc = iframe.contentWindow?.document;
+    if (doc && iframe.contentWindow) {
+      doc.open();
+      doc.write(html);
+      doc.close();
+      setTimeout(() => {
+        iframe?.contentWindow?.focus();
+        iframe?.contentWindow?.print();
+      }, 250);
+    }
   };
 
   // Open Bhav Kaat Modal

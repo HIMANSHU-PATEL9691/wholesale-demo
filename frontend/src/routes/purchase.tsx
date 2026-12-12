@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
+import { getInvoiceDesignConfig } from "@/lib/invoiceDesignConfig";
+import { formatDateDDMMYYYY } from "@/lib/dateFormat";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -1008,6 +1010,10 @@ export function PurchasePage() {
   };
 
   const handlePrintPurchaseVoucher = (po: any) => {
+    const d = getInvoiceDesignConfig();
+    const minHeight = d.pageSize === "full-a4" ? "275mm" : d.pageSize === "half-a4" ? "138mm" : "auto";
+    const isCompact = d.pageSize === "compact";
+    const borderCss = d.borderStyle === "none" ? "none" : `${d.borderWidth}px ${d.borderStyle} ${d.borderColor}`;
     const billAmt = Number(po.amount) || 0;
     const paidAmt = Number(po.paidAmount !== undefined ? po.paidAmount : (po.paymentDetails?.paidAmount ?? 0)) || 0;
     const pendingAmt = Number(po.pendingAmount !== undefined ? po.pendingAmount : Math.max(0, billAmt - paidAmt)) || 0;
@@ -1054,56 +1060,22 @@ export function PurchasePage() {
       )
       .join("");
 
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Purchase Inward Bill #${po.no || "PO-001"}</title>
-          <style>
-            * { box-sizing: border-box; }
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 20px; color: #0f172a; max-width: 860px; margin: 0 auto; background: #ffffff; line-height: 1.4; }
-            .header-bar { border-bottom: 2px solid #0f172a; padding-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start; }
-            .brand-name { font-size: 24px; font-weight: 900; letter-spacing: 0.5px; color: #0f172a; text-transform: uppercase; }
-            .brand-sub { font-size: 11px; font-weight: 700; color: #b45309; margin-top: 2px; }
-            .brand-address { font-size: 11px; color: #64748b; margin-top: 3px; }
-            .invoice-tag { background: #0f172a; color: #fbbf24; padding: 4px 14px; font-weight: 900; font-size: 12px; border-radius: 4px; display: inline-block; letter-spacing: 0.5px; }
-            .meta-box { margin-top: 6px; font-size: 11.5px; text-align: right; }
-            .meta-box span { font-weight: 700; color: #0f172a; }
-            .party-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; }
-            .party-col h4 { margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; }
-            .party-col p { margin: 2px 0; font-size: 12px; }
-            .status-badge { display: inline-block; padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 11px; margin-top: 4px; }
-            .status-paid { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-            .status-pending { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
-            table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 11px; }
-            th { background: #0f172a; color: #ffffff; padding: 8px 6px; font-weight: 700; text-transform: uppercase; font-size: 10.5px; border: 1px solid #0f172a; }
-            .summary-container { margin-top: 16px; display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
-            .settlement-card { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font-size: 11.5px; }
-            .settlement-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #e2e8f0; }
-            .settlement-row:last-child { border-bottom: none; }
-            .settlement-total { font-size: 14px; font-weight: 900; color: #0f172a; border-top: 2px solid #0f172a; margin-top: 6px; padding-top: 6px; }
-            .signatures-box { margin-top: 40px; display: flex; justify-content: space-between; align-items: flex-end; padding-top: 20px; }
-            .sign-line { border-top: 1px solid #0f172a; width: 220px; text-align: center; font-size: 11px; font-weight: 700; padding-top: 6px; }
-            @media print {
-              body { padding: 0; }
-              @page { margin: 12mm; }
-            }
-          </style>
-        </head>
-        <body>
+    const voucherBodyHtml = `
           <div class="header-bar">
-            <div>
-              <div class="brand-name">ANKIT JEWELLERS</div>
-              <div class="brand-sub">WHOLESALE & RETAIL BULLION DEALERS • 24K 999.9 GOLD SPECIFICATIONS</div>
-              <div class="brand-address">Station Road, Sarafa Bazaar • Mob: +91 98290-12345 • GSTIN: 08AAACJ1234F1Z5</div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              ${d.showLogo ? `<img src="/logo.png" style="height: 32px; width: auto; object-fit: contain;" onerror="this.style.display='none'" />` : ""}
+              <div>
+                <div class="brand-name">${d.companyName}</div>
+                <div class="brand-sub" style="color: ${d.accentColor};">${d.companySubtitle}</div>
+                <div class="brand-address">${d.companyAddress}</div>
+                <div class="brand-address" style="font-weight: 700; color: #0f172a;">${d.companyContact}</div>
+              </div>
             </div>
-            <div>
-              <div class="invoice-tag">TAX INVOICE / PURCHASE BILL</div>
-              <div class="meta-box">
-                <div>Voucher No: <span>${po.no}</span></div>
-                <div>Vendor Bill No: <span>${po.billNo || "1"}</span></div>
-                <div>Date: <span>${po.date}</span></div>
-                <div>Series: <span>${po.series || "PURCHASE M"}</span></div>
+            <div style="border: 1.5px solid ${d.borderColor}; border-radius: 4px; overflow: hidden; min-width: 150px; background: #ffffff;">
+              <div class="invoice-tag" style="display: block; border-radius: 0; text-align: center; color: #ffffff;">TAX INVOICE / PURCHASE BILL</div>
+              <div class="meta-box" style="padding: 4px 6px; margin-top: 0;">
+                <div style="display: flex; justify-content: space-between;"><span>Voucher No:</span> <span>${po.no || "PUR-001"}</span></div>
+                <div style="display: flex; justify-content: space-between;"><span>Date:</span> <span>${formatDateDDMMYYYY(po.date)}</span></div>
               </div>
             </div>
           </div>
@@ -1128,7 +1100,6 @@ export function PurchasePage() {
                 }
               </div>
               <p style="margin-top: 6px;"><strong>Payment Mode:</strong> ${payMode}</p>
-              <p><strong>Payment Remarks:</strong> ${po.paymentDetails?.paymentRemarks || (isFullyPaid ? "Amount Settled in Full" : "Pending Settlement")}</p>
             </div>
           </div>
 
@@ -1165,15 +1136,7 @@ export function PurchasePage() {
           </table>
 
           <div class="summary-container">
-            <div style="font-size: 11px; color: #475569; padding: 6px;">
-              <p><strong>Remarks / Narration:</strong> ${po.narration || "Purchase Inward Voucher"}</p>
-              <p><strong>Fine Gold Credit:</strong> ${totalFineGold.toFixed(3)} g credited to Supplier's Metal Ledger.</p>
-              <p style="margin-top: 12px; font-size: 10px; color: #64748b;">
-                * System generated purchase settlement receipt by Aurum ERP. Computerized record, does not require physical stamp if digitally signed.
-              </p>
-            </div>
-
-            <div class="settlement-card">
+            <div class="settlement-card" style="display: ${d.showSummaryCards ? "block" : "none"};">
               <div class="settlement-row">
                 <span>Subtotal Value:</span>
                 <strong>₹${billAmt.toLocaleString("en-IN")}</strong>
@@ -1196,15 +1159,57 @@ export function PurchasePage() {
               </div>
             </div>
           </div>
+          ${d.showTerms || d.showSignature ? `
+          <div style="border-top: 1.5px solid ${d.borderColor}; padding-top: 5px; margin-top: 6px; display: flex; justify-content: space-between; align-items: flex-end;">
+            ${d.showTerms ? `<div style="font-size: 8.5px; max-width: 70%; color: #334155;">${d.termsText}</div>` : "<div></div>"}
+            ${d.showSignature ? `<div style="text-align: center; min-width: 120px; border-top: 1px solid ${d.borderColor}; padding-top: 2px; font-size: 9px; font-weight: 700;">${d.signatureLabel}</div>` : ""}
+          </div>` : ""}
+          ${d.showFooterNote ? `<div style="text-align: center; font-size: 8.5px; font-style: italic; margin-top: 4px; color: #475569;">${d.footerNoteText}</div>` : ""}
 
-          <div class="signatures-box">
-            <div class="sign-line">
-              Supplier / Party Signature
-            </div>
-            <div class="sign-line">
-              For ANKIT JEWELLERS<br />(Authorised Signatory)
-            </div>
-          </div>
+    `;
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Purchase Inward Bill #${po.no || "PO-001"}</title>
+          <style>
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { font-family: ${d.fontFamily}; font-size: ${d.textFontSize}px; padding: 0; color: #0f172a; margin: 0; background: #ffffff; line-height: 1.25; }
+            .voucher-wrap { width: 100%; min-height: ${minHeight}; border: ${borderCss}; border-radius: 4px; padding: ${isCompact ? "6px 8px" : "10px 12px"}; background: #ffffff; display: flex; flex-direction: column; justify-content: flex-start; gap: ${isCompact ? "4px" : "8px"}; }
+            .header-bar { border-bottom: 2px solid ${d.borderColor}; padding-bottom: ${isCompact ? "4px" : "8px"}; display: flex; justify-content: space-between; align-items: flex-start; }
+            .brand-name { font-size: ${(d.textFontSize * 1.45).toFixed(1)}px; font-weight: 900; letter-spacing: 0.4px; color: #0f172a; text-transform: uppercase; }
+            .brand-sub { font-size: ${(d.textFontSize * 0.85).toFixed(1)}px; font-weight: 700; color: ${d.accentColor}; margin-top: 2px; }
+            .brand-address { font-size: ${(d.textFontSize * 0.85).toFixed(1)}px; color: #64748b; margin-top: 2px; }
+            .invoice-tag { background: ${d.headerBgColor}; color: #fbbf24; padding: ${isCompact ? "2px 6px" : "3px 10px"}; font-weight: 900; font-size: ${(d.textFontSize * 0.9).toFixed(1)}px; border-radius: 3px; display: inline-block; letter-spacing: 0.4px; }
+            .meta-box { margin-top: 4px; font-size: ${(d.textFontSize * 0.9).toFixed(1)}px; text-align: right; }
+            .meta-box span { font-weight: 700; color: #0f172a; }
+            .party-grid { display: grid; grid-template-columns: 1fr 1fr; gap: ${isCompact ? "6px" : "10px"}; margin-top: ${isCompact ? "4px" : "8px"}; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: ${isCompact ? "4px 6px" : "8px 10px"}; }
+            .party-col h4 { margin: 0 0 2px 0; font-size: ${(d.textFontSize * 0.85).toFixed(1)}px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+            .party-col p { margin: 2px 0; font-size: ${d.textFontSize}px; }
+            .status-badge { display: inline-block; padding: 3px 8px; border-radius: 4px; font-weight: 800; font-size: ${(d.textFontSize * 0.85).toFixed(1)}px; margin-top: 3px; }
+            .status-paid { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+            .status-pending { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+            table { width: 100%; border-collapse: collapse; margin-top: ${isCompact ? "4px" : "8px"}; font-size: ${d.textFontSize}px; }
+            th { background: ${d.headerBgColor}; color: #ffffff; padding: ${isCompact ? "3px 3px" : "5px 4px"}; font-weight: 700; text-transform: uppercase; font-size: ${(d.textFontSize * 0.9).toFixed(1)}px; border: 1px solid ${d.borderColor}; }
+            td { padding: ${isCompact ? "3px 3px" : "5px 4px"} !important; font-size: ${d.numberFontSize}px !important; }
+            td span { font-size: 8.5px !important; }
+            .summary-container { margin-top: 8px; display: grid; grid-template-columns: 1fr; gap: 10px; }
+            .summary-container p { font-size: 9.5px !important; margin: 3px 0 !important; }
+            .settlement-card { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; font-size: 10px; }
+            .settlement-row { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed #e2e8f0; font-size: 10px !important; }
+            .settlement-row:last-child { border-bottom: none; }
+            .settlement-total { font-size: 11.5px !important; font-weight: 900; color: #0f172a; border-top: 2px solid #0f172a; margin-top: 4px; padding-top: 4px; }
+            .signatures-box { margin-top: 8px; display: flex; justify-content: space-between; align-items: flex-end; padding-top: 4px; }
+            .sign-line { border-top: 1px solid #0f172a; width: 100px; text-align: center; font-size: 6.5px; font-weight: 700; padding-top: 2px; }
+            @media print {
+              body { padding: 0; margin: 0; }
+              @page { size: A4 portrait; margin: 5mm; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="voucher-wrap">${voucherBodyHtml}</div>
         </body>
       </html>
     `;
@@ -2506,21 +2511,45 @@ export function PurchasePage() {
                 <div className="space-y-4 text-xs">
                   {/* Shop Branding & Header with dedicated right margin for close button */}
                   <div className="flex justify-between items-start border-b border-border pb-3 pr-8 sm:pr-10">
-                    <div>
-                      <h2 className="text-xl font-black text-amber-950 dark:text-amber-200 tracking-tight flex items-center gap-2">
-                        ANKIT JEWELLERS
-                      </h2>
-                      <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400">
-                        PURCHASE INWARD BILL & TAX INVOICE
-                      </p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Station Road, Sarafa Bazaar • GSTIN: 08AAACJ1234F1Z5 • Mob: +91 98290-12345
-                      </p>
+                    <div className="flex items-center gap-3">
+                      {(() => {
+                        const d = getInvoiceDesignConfig();
+                        return (
+                          <>
+                            {d.showLogo && (
+                              <div className="size-12 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0 p-1">
+                                <img
+                                  src="/logo.png"
+                                  alt="Logo"
+                                  className="max-h-full max-w-full object-contain"
+                                  onError={(e) => {
+                                    (e.target as HTMLElement).style.display = "none";
+                                  }}
+                                />
+                              </div>
+                            )}
+                            <div>
+                              <h2 className="text-xl font-black text-amber-950 dark:text-amber-200 tracking-tight flex items-center gap-2">
+                                {d.companyName}
+                              </h2>
+                              <p className="text-[11px] font-bold" style={{ color: d.accentColor }}>
+                                {d.companySubtitle}
+                              </p>
+                              <p className="text-[11px] text-muted-foreground mt-0.5">
+                                {d.companyAddress}
+                              </p>
+                              <p className="text-[11px] font-bold text-foreground mt-0.5">
+                                {d.companyContact}
+                              </p>
+                            </div>
+                          </>
+                        );
+                      })()}
                     </div>
                     <div className="text-right">
                       <span className="font-extrabold text-foreground text-sm block">{po.no}</span>
                       <p className="text-[11px] text-muted-foreground">Bill No: <strong>{po.billNo || "1"}</strong></p>
-                      <p className="text-[11px] text-muted-foreground">Date: <strong>{po.date}</strong></p>
+                      <p className="text-[11px] text-muted-foreground">Date: <strong>{formatDateDDMMYYYY(po.date)}</strong></p>
                       <Badge variant="outline" className="text-[10px] font-bold mt-1 bg-amber-50 text-amber-900 border-amber-300">
                         {po.series || "PURCHASE M"}
                       </Badge>
@@ -2553,7 +2582,7 @@ export function PurchasePage() {
                         )}
                       </div>
                       <p className="text-[11px] text-muted-foreground">
-                        Mode: <strong>{payMode}</strong> • Particulars: {po.paymentDetails?.paymentRemarks || "Purchase settlement"}
+                        Mode: <strong>{payMode}</strong>
                       </p>
                     </div>
                   </div>
@@ -2599,29 +2628,8 @@ export function PurchasePage() {
                     </table>
                   </div>
 
-                  {/* Summary & Settlement Cards */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
-                    <div className="bg-muted/40 p-3.5 rounded-xl border border-border/80 flex flex-col justify-between text-xs">
-                      <div>
-                        <p className="font-bold text-foreground mb-1.5 flex items-center gap-1.5">
-                          <span className="inline-block w-2 h-2 rounded-full bg-amber-500"></span>
-                          Metal Accounting Details:
-                        </p>
-                        <div className="space-y-1.5 pt-1">
-                          <div className="flex justify-between text-muted-foreground">
-                            <span>Total Net Weight:</span>
-                            <strong className="text-foreground font-semibold">{grams(totalNetWeight)}</strong>
-                          </div>
-                          <div className="flex justify-between text-amber-900 dark:text-amber-300 font-bold">
-                            <span>Pure Fine Gold (24K):</span>
-                            <strong className="font-black">{grams(totalFineGold)}</strong>
-                          </div>
-                        </div>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground pt-2 mt-2 border-t border-border/60">
-                        {totalFineGold.toFixed(3)}g fine gold credited to supplier's metal account.
-                      </p>
-                    </div>
+                  {/* Summary & Settlement Card */}
+                  <div className="grid grid-cols-1 gap-3 items-stretch">
 
                     <div className="bg-gradient-to-br from-amber-50/70 via-white to-emerald-50/60 dark:from-slate-900 dark:to-slate-900 p-3.5 rounded-xl border border-amber-300/80 dark:border-slate-800 space-y-2 text-xs">
                       <div className="flex justify-between items-center">
