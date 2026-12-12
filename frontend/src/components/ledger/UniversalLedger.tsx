@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { formatDateDDMMYYYY } from "@/lib/dateFormat";
 import {
   Search,
   Download,
@@ -212,6 +213,91 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
     document.body.removeChild(link);
   };
 
+  const handlePrintStatement = () => {
+    const rowsHtml = (entries || [])
+      .map(
+        (e: any) => `
+        <tr>
+          <td>${formatDateDDMMYYYY(e.date || e.createdAt)}</td>
+          <td style="font-family:monospace; font-weight:700;">${e.referenceNumber || e.referenceId || e.transactionId || e.referenceNo || "—"}</td>
+          <td>${e.partyName ? `<b>${e.partyName}</b> · ` : ""}${e.details || e.productName || e.description || e.transactionType || "Entry"}</td>
+          <td style="text-align:right; font-family:monospace;">${Number(e.debitAmount || 0) > 0 ? Number(e.debitAmount).toFixed(2) : "—"}</td>
+          <td style="text-align:right; font-family:monospace;">${Number(e.creditAmount || 0) > 0 ? Number(e.creditAmount).toFixed(2) : "—"}</td>
+          <td style="text-align:right; font-family:monospace;">${Number(e.inWeight || e.inFineWeight || 0) > 0 ? Number(e.inWeight || e.inFineWeight).toFixed(3) : "—"}</td>
+          <td style="text-align:right; font-family:monospace;">${Number(e.outWeight || e.outFineWeight || 0) > 0 ? Number(e.outWeight || e.outFineWeight).toFixed(3) : "—"}</td>
+        </tr>`
+      )
+      .join("");
+
+    const html = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Account Statement - General Ledger</title>
+          <style>
+            @page { size: A4 portrait; margin: 10mm; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; color: #0f172a; margin: 0; padding: 0; }
+            .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; }
+            .title { font-size: 16px; font-weight: 900; text-transform: uppercase; }
+            table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+            th, td { border: 1px solid #cbd5e1; padding: 5px 6px; }
+            th { background: #0f172a; color: #fff; font-weight: 800; text-transform: uppercase; font-size: 9.5px; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <img src="${window.location.origin}/logo.png" alt="JEWELLARIEFY ERP Logo" style="height:40px; width:40px; object-fit:contain; background:#000000; border-radius:6px; padding:2px;" onerror="this.style.display='none'" />
+              <div>
+                <div class="title">ANKIT JEWELLERS — ACCOUNT STATEMENT</div>
+                <div><strong>Account:</strong> Accounts &amp; General Ledger · JEWELLARIEFY ERP</div>
+              </div>
+            </div>
+            <div><strong>Date:</strong> ${formatDateDDMMYYYY(new Date())}</div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th style="text-align:left;">Date</th>
+                <th style="text-align:left;">Voucher</th>
+                <th style="text-align:left;">Particulars</th>
+                <th style="text-align:right;">Cash Dr (₹)</th>
+                <th style="text-align:right;">Cash Cr (₹)</th>
+                <th style="text-align:right;">Gold Dr (g)</th>
+                <th style="text-align:right;">Gold Cr (g)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml || `<tr><td colspan="7" style="text-align:center; padding:16px;">No entries found.</td></tr>`}
+            </tbody>
+          </table>
+        </body>
+      </html>
+    `;
+
+    let iframe = document.getElementById("print-universal-ledger-frame") as HTMLIFrameElement | null;
+    if (!iframe) {
+      iframe = document.createElement("iframe");
+      iframe.id = "print-universal-ledger-frame";
+      iframe.style.position = "fixed";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "none";
+      document.body.appendChild(iframe);
+    }
+    const doc = iframe.contentWindow?.document;
+    if (doc && iframe.contentWindow) {
+      doc.open();
+      doc.write(html);
+      doc.close();
+      setTimeout(() => {
+        iframe?.contentWindow?.focus();
+        iframe?.contentWindow?.print();
+      }, 250);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Top Header & Title */}
@@ -249,7 +335,7 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
             </button>
 
             <button
-              onClick={() => window.print()}
+              onClick={handlePrintStatement}
               disabled={entries.length === 0}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-muted/60 hover:bg-muted text-foreground border border-border font-semibold text-xs rounded-lg shadow-2xs transition-all disabled:opacity-50"
             >
@@ -422,7 +508,7 @@ export const UniversalLedger: React.FC<UniversalLedgerProps> = ({
               </button>
 
               <button
-                onClick={() => window.print()}
+                onClick={handlePrintStatement}
                 disabled={entries.length === 0}
                 className="flex items-center gap-1 px-2.5 py-1.5 bg-muted/60 hover:bg-muted text-foreground border border-border/80 font-semibold text-xs rounded-lg shadow-2xs transition-all disabled:opacity-50"
                 title="Print Ledger Report"

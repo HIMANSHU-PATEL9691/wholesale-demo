@@ -8,6 +8,7 @@ import { CustomersPage } from "./routes/customers";
 import { PurchasePage } from "./routes/purchase";
 import { InventoryPage } from "./routes/inventory";
 import { BillingPage } from "./routes/billing";
+import { InvoiceDesignerPage } from "./routes/invoice-designer";
 import { AccountsPage } from "./routes/accounts";
 import { ReportsPage } from "./routes/reports";
 import { NotificationsPage } from "./routes/notifications";
@@ -29,6 +30,7 @@ export function App() {
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/karigars" element={<KarigarsPage />} />
           <Route path="/billing" element={<BillingPage />} />
+          <Route path="/invoice-designer" element={<InvoiceDesignerPage />} />
           <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/cashbook" element={<CashbookPage />} />
           <Route path="/expenses" element={<ExpensesPage />} />

@@ -3,6 +3,8 @@ import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { FileText, Plus, Trash2, Printer, Share2, Check, Eye, X, Boxes, Sparkles, User, MapPin, Phone, FileCheck, Search, UserPlus, Pencil, Calculator, Calendar, CreditCard, CheckCircle2, Receipt, BadgeDollarSign, Package, AlertCircle, ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { downloadInvoicePdf } from "@/lib/invoicePdfExport";
+import { getInvoiceDesignConfig } from "@/lib/invoiceDesignConfig";
+import { formatDateDDMMYYYY } from "@/lib/dateFormat";
 
 import { PageHeader, Panel, StatCard, StatusPill } from "@/components/erp/ui";
 import { Button } from "@/components/ui/button";
@@ -1090,8 +1092,8 @@ Thank you for your business!`;
   };
 
   // Handle Invoice Printing & PDF Download (Modern 11-Column Wholesale Invoice)
-  const handlePrintInvoice = (bill: any) => {
-    console.log("[Billing] handlePrintInvoice printing invoice:", bill);
+  const renderBillContainerHtml = (bill: any) => {
+    const d = getInvoiceDesignConfig();
 
     // 1. Line items HTML
     let totalPcs = 0;
@@ -1173,15 +1175,6 @@ Thank you for your business!`;
     const balanceDueAmt = bill.balanceDue !== undefined && bill.balanceDue !== null ? Number(bill.balanceDue) : Math.max(0, grandTotalAmt - totalPaidAmt);
     const metalFineDue = Math.max(0, totalFineGold - totalMetalPaidFine);
 
-    // Customer running ledger snapshot
-    const bSnap = bill.customerBalanceSnapshot || {};
-    const prevG = Number(bSnap.previousGold !== undefined ? bSnap.previousGold : (bill.previousBalGold || 0));
-    const prevC = Number(bSnap.previousCash !== undefined ? bSnap.previousCash : 0);
-    const totalBhavGoldFine = goldBhavs.reduce((s: number, gb: any) => s + Number(gb.fineGold || 0), 0);
-    const totalBhavCashAmt = goldBhavs.reduce((s: number, gb: any) => s + Number(gb.amount || 0), 0);
-    const closeG = Number(bSnap.closingGold !== undefined ? bSnap.closingGold : (prevG + totalFineGold - totalMetalPaidFine - totalBhavGoldFine));
-    const closeC = Number(bSnap.closingCash !== undefined ? bSnap.closingCash : (prevC + (grandTotalAmt - totalPaidAmt) + totalBhavCashAmt));
-
     const runningKhataRowsHtml = [
       // 1. Metal Receipts (MR rows)
       ...metalReceipts.map((mr: any) => {
@@ -1250,29 +1243,7 @@ Thank you for your business!`;
           <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-family: monospace; font-weight: 900; font-size: 12.5px; color: #000000;">${s.goldFine ? Number(s.goldFine).toFixed(3) : '—'}</td>
           <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-family: monospace; font-weight: 900; font-size: 12.5px; color: #000000;">${s.amount ? Number(s.amount).toFixed(2) : '—'}</td>
         </tr>
-      `),
-
-      // 5. Previous Ledger Balance (LB Bal. row)
-      `<tr style="font-family: Arial, sans-serif; background: #f8fafc; font-size: 12px; color: #000000;">
-        <td colspan="9" style="padding: 6px 7px; border: 1.5px solid #000000; font-weight: bold; color: #000000;">
-          <span style="font-weight: 900; color: #000000; margin-right: 5px;">LB</span> Bal. [Previous Ledger Balance]
-        </td>
-        <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #000000; font-family: monospace; font-size: 12.5px;">${prevG.toFixed(3)}</td>
-        <td style="padding: 6px 7px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #000000; font-family: monospace; font-size: 12.5px;">${prevC !== 0 ? (prevC > 0 ? `+${prevC.toFixed(2)}` : `-${Math.abs(prevC).toFixed(2)}`) : '—'}</td>
-      </tr>`,
-
-      // 6. Closing Balance (Cl. Balance row)
-      `<tr class="closing-row font-bold" style="background: #000000 !important; color: #ffffff !important; font-size: 12.5px;">
-        <td colspan="9" style="padding: 7px 8px; border: 1.5px solid #000000; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; color: #ffffff;">
-          CL. BALANCE
-        </td>
-        <td style="padding: 7px 8px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #fef08a; font-size: 13px; font-family: monospace;">
-          ${closeG.toFixed(3)} ${closeG > 0 ? 'Dr.' : closeG < 0 ? 'Cr.' : ''}
-        </td>
-        <td style="padding: 7px 8px; border: 1.5px solid #000000; text-align: right; font-weight: 900; color: #fef08a; font-size: 13px; font-family: monospace;">
-          ${closeC !== 0 ? `₹${Math.abs(closeC).toFixed(2)} ${closeC > 0 ? 'Dr.' : 'Cr.'}` : 'Nil'}
-        </td>
-      </tr>`
+      `)
     ].join("");
 
     const deductionsHtml = `
@@ -1296,77 +1267,27 @@ Thank you for your business!`;
       ` : ''}
     `;
 
-    const content = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Wholesale Invoice #${bill.billNo || bill.no || "0001"} - ${bill.partyName || bill.party || "Customer"}</title>
-          <style>
-            @page { size: A4 portrait; margin: 8mm 8mm 8mm 8mm; }
-            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; box-sizing: border-box; }
-            body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #000000; margin: 0; padding: 4px; background: #ffffff; -webkit-font-smoothing: antialiased; }
-            .bill-container { border: 2.5px solid #000000; border-radius: 4px; width: 100%; padding: 10px 12px; background: #ffffff; }
-            
-            .header-table { width: 100%; border-collapse: collapse; border-bottom: 2px solid #000000; margin-bottom: 8px; padding-bottom: 6px; }
-            .header-table td { vertical-align: middle; }
-            .brand-name { font-size: 18px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; color: #000000; line-height: 1.1; }
-            .brand-sub { font-size: 10.5px; font-weight: 800; color: #000000; text-transform: uppercase; margin-top: 2px; line-height: 1.2; }
-            .brand-address { font-size: 10.5px; color: #000000; margin-top: 2px; font-weight: 700; line-height: 1.2; }
-            .brand-contact { font-size: 10.5px; font-weight: 800; color: #000000; margin-top: 2px; line-height: 1.2; }
-            .bill-meta-box { border: 2px solid #000000; border-radius: 4px; overflow: hidden; text-align: right; min-width: 185px; background: #ffffff; }
-            .meta-title { font-size: 11px; font-weight: 900; background: #000000 !important; color: #ffffff !important; padding: 4px 8px; text-align: center; text-transform: uppercase; letter-spacing: 0.5px; }
-            .meta-content { padding: 5px 8px; }
-            .meta-row { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 800; margin-top: 3px; color: #000000; }
-            
-            .party-banner { border: 2px solid #000000; border-radius: 4px; padding: 6px 10px; margin-bottom: 8px; font-weight: bold; background: #f8fafc; font-size: 12px; display: flex; flex-direction: column; justify-content: center; color: #000000; }
-            
-            .invoice-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; margin-bottom: 8px; border: 2px solid #000000; }
-            .invoice-table th { border: 1.5px solid #000000; padding: 6px 5px; font-weight: 900; text-align: center; background: #e2e8f0 !important; color: #000000 !important; text-transform: uppercase; font-size: 11px; letter-spacing: 0.3px; }
-            .invoice-table td { border: 1.5px solid #000000; padding: 6px 7px; color: #000000; font-size: 12px; }
-            .text-center { text-align: center; }
-            .text-right { text-align: right; }
-            .font-bold { font-weight: bold; }
-            .font-mono { font-family: monospace; }
-            
-            .total-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #f1f5f9 !important; color: #000000 !important; font-size: 12px; }
-            .grand-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #f8fafc !important; color: #000000 !important; font-size: 12px; }
-            .paid-row td { font-weight: bold; border-bottom: 1.5px solid #000000; background: #ecfdf5 !important; color: #000000 !important; }
-            .due-row td { font-weight: 900; border-bottom: 2px solid #000000; }
-            .closing-row td { font-weight: 900; border-top: 2px solid #000000; border-bottom: 2px solid #000000; background: #000000 !important; color: #ffffff !important; font-size: 12.5px; }
-            
-            .terms-box { border-top: 2px solid #000000; padding-top: 6px; margin-top: 6px; display: flex; justify-content: space-between; align-items: flex-end; }
-            .terms-list { font-size: 10px; color: #000000; max-width: 530px; line-height: 1.35; font-weight: 700; }
-            .terms-title { font-weight: 900; font-size: 10.5px; color: #000000; margin-bottom: 3px; text-transform: uppercase; }
-            .sign-box { text-align: center; min-width: 170px; }
-            .sign-title { font-weight: 900; font-size: 10.5px; margin-bottom: 24px; text-transform: uppercase; color: #000000; }
-            .sign-line { border-top: 1.5px solid #000000; font-size: 10.5px; font-weight: 900; padding-top: 3px; color: #000000; }
-            
-            @media print { 
-              body { padding: 0; margin: 0; }
-            }
-          </style>
-        </head>
-        <body>
+    return `
           <div class="bill-container">
             <table class="header-table">
               <tr>
                 <td>
                   <div style="display: flex; align-items: center; gap: 10px;">
-                    <img src="${window.location.origin}/logo.png" alt="JEWELLARIEFY ERP Logo" style="height: 48px; width: 48px; object-fit: contain; background: #000000; border-radius: 6px; padding: 2px;" onerror="this.style.display='none'" />
+                    ${d.showLogo ? `<img src="${window.location.origin}/logo.png" alt="JEWELLARIEFY ERP Logo" style="height: 44px; width: 44px; object-fit: contain; background: #000000; border-radius: 6px; padding: 2px;" onerror="this.style.display='none'" />` : ""}
                     <div>
-                      <div class="brand-name">ANKIT JEWELLERS</div>
-                      <div class="brand-sub">Govt. Approved BIS Hallmarked Jewellery Wholesaler</div>
-                      <div class="brand-address">301-E Block A, Panchratna 30, Nagarchi Bakhal, Indore</div>
-                      <div class="brand-contact">Prop: <b>Ankit & Co.</b> · Ph: <b>+91 95161 66101</b></div>
+                      <div class="brand-name">${d.companyName}</div>
+                      <div class="brand-sub" style="color: ${d.accentColor};">${d.companySubtitle}</div>
+                      <div class="brand-address">${d.companyAddress}</div>
+                      <div class="brand-contact">${d.companyContact}</div>
                     </div>
                   </div>
                 </td>
                 <td style="width: 200px;">
                   <div class="bill-meta-box">
-                    <div class="meta-title">WHOLESALE INVOICE</div>
+                    <div class="meta-title" style="background: ${d.headerBgColor} !important;">${d.invoiceTitle}</div>
                     <div class="meta-content">
                       <div class="meta-row"><span>Bill No:</span> <span style="font-family: monospace; font-size: 13px; font-weight: 900;">${bill.billNo || bill.no || "0001"}</span></div>
-                      <div class="meta-row"><span>Date:</span> <span style="font-family: monospace; font-size: 12px; font-weight: 900;">${bill.date || new Date().toLocaleDateString("en-CA")}</span></div>
+                      <div class="meta-row"><span>Date:</span> <span style="font-family: monospace; font-size: 12px; font-weight: 900;">${formatDateDDMMYYYY(bill.date)}</span></div>
                     </div>
                   </div>
                 </td>
@@ -1459,59 +1380,81 @@ Thank you for your business!`;
               </tbody>
             </table>
 
-            <!-- 2. Customer Account Statement Running Balance Table -->
-            <div style="margin-top: 6px; border: 2px solid #000000; border-radius: 4px; overflow: hidden; background: #ffffff;">
-              <div style="background: #e2e8f0; border-bottom: 1.5px solid #000000; padding: 5px 8px; display: flex; justify-content: space-between; align-items: center;">
-                <span style="font-weight: 900; font-size: 11px; text-transform: uppercase; color: #000000; letter-spacing: 0.3px;">
-                  Customer Account Statement & Running Balance
-                </span>
-                <span style="font-size: 10px; font-weight: 900; background: #cbd5e1; color: #000000; padding: 2px 6px; border-radius: 3px; font-family: monospace;">
-                  Ledger Position
-                </span>
-              </div>
-              <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 12px;">
-                <thead>
-                  <tr style="background: #f1f5f9; border-bottom: 1.5px solid #000000; font-size: 10.5px; font-weight: 900;">
-                    <th style="padding: 5px; border-right: 1.5px solid #000000; width: 25%; color: #000000;">1. PREVIOUS BALANCE</th>
-                    <th style="padding: 5px; border-right: 1.5px solid #000000; width: 25%; color: #1e40af;">2. CURRENT INVOICE (+)</th>
-                    <th style="padding: 5px; border-right: 1.5px solid #000000; width: 25%; color: #166534;">3. RECEIPTS / BHAV (-)</th>
-                    <th style="padding: 5px; width: 25%; background: #000000; color: #fef08a; font-weight: 900;">4. CLOSING BALANCE (=)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td style="padding: 6px 5px; border-right: 1.5px solid #000000; font-family: monospace;">
-                      <div style="font-weight: 900; color: #000000; font-size: 12.5px;">${prevG.toFixed(3)}g Fine</div>
-                      <div style="font-size: 11px; font-weight: 900; color: #000000; margin-top: 2px;">₹${prevC.toFixed(2)}</div>
-                    </td>
-                    <td style="padding: 6px 5px; border-right: 1.5px solid #000000; background: #eff6ff; font-family: monospace;">
-                      <div style="font-weight: 900; color: #1d4ed8; font-size: 12.5px;">+${totalFineGold.toFixed(3)}g Fine</div>
-                      <div style="font-size: 11px; font-weight: 900; color: #1d4ed8; margin-top: 2px;">+₹${grandTotalAmt.toFixed(2)}</div>
-                    </td>
-                    <td style="padding: 6px 5px; border-right: 1.5px solid #000000; background: #f0fdf4; font-family: monospace;">
-                      <div style="font-weight: 900; color: #15803d; font-size: 12.5px;">-${totalMetalPaidFine.toFixed(3)}g Fine</div>
-                      <div style="font-size: 11px; font-weight: 900; color: #15803d; margin-top: 2px;">-₹${totalPaidAmt.toFixed(2)}</div>
-                    </td>
-                    <td style="padding: 6px 5px; background: #000000; color: #ffffff; font-family: monospace;">
-                      <div style="font-weight: 900; color: #fef08a; font-size: 13px;">${closeG.toFixed(3)}g Lena</div>
-                      <div style="font-size: 11px; font-weight: 900; color: #ffffff; margin-top: 2px;">₹${closeC.toFixed(2)} Due</div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div class="terms-box">
-              <div class="terms-list">
-                <div class="terms-title">TERMS & CONDITIONS:</div>
-                <div>1. Goods once sold will not be taken back without original invoice. 2. 100% BIS 916 Hallmarked Gold Guarantee. 3. Subject to Rajkot (Gujarat) jurisdiction only.</div>
-              </div>
-              <div class="sign-box">
-                <div class="sign-title">For ANKIT JEWELLERS</div>
-                <div class="sign-line">Authorized Signatory</div>
-              </div>
-            </div>
+            ${d.showTerms || d.showSignature ? `
+            <div class="terms-box" style="border-top: 1.5px solid ${d.borderColor}; padding-top: 5px; margin-top: 6px; display: flex; justify-content: space-between; align-items: flex-end;">
+              ${d.showTerms ? `<div style="font-size: 8.5px; max-width: 70%; color: #334155;">${d.termsText}</div>` : "<div></div>"}
+              ${d.showSignature ? `<div style="text-align: center; min-width: 120px; border-top: 1px solid ${d.borderColor}; padding-top: 2px; font-size: 9px; font-weight: 700;">${d.signatureLabel}</div>` : ""}
+            </div>` : ""}
+            ${d.showFooterNote ? `<div style="text-align: center; font-size: 8.5px; font-style: italic; margin-top: 4px; color: #475569;">${d.footerNoteText}</div>` : ""}
           </div>
+    `;
+  };
+
+  const handlePrintInvoice = (bill: any) => {
+    console.log("[Billing] handlePrintInvoice printing invoice:", bill);
+    const d = getInvoiceDesignConfig();
+    const minHeight = d.pageSize === "full-a4" ? "275mm" : d.pageSize === "half-a4" ? "138mm" : "auto";
+    const baseFont = `${d.textFontSize}px`;
+    const numFont = `${d.numberFontSize}px`;
+    const borderCss = d.borderStyle === "none" ? "none" : `${d.borderWidth}px ${d.borderStyle} ${d.borderColor}`;
+    const bodyHtml = renderBillContainerHtml(bill);
+
+    const content = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>${d.invoiceTitle} #${bill.billNo || bill.no || "0001"} - ${bill.partyName || bill.party || "Customer"}</title>
+          <style>
+            @page { size: A4 portrait; margin: 6mm; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; box-sizing: border-box; }
+            body { font-family: ${d.fontFamily}; font-size: ${baseFont}; color: #000000; margin: 0; padding: 0; background: #ffffff; -webkit-font-smoothing: antialiased; }
+            .bill-container { border: ${borderCss}; border-radius: 4px; width: 100%; min-height: ${minHeight}; padding: 10px 12px; background: #ffffff; display: flex; flex-direction: column; justify-content: space-between; }
+            
+            .header-table { width: 100%; border-collapse: collapse; border-bottom: 2px solid #000000; margin-bottom: 8px; padding-bottom: 6px; }
+            .header-table td { vertical-align: middle; }
+            .header-table img { height: 40px !important; width: 40px !important; }
+            .brand-name { font-size: ${(d.textFontSize * 1.45).toFixed(1)}px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.4px; color: #000000; line-height: 1.15; }
+            .brand-sub { font-size: ${(d.textFontSize * 0.85).toFixed(1)}px; font-weight: 800; color: #000000; text-transform: uppercase; margin-top: 2px; line-height: 1.2; }
+            .brand-address { font-size: ${(d.textFontSize * 0.85).toFixed(1)}px; color: #000000; margin-top: 2px; font-weight: 700; line-height: 1.2; }
+            .brand-contact { font-size: ${(d.textFontSize * 0.85).toFixed(1)}px; font-weight: 800; color: #000000; margin-top: 2px; line-height: 1.2; }
+            .bill-meta-box { border: 2px solid #000000; border-radius: 4px; overflow: hidden; text-align: right; min-width: 155px; background: #ffffff; }
+            .meta-title { font-size: 10px; font-weight: 900; background: #000000 !important; color: #ffffff !important; padding: 3px 6px; text-align: center; text-transform: uppercase; letter-spacing: 0.4px; }
+            .meta-content { padding: 4px 8px; }
+            .meta-row { display: flex; justify-content: space-between; font-size: 10.5px !important; font-weight: 800; margin-top: 2px; color: #000000; }
+            .meta-row span { font-size: 10.5px !important; }
+            
+            .party-banner { border: 1.5px solid #000000; border-radius: 4px; padding: 6px 10px; margin-bottom: 8px; font-weight: bold; background: #f8fafc; font-size: ${baseFont}; display: flex; flex-direction: column; justify-content: center; color: #000000; }
+            .party-banner b { font-size: ${(d.textFontSize * 1.1).toFixed(1)}px !important; }
+            
+            .invoice-table { width: 100%; border-collapse: collapse; text-align: left; font-size: ${baseFont}; margin-bottom: 8px; border: 2px solid #000000; }
+            .invoice-table th { border: 1.5px solid #000000; padding: 5px 4px; font-weight: 900; text-align: center; background: #e2e8f0 !important; color: #000000 !important; text-transform: uppercase; font-size: ${(d.textFontSize * 0.9).toFixed(1)}px; letter-spacing: 0.3px; }
+            .invoice-table td { border: 1.5px solid #000000; padding: 5px 6px; color: #000000; font-size: ${numFont} !important; }
+            .invoice-table div { font-size: 11.5px !important; margin-top: 2px !important; }
+            .text-center { text-align: center; }
+            .text-right { text-align: right; }
+            .font-bold { font-weight: bold; }
+            .font-mono { font-family: monospace; }
+            
+            .total-row td { font-weight: 900; border-top: 1.5px solid #000000; border-bottom: 1.5px solid #000000; background: #f1f5f9 !important; color: #000000 !important; font-size: 7px !important; }
+            .grand-row td { font-weight: 900; border-top: 1.5px solid #000000; border-bottom: 1.5px solid #000000; background: #f8fafc !important; color: #000000 !important; font-size: 7px !important; }
+            .paid-row td { font-weight: bold; border-bottom: 1px solid #000000; background: #ecfdf5 !important; color: #000000 !important; }
+            .due-row td { font-weight: 900; border-bottom: 1.5px solid #000000; }
+            .closing-row td { font-weight: 900; border-top: 1.5px solid #000000; border-bottom: 1.5px solid #000000; background: #000000 !important; color: #ffffff !important; font-size: 7.5px !important; }
+            
+            .terms-box { border-top: 1.5px solid #000000; padding-top: 3px; margin-top: 3px; display: flex; justify-content: space-between; align-items: flex-end; }
+            .terms-list { font-size: 6px; color: #000000; max-width: 68%; line-height: 1.2; font-weight: 700; }
+            .terms-title { font-weight: 900; font-size: 6.5px; color: #000000; margin-bottom: 1px; text-transform: uppercase; }
+            .sign-box { text-align: center; min-width: 85px; }
+            .sign-title { font-weight: 900; font-size: 6.5px; margin-bottom: 12px; text-transform: uppercase; color: #000000; }
+            .sign-line { border-top: 1px solid #000000; font-size: 6.5px; font-weight: 900; padding-top: 2px; color: #000000; }
+            
+            @media print { 
+              body { padding: 0; margin: 0; }
+            }
+          </style>
+        </head>
+        <body>
+          ${bodyHtml}
         </body>
       </html>
     `;
@@ -4134,13 +4077,21 @@ Thank you for your business!`;
           </div>
 
           {/* Modernized Wholesale Invoice Sheet (with Logo, Owner Details, Terms & Conditions & Signatory) */}
+          {(() => {
+            const d = getInvoiceDesignConfig();
+            return (
           <div
             id="printable-invoice"
             className="w-full max-w-[850px] bg-white text-slate-950 p-6 shadow-2xl border border-slate-900 text-xs leading-normal space-y-4 rounded-xl font-sans"
+            style={{
+              fontFamily: d.fontFamily,
+              border: d.borderStyle === "none" ? "none" : `${d.borderWidth}px ${d.borderStyle} ${d.borderColor}`,
+            }}
           >
             {/* Header: Showroom Logo, Owner Details & Invoice Meta */}
             <div className="flex flex-col sm:flex-row justify-between items-start pb-3 border-b-2 border-slate-900 gap-4">
               <div className="flex items-center gap-3">
+                {d.showLogo && (
                 <div className="size-14 rounded-lg bg-black border border-slate-900 flex items-center justify-center shrink-0 overflow-hidden p-0.5">
                   <img
                     src="/logo.png"
@@ -4152,32 +4103,35 @@ Thank you for your business!`;
                   />
                   <FileText className="size-7 text-amber-700 hidden" />
                 </div>
+                )}
                 <div>
                   <h1 className="font-black text-lg tracking-tight text-slate-950 uppercase font-serif leading-tight">
-                    ANKIT JEWELLERS
+                    {d.companyName}
                   </h1>
-                  <p className="text-[10px] font-bold text-amber-800 uppercase tracking-wider">
-                    Govt. Approved BIS Hallmarked Jewellery Manufacturers & Wholesaler
+                  <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: d.accentColor }}>
+                    {d.companySubtitle}
                   </p>
                   <p className="text-[10px] text-slate-600 font-semibold mt-0.5">
-                    301-E Block A, Panchratna
-                    30, Nagarchi Bakhal, Indore
+                    {d.companyAddress}
                   </p>
                   <p className="text-[10px] text-slate-950 font-bold mt-0.5">
-                    Prop: <span className="font-extrabold text-slate-900">Ankit & Co.</span> · Phone: <span className="font-mono text-slate-800">+91 95161 66101</span>
+                    {d.companyContact}
                   </p>
                 </div>
               </div>
 
               <div className="text-left sm:text-right space-y-1 shrink-0">
-                <div className="inline-block bg-slate-900 text-amber-400 font-black px-3 py-1 text-[11px] tracking-widest uppercase rounded shadow-2xs">
-                  WHOLESALE INVOICE
+                <div
+                  className="inline-block text-amber-400 font-black px-3 py-1 text-[11px] tracking-widest uppercase rounded shadow-2xs"
+                  style={{ backgroundColor: d.headerBgColor }}
+                >
+                  {d.invoiceTitle}
                 </div>
                 <div className="text-[11px] font-extrabold text-slate-900 font-mono pt-1">
                   Bill No: <span className="text-slate-950 font-black">{activeBill.billNo || "INV-0001"}</span>
                 </div>
                 <div className="text-[10.5px] font-bold text-slate-700 font-mono">
-                  Date: {activeBill.date || new Date().toLocaleDateString("en-CA")}
+                  Date: {formatDateDDMMYYYY(activeBill.date)}
                 </div>
               </div>
             </div>
@@ -4342,13 +4296,6 @@ Thank you for your business!`;
                     const isFullySettled = grandTotalAmt > 0 ? balanceDueAmt <= 0 : metalFineDue <= 0.0005;
                     const isPartiallyPaid = grandTotalAmt > 0 ? (paidAmt > 0 && balanceDueAmt > 0) : (totalMetalPaidFine > 0 && metalFineDue > 0.0005);
 
-                    // Customer Ledger Running Balance Snapshot extraction
-                    const balSnap = activeBill.customerBalanceSnapshot || {};
-                    const prevGold = balSnap.previousGold !== undefined ? Number(balSnap.previousGold) : Number(activeBill.previousBalGold || 0);
-                    const prevCash = balSnap.previousCash !== undefined ? Number(balSnap.previousCash) : Number(activeBill.previousBalCash || 0);
-                    const closeGold = balSnap.closingGold !== undefined ? Number(balSnap.closingGold) : (prevGold + metalFineDue);
-                    const closeCash = balSnap.closingCash !== undefined ? Number(balSnap.closingCash) : (prevCash + balanceDueAmt);
-
                     return (
                       <>
                         {/* 1. Items Total Row */}
@@ -4441,29 +4388,6 @@ Thank you for your business!`;
                           </tr>
                         ))}
 
-                        {/* 2e. Previous Ledger Balance (LB Bal.) */}
-                        <tr className="font-bold text-slate-900 bg-slate-100/70 border-t border-slate-900">
-                          <td colSpan={9} className="border-r border-slate-900 p-1.5">
-                            <span className="font-black text-slate-950 mr-2">LB</span>
-                            Bal. [Previous Ledger Balance]
-                          </td>
-                          <td className="border-r border-slate-900 p-1.5 text-right font-mono font-black text-slate-950">{prevGold.toFixed(3)}</td>
-                          <td className="p-1.5 text-right font-mono font-bold text-slate-800">{prevCash !== 0 ? (prevCash > 0 ? `+${prevCash.toFixed(2)}` : `-${Math.abs(prevCash).toFixed(2)}`) : "—"}</td>
-                        </tr>
-
-                        {/* 2f. Customer Closing Balance (Cl. Balance) */}
-                        <tr className="font-black border-t-2 border-b-2 border-slate-900 bg-slate-900 text-white">
-                          <td colSpan={9} className="border-r border-slate-700 p-2 text-left uppercase tracking-wider text-xs font-black">
-                            Cl. Balance
-                          </td>
-                          <td className="border-r border-slate-700 p-2 text-right font-mono text-amber-400 font-black text-sm">
-                            {closeGold.toFixed(3)} {closeGold > 0 ? "Dr." : closeGold < 0 ? "Cr." : ""}
-                          </td>
-                          <td className="p-2 text-right font-mono text-amber-400 font-black text-sm">
-                            {closeCash !== 0 ? `₹${Math.abs(closeCash).toFixed(2)} ${closeCash > 0 ? "Dr." : "Cr."}` : "Nil"}
-                          </td>
-                        </tr>
-
                         {/* 3. Discount / Old Gold Adjustments (if any) */}
                         {discountAmt > 0 && (
                           <tr className="font-medium text-slate-800 bg-rose-50/40">
@@ -4515,12 +4439,6 @@ Thank you for your business!`;
               }, 0);
               const metalFineDue = Math.max(0, totalFine - totalMetalPaidFine);
 
-              const balSnap = activeBill.customerBalanceSnapshot || {};
-              const prevGold = balSnap.previousGold !== undefined ? Number(balSnap.previousGold) : Number(activeBill.previousBalGold || 0);
-              const prevCash = balSnap.previousCash !== undefined ? Number(balSnap.previousCash) : Number(activeBill.previousBalCash || 0);
-              const closeGold = balSnap.closingGold !== undefined ? Number(balSnap.closingGold) : (prevGold + metalFineDue);
-              const closeCash = balSnap.closingCash !== undefined ? Number(balSnap.closingCash) : (prevCash + balanceDueAmt);
-
               return (
                 <div className="space-y-2.5">
                   {/* 1. Current Invoice KPI Summary Table */}
@@ -4569,92 +4487,10 @@ Thank you for your business!`;
                       </tbody>
                     </table>
                   </div>
-
-                  {/* 2. Customer Account Statement (Running Balance) Table */}
-                  <div className="border-2 border-amber-400/80 rounded-lg overflow-hidden bg-white shadow-2xs">
-                    <div className="flex justify-between items-center bg-amber-50 px-3 py-1.5 border-b border-amber-300">
-                      <span className="font-extrabold text-amber-950 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-                        <span className="size-2 rounded-full bg-amber-600 inline-block"></span>
-                        CUSTOMER ACCOUNT STATEMENT (RUNNING BALANCE)
-                      </span>
-                      <span className="text-[10px] font-bold text-amber-900 bg-amber-200/80 px-2 py-0.5 rounded font-mono">
-                        Ledger Position
-                      </span>
-                    </div>
-
-                    <table className="w-full text-center border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-slate-50 border-b border-amber-200 text-[10px] font-bold uppercase">
-                          <th className="p-2 border-r border-amber-200 text-slate-600 w-1/4">1. Previous Balance</th>
-                          <th className="p-2 border-r border-amber-200 text-blue-700 w-1/4">2. Current Invoice (+)</th>
-                          <th className="p-2 border-r border-amber-200 text-emerald-700 w-1/4">3. Receipts / Bhav (-)</th>
-                          <th className="p-2 text-amber-950 bg-amber-100/70 font-black w-1/4">4. Closing Balance (=)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td className="p-2.5 border-r border-amber-200 bg-white">
-                            <div className="font-mono font-black text-xs text-slate-900">
-                              {prevGold.toFixed(3)} g Fine
-                            </div>
-                            <div className="text-[10px] font-bold text-slate-600 font-mono mt-0.5">
-                              ₹{prevCash.toFixed(2)}
-                            </div>
-                          </td>
-                          <td className="p-2.5 border-r border-amber-200 bg-blue-50/30">
-                            <div className="font-mono font-black text-xs text-blue-700">
-                              +{totalFine.toFixed(3)} g Fine
-                            </div>
-                            <div className="text-[10px] font-bold text-blue-600 font-mono mt-0.5">
-                              +₹{grandTotalAmt.toFixed(2)}
-                            </div>
-                          </td>
-                          <td className="p-2.5 border-r border-amber-200 bg-emerald-50/30">
-                            <div className="font-mono font-black text-xs text-emerald-700">
-                              -{totalMetalPaidFine.toFixed(3)} g Fine
-                            </div>
-                            <div className="text-[10px] font-bold text-emerald-600 font-mono mt-0.5">
-                              -₹{paidAmt.toFixed(2)}
-                            </div>
-                          </td>
-                          <td className="p-2.5 bg-gradient-to-br from-amber-600 to-amber-700 text-white">
-                            <div className="font-mono font-black text-sm text-white">
-                              {closeGold.toFixed(3)} g
-                            </div>
-                            <div className="text-[10px] font-bold text-amber-100 mt-0.5">
-                              {closeGold > 0 ? "Gold Lena (Dr)" : closeGold < 0 ? "Gold Jama (Cr)" : "Gold Nil"} · {closeCash !== 0 ? `₹${Math.abs(closeCash).toFixed(2)} ${closeCash > 0 ? "Dr" : "Cr"}` : "₹0"}
-                            </div>
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
                 </div>
               );
             })()}
 
-
-            {/* Terms & Conditions + Authorized Signatory Box */}
-            <div className="pt-2 border-t border-slate-300 space-y-2">
-              <div className="flex flex-col sm:flex-row justify-between items-end gap-4">
-                <div className="space-y-0.5 text-[9.5px] text-slate-600 font-medium leading-tight max-w-[550px]">
-                  <p className="font-extrabold text-slate-950 uppercase tracking-wider text-[9.5px] mb-1">
-                    TERMS & CONDITIONS:
-                  </p>
-                  <p>1. Goods once sold will not be taken back without original tax invoice.</p>
-                  <p>2. 100% BIS 916 Hallmarked Gold & Jewellery Authenticity Guarantee.</p>
-                  <p>3. Making charges non-refundable on product exchanges.</p>
-                  <p>4. Subject to Rajkot (Gujarat) jurisdiction only.</p>
-                </div>
-
-                <div className="text-center space-y-8 min-w-[160px]">
-                  <p className="font-extrabold text-[10px] text-slate-900 uppercase">For ANKIT JEWELLERS</p>
-                  <div className="border-t border-slate-900 pt-0.5 text-[9.5px] font-bold text-slate-800">
-                    Authorized Signatory
-                  </div>
-                </div>
-              </div>
-            </div>
 
             {/* Page Footer */}
             <div className="flex justify-between items-center text-xs font-bold pt-1 border-t border-slate-200">
@@ -4687,6 +4523,8 @@ Thank you for your business!`;
               </Button>
             </div>
           </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
 

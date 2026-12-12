@@ -1,5 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { formatDateDDMMYYYY } from "./dateFormat";
+import { getInvoiceDesignConfig } from "./invoiceDesignConfig";
 
 let cachedLogoDataUrl: string | null = null;
 
@@ -24,7 +26,8 @@ async function getLogoDataUrl(): Promise<string | null> {
 }
 
 export async function downloadInvoicePdf(bill: any) {
-  const logoDataUrl = await getLogoDataUrl();
+  const d = getInvoiceDesignConfig();
+  const logoDataUrl = d.showLogo ? await getLogoDataUrl() : null;
   const doc = new jsPDF({
     orientation: "portrait",
     unit: "pt",
@@ -38,7 +41,7 @@ export async function downloadInvoicePdf(bill: any) {
 
   const billNo = bill.billNo || bill.no || "INV-0001";
   const partyName = bill.partyName || bill.party || "Customer";
-  const billDate = bill.date || new Date().toISOString().split("T")[0];
+  const billDate = formatDateDDMMYYYY(bill.date);
   const phone = bill.phone && bill.phone !== "-" && bill.phone !== "—" ? bill.phone : "";
 
   // Outer border
@@ -60,24 +63,24 @@ export async function downloadInvoicePdf(bill: any) {
   }
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(15);
+  doc.setFontSize(14);
   doc.setTextColor(15, 23, 42);
-  doc.text("ANKIT JEWELLERS", brandTextX, margin + 22);
+  doc.text(d.companyName || "ANKIT JEWELLERS", brandTextX, margin + 22);
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.5);
+  doc.setFontSize(7);
   doc.setTextColor(180, 83, 9); // Amber-700
-  doc.text("GOVT. APPROVED BIS HALLMARKED JEWELLERY MANUFACTURERS & WHOLESALER", brandTextX, margin + 34);
+  doc.text((d.companySubtitle || "GOVT. APPROVED BIS HALLMARKED JEWELLERY WHOLESALER").toUpperCase(), brandTextX, margin + 34);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
+  doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105); // Slate-600
-  doc.text("301-E Block A, Panchratna, 30, Nagarchi Bakhal, Indore", brandTextX, margin + 46);
+  doc.text(d.companyAddress || "301-E Block A, Panchratna, 30, Nagarchi Bakhal, Indore", brandTextX, margin + 46);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
+  doc.setFontSize(7.5);
   doc.setTextColor(15, 23, 42);
-  doc.text("Prop: Ankit & Co.  |  Phone: +91 95161 66101  |  JEWELLARIEFY ERP", brandTextX, margin + 58);
+  doc.text(`${d.companyContact || "Prop: Ankit & Co. | Ph: +91 95161 66101"}  |  JEWELLARIEFY ERP`, brandTextX, margin + 58);
 
   // Right Metadata Box (Separated, No Overlap)
   const metaBoxWidth = 142;
@@ -98,7 +101,7 @@ export async function downloadInvoicePdf(bill: any) {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8.5);
   doc.setTextColor(251, 191, 36); // Amber-400
-  doc.text("WHOLESALE INVOICE", metaBoxX + metaBoxWidth / 2, metaBoxY + 11.5, { align: "center" });
+  doc.text(d.invoiceTitle || "WHOLESALE INVOICE", metaBoxX + metaBoxWidth / 2, metaBoxY + 11.5, { align: "center" });
 
   // Bill No & Date inside Box (Cleanly positioned with ample margin)
   doc.setFont("helvetica", "bold");
@@ -339,30 +342,11 @@ export async function downloadInvoicePdf(bill: any) {
     ]);
   });
 
-  // Previous Ledger Balance (LB Bal.)
-  const balSnapTable = bill.customerBalanceSnapshot || {};
-  const prevGold = Number(balSnapTable.previousGold !== undefined ? balSnapTable.previousGold : (bill.previousBalGold || 0));
-  const prevCash = Number(balSnapTable.previousCash !== undefined ? balSnapTable.previousCash : (bill.previousBalCash || 0));
   const totalMetalPaidFine = metalReceipts.reduce((sum: number, mr: any) => {
     return sum + (Number(mr.fineGold || mr.fineWeight || mr.fine || 0) || (Number(mr.grossWeight || mr.grossWt || mr.netWeight || mr.netWt || 0) * (Number(mr.touch || mr.tunch || 100) / 100)));
   }, 0);
   const metalFineDue = Math.max(0, totalFine - totalMetalPaidFine);
   const balanceDueAmt = bill.balanceDue !== undefined && bill.balanceDue !== null ? Number(bill.balanceDue) : Math.max(0, grandTotalAmt - paidAmt);
-  const closeGold = Number(balSnapTable.closingGold !== undefined ? balSnapTable.closingGold : (prevGold + metalFineDue));
-  const closeCash = Number(balSnapTable.closingCash !== undefined ? balSnapTable.closingCash : (prevCash + balanceDueAmt));
-
-  tableBody.push([
-    { content: "LB Bal. [Previous Ledger Balance]", colSpan: 9, styles: { fontStyle: "bold", fillColor: [248, 250, 252] } },
-    { content: prevGold.toFixed(3), styles: { fontStyle: "bold", halign: "right", fillColor: [248, 250, 252] } },
-    { content: prevCash !== 0 ? (prevCash > 0 ? `+${prevCash.toFixed(2)}` : `-${Math.abs(prevCash).toFixed(2)}`) : "-", styles: { fontStyle: "bold", halign: "right", fillColor: [248, 250, 252] } },
-  ]);
-
-  // Closing Balance (Cl. Balance)
-  tableBody.push([
-    { content: "Cl. Balance", colSpan: 9, styles: { fontStyle: "bold", fillColor: [15, 23, 42], textColor: [255, 255, 255] } },
-    { content: `${closeGold.toFixed(3)} ${closeGold > 0 ? "Dr." : closeGold < 0 ? "Cr." : ""}`, styles: { fontStyle: "bold", halign: "right", textColor: [251, 191, 36], fillColor: [15, 23, 42] } },
-    { content: closeCash !== 0 ? `Rs. ${Math.abs(closeCash).toFixed(2)} ${closeCash > 0 ? "Dr." : "Cr."}` : "Nil", styles: { fontStyle: "bold", halign: "right", textColor: [251, 191, 36], fillColor: [15, 23, 42] } },
-  ]);
 
   // Deductions
   if (discountAmt > 0) {
@@ -520,103 +504,43 @@ export async function downloadInvoicePdf(bill: any) {
     doc.text(isDue ? (totalMetalPaidFine > 0 ? "Partially Settled" : "Pending Settlement") : "Fully Settled", margin + 10 + (cardWidth + 8) * 2 + cardWidth / 2, cardY + 32, { align: "center" });
   }
 
-  // 6. Customer Account Statement & Running Balance Box (Separate from Current Invoice Due)
-  const balSnap = bill.customerBalanceSnapshot || {};
-  const prevGoldBal = Number(balSnap.previousGold !== undefined ? balSnap.previousGold : (bill.previousBalGold || 0));
-  const prevCashBal = Number(balSnap.previousCash !== undefined ? balSnap.previousCash : 0);
-  const closingGoldBal = Number(balSnap.closingGold !== undefined ? balSnap.closingGold : (prevGoldBal + totalFine - totalMetalPaidFine));
-  const closingCashBal = Number(balSnap.closingCash !== undefined ? balSnap.closingCash : (prevCashBal + (grandTotalAmt - paidAmt)));
-
-  const khataBoxY = cardY + cardHeight + 8;
-  const khataBoxHeight = 32;
-
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.8);
-  doc.roundedRect(margin + 10, khataBoxY, contentWidth - 20, khataBoxHeight, 2, 2, "FD");
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(7);
-  doc.setTextColor(15, 23, 42);
-  doc.text("CUSTOMER ACCOUNT STATEMENT (RUNNING BALANCE PROJECTION):", margin + 16, khataBoxY + 9);
-
-  doc.setFontSize(6.5);
-  const colW = (contentWidth - 20 - 12) / 4;
-  const c1 = margin + 16;
-  const c2 = c1 + colW;
-  const c3 = c2 + colW;
-  const c4 = c3 + colW;
-
-  // Col 1: Previous Balance
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(71, 85, 105);
-  doc.text("Previous Balance:", c1, khataBoxY + 18);
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(15, 23, 42);
-  doc.text(`Gold: ${prevGoldBal.toFixed(3)}g | Cash: Rs. ${prevCashBal.toFixed(2)}`, c1, khataBoxY + 26);
-
-  // Col 2: Current Invoice (+)
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(71, 85, 105);
-  doc.text("Current Invoice (+):", c2, khataBoxY + 18);
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(180, 83, 9);
-  doc.text(`Gold: +${totalFine.toFixed(3)}g | Cash: +Rs. ${grandTotalAmt.toFixed(2)}`, c2, khataBoxY + 26);
-
-  // Col 3: Payment / Jama (-)
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(71, 85, 105);
-  doc.text("Receipts / Jama (-):", c3, khataBoxY + 18);
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(4, 120, 87);
-  doc.text(`Gold: -${totalMetalPaidFine.toFixed(3)}g | Cash: -Rs. ${paidAmt.toFixed(2)}`, c3, khataBoxY + 26);
-
-  // Col 4: Closing Balance (=)
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(15, 23, 42);
-  doc.text("CLOSING BALANCE (=):", c4, khataBoxY + 18);
-  doc.setTextColor(closingGoldBal > 0.0005 ? 180 : 4, closingGoldBal > 0.0005 ? 83 : 120, closingGoldBal > 0.0005 ? 9 : 87);
-  doc.text(`Gold: ${closingGoldBal.toFixed(3)}g Lena | Cash: Rs. ${closingCashBal.toFixed(2)}`, c4, khataBoxY + 26);
-
-  // 7. Terms & Conditions + Authorized Signatory
-  const footerY = Math.max(khataBoxY + khataBoxHeight + 8, pageHeight - margin - 72);
-
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.5);
-  doc.line(margin + 10, footerY, pageWidth - margin - 10, footerY);
-
-  // Terms
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text("TERMS & CONDITIONS:", margin + 12, footerY + 10);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(6.8);
-  doc.setTextColor(71, 85, 105);
-  doc.text("1. Goods once sold will not be taken back without original tax invoice.", margin + 12, footerY + 18);
-  doc.text("2. 100% BIS 916 Hallmarked Gold & Jewellery Authenticity Guarantee.", margin + 12, footerY + 26);
-  doc.text("3. Making charges non-refundable on product exchanges.", margin + 12, footerY + 34);
-  doc.text("4. Subject to Rajkot (Gujarat) jurisdiction only.", margin + 12, footerY + 42);
-
-  // Signatory
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(15, 23, 42);
-  doc.text("For ANKIT JEWELLERS", pageWidth - margin - 80, footerY + 10, { align: "center" });
-
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(1);
-  doc.line(pageWidth - margin - 140, footerY + 40, pageWidth - margin - 20, footerY + 40);
-
-  doc.setFontSize(7.5);
-  doc.text("Authorized Signatory", pageWidth - margin - 80, footerY + 49, { align: "center" });
+  // Optional Terms / Signatory from Invoice Designer Config
+  if (d.showTerms || d.showSignature) {
+    const footerY = Math.max(cardY + (d.showSummaryCards ? cardHeight : 0) + 12, pageHeight - margin - 68);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.5);
+    doc.line(margin + 10, footerY, pageWidth - margin - 10, footerY);
+    if (d.showTerms) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7);
+      doc.setTextColor(15, 23, 42);
+      doc.text("TERMS & CONDITIONS:", margin + 12, footerY + 10);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(6.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(d.termsText || "", margin + 12, footerY + 19, { maxWidth: contentWidth * 0.62 });
+    }
+    if (d.showSignature) {
+      doc.setDrawColor(15, 23, 42);
+      doc.setLineWidth(1);
+      doc.line(pageWidth - margin - 140, footerY + 34, pageWidth - margin - 20, footerY + 34);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(d.signatureLabel || "Authorized Signatory", pageWidth - margin - 80, footerY + 44, { align: "center" });
+    }
+  }
 
   // Thank You Bottom Note
   doc.setFont("helvetica", "italic");
   doc.setFontSize(7);
   doc.setTextColor(148, 163, 184);
-  doc.text("Thank you for your business! Ankit Jewellers - B2B Jewellery Manufacturers.", pageWidth / 2, pageHeight - margin - 6, { align: "center" });
+  doc.text(
+    (d.showFooterNote && d.footerNoteText) ? `${d.footerNoteText} · JEWELLARIEFY ERP` : "Thank you for your business! Ankit Jewellers · JEWELLARIEFY ERP",
+    pageWidth / 2,
+    pageHeight - margin - 6,
+    { align: "center" }
+  );
 
   // Save / Trigger Download
   const cleanParty = partyName.replace(/[^a-zA-Z0-9_-]/g, "_");

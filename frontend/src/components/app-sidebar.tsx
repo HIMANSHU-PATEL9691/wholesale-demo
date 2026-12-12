@@ -12,6 +12,7 @@ import {
   Hammer,
   Receipt,
   FileText,
+  Palette,
   Landmark,
   HeartHandshake,
   BarChart3,
@@ -50,6 +51,7 @@ const groups: { label: string; items: { title: string; url: string; icon: typeof
     label: "Sales & Stock",
     items: [
       { title: "Billing POS", url: "/billing", icon: FileText, shortcut: "F1" },
+      { title: "Invoice Designer", url: "/invoice-designer", icon: Palette },
       { title: "Inventory Stock", url: "/inventory", icon: Boxes, shortcut: "F2" },
       { title: "Karigars", url: "/karigars", icon: UserCheck, shortcut: "F3" },
       { title: "Purchase Orders", url: "/purchase", icon: ShoppingCart, shortcut: "F4" },
